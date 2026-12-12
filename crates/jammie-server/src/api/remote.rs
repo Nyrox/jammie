@@ -54,8 +54,17 @@ fn parse_providers(s: Option<&str>, all: Vec<RemoteProvider>) -> Vec<RemoteProvi
 pub fn annotate_tracks(c: &Connection, tracks: &mut [RemoteTrack]) -> Result<()> {
     for t in tracks.iter_mut() {
         let p = provider_str(t.provider);
+        // Bandcamp search ids are `t:<album id>:<track id>`; downloads store the track id.
+        let short = match t.provider {
+            RemoteProvider::Bandcamp => t.id.strip_prefix("t:").and_then(|rest| rest.rsplit(':').next()).unwrap_or(&t.id),
+            _ => &t.id,
+        };
         let by_source: Option<String> = c
-            .query_row("SELECT track_id FROM sources WHERE provider = ?1 AND external_id = ?2 LIMIT 1", params![p, t.id], |r| r.get(0))
+            .query_row(
+                "SELECT track_id FROM sources WHERE provider = ?1 AND external_id IN (?2, ?3) LIMIT 1",
+                params![p, t.id, short],
+                |r| r.get(0),
+            )
             .optional()?;
         t.library_track_id = match by_source {
             Some(id) => Some(id),

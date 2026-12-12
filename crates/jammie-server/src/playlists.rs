@@ -809,11 +809,23 @@ mod link_tests {
                     "INSERT INTO sources (id, track_id, kind, provider, external_id, added_at) VALUES (?1, ?2, 'file', 'youtube', 'HyHNuVaZJ-k', ?3)",
                     params![ids::new_id(), track, now],
                 )?;
+                // Bandcamp: searched as `t:<album>:<track>`, stored by track id, titled "artist - title".
+                let bc = ids::new_id();
+                tx.execute(
+                    "INSERT INTO tracks (id, album_id, title, title_fold, sort_key, artist_credit, song_group, added_at, created_at, updated_at)
+                     VALUES (?1, ?2, 'pianoid - urge to urinate', 'pianoid urge to urinate', 'x', 'pianoid', ?1, ?3, ?3, ?3)",
+                    params![bc, album, now],
+                )?;
+                tx.execute(
+                    "INSERT INTO sources (id, track_id, kind, provider, external_id, added_at) VALUES (?1, ?2, 'file', 'bandcamp', '720598766', ?3)",
+                    params![ids::new_id(), bc, now],
+                )?;
                 let req = CreatePlaylist { name: "Imported".into(), kind: Some(PlaylistKind::Manual), ..Default::default() };
                 let p = create(tx, &req, None)?;
                 let items = vec![
                     remote(RemoteProvider::Youtube, "HyHNuVaZJ-k", "Gorillaz", "Feel Good Inc. (Official Video)"),
                     remote(RemoteProvider::Youtube, "not-downloaded", "Someone Else", "Another Song"),
+                    remote(RemoteProvider::Bandcamp, "t:3013568375:720598766", "pianoid", "urge to urinate"),
                 ];
                 insert_items(tx, &p, items, None, None)?;
                 Ok((p, track))
@@ -822,11 +834,12 @@ mod link_tests {
             .unwrap();
 
         let linked = s.db.write(|tx| link_remote_items(tx)).await.unwrap();
-        assert_eq!(linked, 1, "only the downloaded one");
+        assert_eq!(linked, 2, "only the downloaded ones");
         let d = s.db.read(move |c| detail(c, &playlist)).await.unwrap();
         assert_eq!(d.items[0].track.as_ref().map(|t| t.id.clone()), Some(track));
         assert!(d.items[0].remote.is_none());
         assert!(d.items[1].track.is_none() && d.items[1].remote.is_some());
+        assert!(d.items[2].track.is_some(), "Bandcamp linked by its track id");
         assert_eq!(s.db.write(|tx| link_remote_items(tx)).await.unwrap(), 0, "nothing left to link");
     }
 }
