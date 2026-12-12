@@ -155,7 +155,7 @@ Legend: `→` response type. `204` = empty response.
 | Method | Path | Response |
 |---|---|---|
 | GET | `/metadata/review` | `ReviewItem[]` |
-| POST | `/metadata/identify-all` | `JobRef` (queue identification for all pending/unmatched) |
+| POST | `/metadata/identify-all` | `JobRef` (queue identification again for every album that is pending, unmatched or in review; manual matches are left alone) |
 
 ## Playlists
 

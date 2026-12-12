@@ -5,13 +5,13 @@
 //! distance; the album distance is a weighted mean of named components, every one of which is
 //! reported so the UI can explain *why* a candidate scored the way it did.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use jammie_core::{Result, text};
 use serde::{Deserialize, Serialize};
 
 use crate::acoustid::AcoustId;
-use crate::musicbrainz::{MbRelease, MusicBrainz, credit_string};
+use crate::musicbrainz::{MbRelease, MbReleaseSummary, MusicBrainz, credit_string};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct LocalTrack {
@@ -297,15 +297,20 @@ pub async fn identify(
         }
     }
 
-    // 2. AcoustID votes: which releases contain the most of our fingerprinted tracks?
+    let loose = is_loose_track(local);
+
+    // 2. AcoustID votes: which releases contain the most of our fingerprinted tracks? The
+    //    recordings each track turned out to be also count towards every candidate's score.
+    let mut heard: HashMap<String, HashSet<String>> = HashMap::new();
     if let Some(ac) = acoustid {
         let mut votes: BTreeMap<String, f32> = BTreeMap::new();
         let step = (fingerprints.len() / 5).max(1);
-        for (_, fp, secs) in fingerprints.iter().step_by(step).take(6) {
+        for (key, fp, secs) in fingerprints.iter().step_by(step).take(6) {
             match ac.lookup(fp, *secs).await {
                 Ok(matches) => {
                     for m in matches.iter().filter(|m| m.score >= 0.5).take(3) {
                         for rec in &m.recordings {
+                            heard.entry(key.clone()).or_default().insert(rec.id.clone());
                             for rid in &rec.release_ids {
                                 *votes.entry(rid.clone()).or_default() += m.score;
                             }
@@ -326,8 +331,30 @@ pub async fn identify(
         }
     }
 
+    // 2b. A lone song: find the recording, then the releases it is on (the original album first).
+    if loose {
+        let t = &local.tracks[0];
+        let title = strip_artist_prefix(&t.title, &local.artist);
+        let artist = if is_various(&local.artist) { "" } else { local.artist.as_str() };
+        match mb.search_recordings(artist, &title, 10).await {
+            Ok(recordings) => {
+                let mut picks: Vec<(u32, &MbReleaseSummary)> = Vec::new();
+                for r in recordings.iter().filter(|r| text::title_similarity(&title, &r.title) >= 0.8 && lengths_close(t.duration_ms, r.length_ms)) {
+                    let mut releases: Vec<&MbReleaseSummary> = r.releases.iter().collect();
+                    releases.sort_by_key(|x| release_preference(x));
+                    picks.extend(releases.into_iter().take(2).map(|x| (release_preference(x), x)));
+                }
+                picks.sort_by_key(|(p, _)| *p);
+                for (_, rel) in picks.into_iter().take(6) {
+                    push(&rel.id, &mut candidates);
+                }
+            }
+            Err(e) => tracing::debug!(error = %e, "musicbrainz recording search failed"),
+        }
+    }
+
     // 3. Text search, pre-ranked cheaply by summary data.
-    if !local.title.trim().is_empty() {
+    if !local.title.trim().is_empty() && !loose {
         let artist = if is_various(&local.artist) { "" } else { local.artist.as_str() };
         match mb.search_releases(artist, &local.title, Some(local_count), 15).await {
             Ok(mut found) => {
@@ -353,13 +380,123 @@ pub async fn identify(
     let mut results = Vec::new();
     for id in candidates.iter().take(MAX_LOOKUPS) {
         match mb.release(id).await {
-            Ok(release) => results.push(score_release(local, &release)),
+            Ok(release) => {
+                let mut m = if loose { score_loose_track(local, &release) } else { score_release(local, &release) };
+                add_fingerprint_evidence(&mut m, &heard);
+                results.push(m);
+            }
             Err(e) => tracing::debug!(release = %id, error = %e, "release lookup failed"),
         }
     }
     results.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
     results.truncate(limit.max(1));
     Ok(results)
+}
+
+/// A one-track album named after its only track: a song downloaded on its own, without album
+/// information. Identified by the song rather than by an album title that isn't one.
+pub fn is_loose_track(local: &LocalAlbum) -> bool {
+    let [t] = local.tracks.as_slice() else { return false };
+    text::title_similarity(&local.title, &t.title) >= 0.85
+        || text::title_similarity(&strip_artist_prefix(&local.title, &local.artist), &strip_artist_prefix(&t.title, &local.artist)) >= 0.85
+}
+
+/// "Artist - Title" → "Title" when the prefix is the artist (how uploads are often named).
+pub fn strip_artist_prefix(title: &str, artist: &str) -> String {
+    for sep in [" - ", " – ", " — "] {
+        if let Some((a, rest)) = title.split_once(sep) {
+            if !artist.trim().is_empty() && text::artist_similarity(a, artist) >= 0.85 && !rest.trim().is_empty() {
+                return rest.trim().to_string();
+            }
+        }
+    }
+    title.trim().to_string()
+}
+
+/// Both lengths known and more than 15 s apart: different recordings. A local file of 35 s or
+/// less is likely a preview clip, so its length says nothing.
+fn lengths_close(local: Option<i64>, mb: Option<i64>) -> bool {
+    match (local, mb) {
+        (Some(a), Some(b)) if a > 35_000 => (a - b).abs() <= 15_000,
+        _ => true,
+    }
+}
+
+/// Which release of a recording to file a lone song under (lower is better): official studio
+/// albums first, then EPs and singles, then compilations, live albums and the like; earliest first.
+fn release_preference(r: &MbReleaseSummary) -> u32 {
+    let official = if r.status.as_deref().is_none_or(|s| s == "Official") { 0 } else { 1 };
+    let (primary, secondary) = r.release_group.as_ref().map_or((None, 0), |g| (g.primary_type.as_deref(), g.secondary_types.len()));
+    let kind = match primary {
+        Some("Album") => 0,
+        Some("EP") => 1,
+        Some("Single") => 2,
+        _ => 3,
+    } + if secondary > 0 { 4 } else { 0 };
+    let year = r.date.as_deref().and_then(jammie_core::time::year_of).map_or(9999, |y| y.clamp(1000, 9999) as u32);
+    (official * 8 + kind) * 10_000 + year
+}
+
+/// Score a release for a lone song: how well the song, its artist and the kind of release fit.
+/// Album title, track count and missing tracks don't apply (the "album" was the song itself).
+pub fn score_loose_track(local: &LocalAlbum, release: &MbRelease) -> ReleaseMatch {
+    let as_release = LocalAlbum {
+        title: release.title.clone(),
+        artist: local.artist.clone(),
+        tracks: local.tracks.iter().map(|t| LocalTrack { title: strip_artist_prefix(&t.title, &local.artist), ..t.clone() }).collect(),
+        ..Default::default()
+    };
+    let mut m = score_release(&as_release, release);
+    m.distance.retain(|p| !matches!(p.name.as_str(), "album" | "album_version" | "missing_tracks" | "year"));
+    // Within an album, position and length can carry a pairing; for one song the title has to
+    // match. A clearly different title is a different song, not a pairing.
+    let song = as_release.tracks.first().map(|t| t.title.as_str()).unwrap_or_default();
+    let mut title_sim = m.mapping.first().map_or(0.0, |a| text::title_similarity(song, &a.title));
+    if title_sim < 0.6 {
+        m.extra_local.extend(m.mapping.drain(..).map(|a| a.local_key));
+        title_sim = 0.0;
+        for p in m.distance.iter_mut().filter(|p| p.name == "tracks" || p.name == "unmatched_tracks") {
+            p.value = 1.0;
+        }
+    }
+    m.distance.push(DistancePart { name: "song".into(), value: (1.0 - title_sim) as f32, weight: 5.0 });
+    let rg = &release.release_group;
+    let kind = match rg.primary_type.as_deref() {
+        _ if !rg.secondary_types.is_empty() => 0.6, // compilation, live, soundtrack, remix…
+        Some("Album") => 0.0,
+        Some("EP") => 0.2,
+        Some("Single") => 0.25,
+        _ => 0.4,
+    };
+    m.distance.push(DistancePart { name: "release_type".into(), value: kind, weight: 1.0 });
+    // Prefer the first edition of the release group over later reissues.
+    if let (Some(y), Some(first)) = (release.year(), release.original_year()) {
+        m.distance.push(DistancePart { name: "edition".into(), value: ((y - first).clamp(0, 10) as f32) / 10.0, weight: 0.3 });
+    }
+    rescore(&mut m);
+    m
+}
+
+/// Audio fingerprints are the strongest evidence: the share of fingerprinted tracks whose
+/// AcoustID recordings are the release track they were paired with.
+fn add_fingerprint_evidence(m: &mut ReleaseMatch, heard: &HashMap<String, HashSet<String>>) {
+    let known: Vec<&String> = heard.iter().filter(|(_, recs)| !recs.is_empty()).map(|(k, _)| k).collect();
+    if known.is_empty() {
+        return;
+    }
+    let agree = known
+        .iter()
+        .filter(|k| m.mapping.iter().any(|a| &a.local_key == **k && heard[**k].contains(&a.recording_id)))
+        .count();
+    m.distance.push(DistancePart { name: "fingerprints".into(), value: 1.0 - agree as f32 / known.len() as f32, weight: 4.0 });
+    rescore(m);
+}
+
+/// Recompute the score from the distance parts (weighted mean).
+fn rescore(m: &mut ReleaseMatch) {
+    let (num, den) = m.distance.iter().fold((0.0f64, 0.0f64), |(n, d), p| (n + (p.value * p.weight) as f64, d + p.weight as f64));
+    let distance = if den > 0.0 { num / den } else { 1.0 };
+    m.score = (1.0 - distance).clamp(0.0, 1.0) as f32;
 }
 
 /// Hungarian algorithm (Kuhn–Munkres) for a square cost matrix. Returns, for each row, the
@@ -458,6 +595,104 @@ mod tests {
                 .collect(),
             ..Default::default()
         }
+    }
+
+    /// One song downloaded on its own: a one-track "album" named after the track.
+    fn loose(rel: &MbRelease, title: &str, file_title: &str, length_delta: i64) -> LocalAlbum {
+        let t = rel.tracks().map(|(_, t)| t).find(|t| t.title == title).unwrap();
+        LocalAlbum {
+            title: file_title.into(),
+            artist: "My Bloody Valentine".into(),
+            year: Some(2016), // upload year, not the release's
+            track_count: Some(1),
+            tracks: vec![LocalTrack {
+                key: "k".into(),
+                title: file_title.into(),
+                artist: None,
+                duration_ms: t.length_ms.map(|l| l + length_delta),
+                disc: 1,
+                number: None,
+                mb_recording_id: None,
+            }],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn loose_tracks_are_recognised() {
+        let rel = loveless();
+        assert!(is_loose_track(&loose(&rel, "Sometimes", "Sometimes", 0)));
+        assert!(is_loose_track(&loose(&rel, "Sometimes", "My Bloody Valentine - Sometimes", 0)));
+        let mut one_of_album = loose(&rel, "Sometimes", "Sometimes", 0);
+        one_of_album.title = "Loveless".into();
+        assert!(!is_loose_track(&one_of_album), "a real album with one track present");
+        assert!(!is_loose_track(&local_from(&rel)));
+        assert_eq!(strip_artist_prefix("My Bloody Valentine - Sometimes", "My Bloody Valentine"), "Sometimes");
+        assert_eq!(strip_artist_prefix("Mayhem - Eggs", "Death Grips"), "Mayhem - Eggs", "prefix isn't the artist");
+    }
+
+    #[test]
+    fn a_lone_song_matches_its_album() {
+        let rel = loveless();
+        let local = loose(&rel, "Sometimes", "My Bloody Valentine - Sometimes", 2_000);
+        let as_album = score_release(&local, &rel);
+        let as_song = score_loose_track(&local, &rel);
+        assert!(as_song.score >= 0.8, "the song is on the album: {} {:?}", as_song.score, as_song.distance);
+        assert!(as_song.score > as_album.score + 0.1, "song {} vs album {}", as_song.score, as_album.score);
+        assert_eq!(as_song.mapping.len(), 1);
+        assert_eq!(as_song.mapping[0].title, "Sometimes");
+        assert!(!as_song.distance.iter().any(|p| p.name == "missing_tracks"));
+    }
+
+    #[test]
+    fn a_different_song_does_not_match() {
+        let rel = loveless();
+        let mut local = loose(&rel, "Sometimes", "Kool Thing", 0);
+        local.tracks[0].duration_ms = Some(240_000);
+        let m = score_loose_track(&local, &rel);
+        assert!(m.score < 0.6, "{} {:?} {:?}", m.score, m.mapping.iter().map(|a| (&a.title, a.distance)).collect::<Vec<_>>(), m.distance);
+    }
+
+    #[test]
+    fn fingerprints_confirm_or_contradict() {
+        let rel = loveless();
+        let local = loose(&rel, "Sometimes", "Sometimes", 0);
+        let base = score_loose_track(&local, &rel);
+        let rec = base.mapping[0].recording_id.clone();
+        let mut confirmed = base.clone();
+        add_fingerprint_evidence(&mut confirmed, &HashMap::from([("k".to_string(), HashSet::from([rec]))]));
+        let mut contradicted = base.clone();
+        add_fingerprint_evidence(&mut contradicted, &HashMap::from([("k".to_string(), HashSet::from(["another-recording".to_string()]))]));
+        let mut silent = base.clone();
+        add_fingerprint_evidence(&mut silent, &HashMap::new());
+        assert!(confirmed.score >= base.score && contradicted.score < base.score - 0.2, "{} {} {}", confirmed.score, base.score, contradicted.score);
+        // A weaker title match that the audio confirms beats one the audio contradicts.
+        let mut fuzzy = loose(&rel, "Sometimes", "Somtimes", 0);
+        fuzzy.tracks[0].duration_ms = None;
+        let weak = score_loose_track(&fuzzy, &rel);
+        let mut weak_confirmed = weak.clone();
+        add_fingerprint_evidence(&mut weak_confirmed, &HashMap::from([("k".to_string(), HashSet::from([weak.mapping.first().map(|a| a.recording_id.clone()).unwrap_or_default()]))]));
+        assert!(weak_confirmed.score > weak.score, "{} vs {}", weak_confirmed.score, weak.score);
+        assert_eq!(silent.score, base.score, "no fingerprint results: no evidence either way");
+    }
+
+    #[test]
+    fn original_albums_are_preferred() {
+        let rel = |primary: &str, secondary: &[&str], date: &str| MbReleaseSummary {
+            status: Some("Official".into()),
+            date: Some(date.into()),
+            release_group: Some(crate::musicbrainz::MbReleaseGroupSummary {
+                primary_type: Some(primary.into()),
+                secondary_types: secondary.iter().map(|s| s.to_string()).collect(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let album_1967 = release_preference(&rel("Album", &[], "1967-03-12"));
+        let album_2013 = release_preference(&rel("Album", &[], "2013-10-28"));
+        let single = release_preference(&rel("Single", &[], "1966-01-01"));
+        let best_of = release_preference(&rel("Album", &["Compilation"], "1960-01-01"));
+        assert!(album_1967 < album_2013 && album_2013 < single && single < best_of);
     }
 
     #[test]

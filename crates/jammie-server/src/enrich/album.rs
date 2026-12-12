@@ -279,6 +279,15 @@ pub struct Applied {
     /// Credited album + track artists (for follow-up artist enrichment).
     pub artist_ids: Vec<String>,
     pub tracks_updated: usize,
+    /// The library already had this release: the album was merged into that one (and is gone).
+    pub merged_into: Option<String>,
+}
+
+impl Applied {
+    /// The album the matched tracks live in now.
+    pub fn album_id<'a>(&'a self, applied_to: &'a str) -> &'a str {
+        self.merged_into.as_deref().unwrap_or(applied_to)
+    }
 }
 
 /// Write a release match into the library (inside a write transaction). `state` is `matched`
@@ -481,7 +490,42 @@ pub fn apply_release(c: &Connection, album_id: &str, m: &ReleaseMatch, state: &s
     for a in &applied.artist_ids {
         genres::derive_artist(c, a)?;
     }
+    // Songs of one album downloaded one by one each start as their own "single": once matched to
+    // a release the library already has, they join that album instead of duplicating it.
+    let twin: Option<String> = c
+        .query_row(
+            "SELECT id FROM albums WHERE mb_release_id = ?1 AND id != ?2 ORDER BY added_at LIMIT 1",
+            params![r.id, album_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if let Some(into) = twin {
+        library::merge::merge_albums(c, &into, &[album_id.to_string()])?;
+        drop_present_from_missing(c, &into)?;
+        applied.merged_into = Some(into);
+    }
     Ok(applied)
+}
+
+/// Remove tracks the album now has from its `missing_tracks` (same recording or position).
+fn drop_present_from_missing(c: &Connection, album_id: &str) -> Result<()> {
+    let raw: Option<String> = c.query_row("SELECT missing_tracks FROM albums WHERE id = ?1", [album_id], |r| r.get(0))?;
+    let Some(raw) = raw else { return Ok(()) };
+    let missing: Vec<MissingTrack> = serde_json::from_str(&raw).unwrap_or_default();
+    let mut st = c.prepare("SELECT disc_number, track_number, mb_recording_id FROM tracks WHERE album_id = ?1")?;
+    let have: Vec<(i32, Option<i32>, Option<String>)> = st.query_map([album_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<std::result::Result<_, _>>()?;
+    let still: Vec<&MissingTrack> = missing
+        .iter()
+        .filter(|m| {
+            !have.iter().any(|(disc, num, rec)| {
+                (m.mb_recording_id.is_some() && rec.is_some() && m.mb_recording_id == *rec) || (*disc == m.disc_number && *num == Some(m.track_number))
+            })
+        })
+        .collect();
+    if still.len() != missing.len() {
+        c.execute("UPDATE albums SET missing_tracks = ?1 WHERE id = ?2", params![serde_json::to_string(&still)?, album_id])?;
+    }
+    Ok(())
 }
 
 /// Cover origins we consider better than nothing but worse than Cover Art Archive
@@ -655,8 +699,9 @@ pub async fn apply_by_release_id(s: &AppState, album_id: &str, release_id: &str)
     let m2 = m.clone();
     let applied = s.db.write(move |tx| apply_release(tx, &id, &m2, "manual")).await?;
     let mut notes = Vec::new();
-    apply_cover(s, album_id, &m.release, &mut notes).await;
-    let _ = super::enqueue_album(s, album_id, false, true).await;
+    let album_id = applied.album_id(album_id).to_string();
+    apply_cover(s, &album_id, &m.release, &mut notes).await;
+    let _ = super::enqueue_album(s, &album_id, false, true).await;
     for a in &applied.artist_ids {
         super::schedule_artist(s, a, false).await;
     }
@@ -702,6 +747,8 @@ pub async fn job(ctx: JobCtx) -> Result<Option<Value>> {
     let mut notes: Vec<String> = Vec::new();
     let mut release: Option<MbRelease> = None;
     let mut decision = None;
+    // The album being enriched; changes when applying merges it into the same release.
+    let mut target = p.album_id.clone();
     let mut best_score = None;
 
     let should_identify = !p.genres_only
@@ -753,7 +800,11 @@ pub async fn job(ctx: JobCtx) -> Result<Option<Value>> {
                     .await?;
                 if let Some(applied) = applied {
                     let rel = chosen.map(|m| m.release).unwrap_or_default();
-                    apply_cover(&s, &p.album_id, &rel, &mut notes).await;
+                    if let Some(into) = &applied.merged_into {
+                        notes.push(format!("merged into album {into}: the library already had this release"));
+                        target = into.clone();
+                    }
+                    apply_cover(&s, &target, &rel, &mut notes).await;
                     release = Some(rel);
                     for a in &applied.artist_ids {
                         super::schedule_artist(&s, a, false).await;
@@ -792,10 +843,10 @@ pub async fn job(ctx: JobCtx) -> Result<Option<Value>> {
     }
 
     ctx.progress(0.7, "Collecting genres").await;
-    refresh_genres(&s, &p.album_id, release.as_ref(), &mut notes).await?;
+    refresh_genres(&s, &target, release.as_ref(), &mut notes).await?;
 
     // Main artists get their own enrichment (bio, image, similar artists) when not done yet.
-    let id = p.album_id.clone();
+    let id = target.clone();
     let artists: Vec<String> = s
         .db
         .write(move |tx| {
@@ -810,7 +861,7 @@ pub async fn job(ctx: JobCtx) -> Result<Option<Value>> {
     let state = s
         .db
         .read({
-            let id = p.album_id.clone();
+            let id = target.clone();
             move |c| Ok(c.query_row("SELECT metadata_state FROM albums WHERE id = ?1", [id], |r| r.get::<_, String>(0)).optional()?)
         })
         .await?;
@@ -934,6 +985,42 @@ mod tests {
     fn local_of(c: &Connection, album: &str) -> LocalAlbum {
         let row = load_row(c, album).unwrap().unwrap();
         load_local(c, album, &row).unwrap().0
+    }
+
+    /// Recording id of the second track of `release()`.
+    const TRACK_2: &str = "bbbbbbbb-0000-0000-0000-000000000002";
+
+    #[tokio::test]
+    async fn songs_of_one_release_end_up_in_one_album() {
+        let (_d, db) = crate::enrich::testutil::db().await;
+        db.write(|tx| {
+            // Two songs of the same album, downloaded one by one: each its own album at first.
+            let (first, t1) = seed(tx);
+            tx.execute("DELETE FROM tracks WHERE id = ?1", [&t1[1]])?;
+            let (second, t2) = seed(tx);
+            tx.execute("DELETE FROM tracks WHERE id = ?1", [&t2[0]])?;
+
+            let m = matcher::score_release(&local_of(tx, &first), &release());
+            let a = apply_release(tx, &first, &m, "matched")?;
+            assert!(a.merged_into.is_none());
+            let missing: String = tx.query_row("SELECT missing_tracks FROM albums WHERE id = ?1", [&first], |r| r.get(0))?;
+            assert!(missing.contains(TRACK_2), "track 2 is missing so far: {missing}");
+
+            let m = matcher::score_release(&local_of(tx, &second), &release());
+            let b = apply_release(tx, &second, &m, "matched")?;
+            assert_eq!(b.merged_into.as_deref(), Some(first.as_str()));
+            assert_eq!(b.album_id(&second), first);
+            let gone: i64 = tx.query_row("SELECT COUNT(*) FROM albums WHERE id = ?1", [&second], |r| r.get(0))?;
+            assert_eq!(gone, 0);
+            let tracks: i64 = tx.query_row("SELECT COUNT(*) FROM tracks WHERE album_id = ?1", [&first], |r| r.get(0))?;
+            assert_eq!(tracks, 2);
+            let missing: String = tx.query_row("SELECT missing_tracks FROM albums WHERE id = ?1", [&first], |r| r.get(0))?;
+            assert!(!missing.contains(TRACK_2), "no longer missing: {missing}");
+            assert!(missing.contains("bbbbbbbb-0000-0000-0000-000000000003"), "track 3 still is: {missing}");
+            Ok(())
+        })
+        .await
+        .unwrap();
     }
 
     #[tokio::test]

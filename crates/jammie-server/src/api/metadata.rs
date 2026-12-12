@@ -323,7 +323,7 @@ async fn review_queue(State(s): State<AppState>, _d: AuthDevice) -> ApiResult<Ve
 async fn identify_all(State(s): State<AppState>, _d: AuthDevice) -> ApiResult<JobRef> {
     let job = s
         .jobs
-        .enqueue("metadata.identify_all", "Identify all unmatched albums", json!({}), EnqueueOpts {
+        .enqueue("metadata.identify_all", "Identify all albums awaiting review", json!({}), EnqueueOpts {
             dedupe_key: Some("metadata.identify_all".into()),
             ..Default::default()
         })

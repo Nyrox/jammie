@@ -29,13 +29,13 @@ export function ReviewPage() {
             onClick={async () => {
               try {
                 await api.metadata.identifyAll();
-                toast.success("Identifying unmatched albums", { description: "Follow it in Activity." });
+                toast.success("Identifying every album awaiting review", { description: "Follow it in Activity." });
               } catch (e) {
                 toast.error(errorMessage(e));
               }
             }}
           >
-            Identify all unmatched
+            Identify all again
           </Button>
         }
       />

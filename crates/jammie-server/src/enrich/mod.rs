@@ -169,7 +169,7 @@ pub async fn job_identify_all(ctx: JobCtx) -> Result<Option<Value>> {
         .state
         .db
         .read(|c| {
-            let mut st = c.prepare("SELECT id FROM albums WHERE metadata_state IN ('pending', 'unmatched') ORDER BY added_at DESC")?;
+            let mut st = c.prepare("SELECT id FROM albums WHERE metadata_state IN ('pending', 'unmatched', 'review') ORDER BY added_at DESC")?;
             Ok(st.query_map([], |r| r.get(0))?.collect::<std::result::Result<Vec<String>, _>>()?)
         })
         .await?;
