@@ -233,6 +233,7 @@ function DevicesSection() {
 function PlaybackSection({ settings }: { settings?: Settings }) {
   const normalize = usePlayer((s) => s.normalize);
   const crossfade = usePlayer((s) => s.crossfadeSec);
+  const youtubeEmbed = usePlayer((s) => s.youtubeEmbed);
   const save = useSaveSettings();
   const [pb, setPb] = useState<PlaybackSettings | null>(settings?.playback ?? null);
   useEffect(() => setPb(settings?.playback ?? null), [settings]);
@@ -254,6 +255,12 @@ function PlaybackSection({ settings }: { settings?: Settings }) {
           <Slider label="Crossfade seconds" min={0} max={12} step={1} value={crossfade} onChange={(v) => usePlayer.getState().setCrossfade(v)} />
           <p className="mt-1 text-xs text-muted">Albums play gaplessly when crossfade is off. This setting is per browser.</p>
         </div>
+        <Switch
+          checked={youtubeEmbed}
+          onChange={(v) => usePlayer.getState().setYoutubeEmbed(v)}
+          label="Instant YouTube playback"
+          description="Plays YouTube songs in YouTube's own player, hidden. They start right away, without normalisation or crossfade. Videos YouTube won't embed play through the server instead, which takes a few seconds to start. Turn off to always use the server. Per browser."
+        />
         <p className="text-xs text-muted">This browser can decode: {codecs.join(", ") || "unknown"}. Other formats are transcoded by the server.</p>
       </div>
       {pb && (

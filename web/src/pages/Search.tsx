@@ -8,6 +8,7 @@ import type { RemoteProvider, SearchResponse } from "@/api/types";
 import { describeFilter, freeText, removeParsedFilter, FILTER_FIELDS } from "@/lib/query";
 import { groupAlbums, groupTracks } from "@/lib/remoteGroup";
 import { playRemote } from "@/lib/playback";
+import { warmUpYouTube } from "@/audio/bridge";
 import { providerLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useOffline } from "@/stores/net";
@@ -415,6 +416,10 @@ function RemoteResults({ q }: { q: string }) {
   const artists = r.data?.results.flatMap((x) => x.artists) ?? [];
   const errors = r.data?.results.filter((x) => x.error) ?? [];
   const streamable = tracks.map((g) => g.all.find((t) => t.streamable)).filter((t): t is NonNullable<typeof t> => !!t);
+  const hasYouTube = tracks.some((g) => g.all.some((t) => t.provider === "youtube"));
+  useEffect(() => {
+    if (hasYouTube) warmUpYouTube();
+  }, [hasYouTube]);
 
   return (
     <div>

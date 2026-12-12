@@ -18,6 +18,9 @@ use tokio::process::Command;
 
 use crate::util::{self, now_ms};
 
+/// Longest we wait for a stream URL to become fetchable (YouTube uses about 5 s).
+const MAX_AVAILABILITY_WAIT: Duration = Duration::from_secs(20);
+
 /// A directly fetchable media URL for a remote track.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ResolvedStream {
@@ -25,6 +28,10 @@ pub struct ResolvedStream {
     /// Headers that must accompany the request (User-Agent, Referer, Cookie…).
     pub headers: Vec<(String, String)>,
     pub expires_at_ms: Option<i64>,
+    /// Not fetchable before this time: YouTube answers 403 for a few seconds after issuing a URL
+    /// (yt-dlp's `available_at`).
+    #[serde(default)]
+    pub available_at_ms: Option<i64>,
     /// opus | mp4a… (as reported by the source)
     pub codec: Option<String>,
     /// webm | m4a | mp3 …
@@ -42,6 +49,12 @@ impl ResolvedStream {
     /// Still valid for at least `margin`?
     pub fn is_fresh(&self, margin: Duration) -> bool {
         self.expires_at_ms.is_none_or(|e| e > now_ms() + margin.as_millis() as i64)
+    }
+
+    /// How long until the URL can be fetched (zero when it already can).
+    pub fn wait_needed(&self) -> Duration {
+        let ms = self.available_at_ms.map_or(0, |a| a - now_ms());
+        Duration::from_millis(ms.clamp(0, MAX_AVAILABILITY_WAIT.as_millis() as i64) as u64)
     }
 
     pub fn is_hls(&self) -> bool {
@@ -239,6 +252,7 @@ impl YtDlp {
     pub async fn resolve_stream(&self, url: &str) -> Result<ResolvedStream> {
         if let Some(s) = self.streams.get(url).await
             && s.is_fresh(Duration::from_secs(300)) {
+                tokio::time::sleep(s.wait_needed()).await;
                 return Ok(s);
             }
         let format = stream_format(url);
@@ -252,6 +266,7 @@ impl YtDlp {
             .map_err(|e| Error::upstream("yt-dlp", format!("unparseable JSON ({e}): {}", ytdlp_error(&stderr))))?;
         let s = parse_stream(&v).ok_or_else(|| Error::upstream("yt-dlp", "no playable audio format found"))?;
         self.streams.insert(url.to_string(), s.clone()).await;
+        tokio::time::sleep(s.wait_needed()).await;
         Ok(s)
     }
 
@@ -492,10 +507,16 @@ fn parse_stream(v: &Value) -> Option<ResolvedStream> {
         .map(|s| s * 1000)
         .or(Some(now_ms() + 3_600_000));
     let abr = f.get("abr").and_then(Value::as_f64).or_else(|| f.get("tbr").and_then(Value::as_f64));
+    let available_at_ms = f
+        .get("available_at")
+        .or_else(|| v.get("available_at"))
+        .and_then(Value::as_f64)
+        .map(|s| (s * 1000.0) as i64);
     Some(ResolvedStream {
         url,
         headers,
         expires_at_ms,
+        available_at_ms,
         codec: util::jstr(f, "acodec").filter(|c| c != "none"),
         container: util::jstr(f, "ext"),
         bitrate: abr.map(|k| (k * 1000.0) as i32),
@@ -595,6 +616,24 @@ mod tests {
         assert_eq!(s.mime(), "audio/mp4");
         assert!(!s.is_hls());
         assert_eq!(s.headers.len(), 2);
+        assert_eq!(s.available_at_ms, None);
+        assert_eq!(s.wait_needed(), Duration::ZERO);
+    }
+
+    #[test]
+    fn stream_waits_for_available_at() {
+        // YouTube answers 403 until `available_at` (a few seconds after the URL is issued).
+        let soon = now_ms() / 1000 + 5;
+        let v = json!({"url": "https://rr1.googlevideo.com/videoplayback?expire=1797000000", "acodec": "opus", "vcodec": "none", "available_at": soon});
+        let s = parse_stream(&v).unwrap();
+        assert_eq!(s.available_at_ms, Some(soon * 1000));
+        let w = s.wait_needed();
+        assert!(w > Duration::from_secs(3) && w <= Duration::from_secs(5), "{w:?}");
+        // Past: no wait. Far future: capped.
+        let past = ResolvedStream { available_at_ms: Some(now_ms() - 1000), ..s.clone() };
+        assert_eq!(past.wait_needed(), Duration::ZERO);
+        let far = ResolvedStream { available_at_ms: Some(now_ms() + 600_000), ..s };
+        assert_eq!(far.wait_needed(), MAX_AVAILABILITY_WAIT);
     }
 
     #[test]

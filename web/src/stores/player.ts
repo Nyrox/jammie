@@ -41,6 +41,9 @@ interface PlayerStore {
   muted: boolean;
   normalize: boolean;
   crossfadeSec: number;
+  /** Play YouTube tracks in YouTube's embedded player (instant), falling back to the server stream
+   *  (yt-dlp) when a video can't be embedded. Off: always the server stream. Per browser. */
+  youtubeEmbed: boolean;
   /** Seek requests consumed by the audio engine. */
   seek: { ms: number; nonce: number } | null;
   /** Incremented to restart the current entry (repeat one / replay). */
@@ -76,6 +79,7 @@ interface PlayerStore {
   clear(): void;
   setNormalize(on: boolean): void;
   setCrossfade(sec: number): void;
+  setYoutubeEmbed(on: boolean): void;
   // engine → store
   setPosition(ms: number): void;
   setDuration(ms: number): void;
@@ -102,6 +106,7 @@ export const usePlayer = create<PlayerStore>()(
       muted: false,
       normalize: true,
       crossfadeSec: 0,
+      youtubeEmbed: true,
       seek: null,
       restartNonce: 0,
       error: null,
@@ -278,6 +283,9 @@ export const usePlayer = create<PlayerStore>()(
       setCrossfade(sec) {
         set({ crossfadeSec: Math.max(0, Math.min(12, sec)) });
       },
+      setYoutubeEmbed(on) {
+        set({ youtubeEmbed: on });
+      },
 
       setPosition(ms) {
         set({ positionMs: ms });
@@ -351,6 +359,7 @@ export const usePlayer = create<PlayerStore>()(
           muted: s.muted,
           normalize: s.normalize,
           crossfadeSec: s.crossfadeSec,
+          youtubeEmbed: s.youtubeEmbed,
         };
       },
       onRehydrateStorage: () => (state) => {

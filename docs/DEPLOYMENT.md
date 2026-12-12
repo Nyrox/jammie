@@ -223,7 +223,25 @@ used for these things:
   and aren't affected.
 
 Spotify only accepts `https://` redirect URIs or `http://127.0.0.1:<port>`, never
-`http://localhost`. Without HTTPS, open Jammie at `127.0.0.1`.
+`http://localhost`.
+
+### `localhost` or `127.0.0.1` without HTTPS
+
+Both reach the same server, but neither works for everything:
+
+| | `http://localhost:8080` | `http://127.0.0.1:8080` |
+|---|---|---|
+| YouTube in the embedded player (instant start) | Plays | Most music refused (error 150), falls back to the slower server stream |
+| Connecting Spotify | Refused by Spotify | Works |
+
+YouTube won't play most label music (auto-generated "Topic" uploads) in an embedded player on a
+page served from a bare IP address. The same videos play from `localhost`, any `*.localhost` name
+(e.g. `http://jammie.localhost:8080`, which Chrome resolves to this machine) or a real domain.
+Over HTTPS on a real domain, both work.
+
+For daily use without HTTPS, open **`http://localhost:8080`**. To connect Spotify, open
+`http://127.0.0.1:8080` once, with `JAMMIE_PUBLIC_URL=http://127.0.0.1:8080`, and connect it in
+Settings → Integrations. Sessions are stored per address, so you sign in separately at each one.
 
 nginx:
 
@@ -442,6 +460,7 @@ Integration credentials can be seeded from the environment; they only fill empty
 | Library is empty after a restart | Different working directory with a relative `JAMMIE_DATA_DIR`, or a different storage setting. `jammie check` prints the database path and storage kind. |
 | `/readyz` says `storage: …` | Wrong endpoint, bucket, keys or path style. The message comes from the S3 client. |
 | Spotify sign-in fails with "invalid redirect URI" | Register the exact URI shown in Settings → Integrations. Spotify refuses `http://localhost`; use `http://127.0.0.1` or HTTPS. |
+| YouTube songs don't start instantly; the browser console says "YouTube won't embed … (error 150)" | You opened Jammie at an IP address such as `http://127.0.0.1:8080`. YouTube refuses to embed most music there. Use `http://localhost:8080` or a domain name. See [localhost or 127.0.0.1](#localhost-or-127001-without-https). |
 | YouTube/SoundCloud playback or downloads fail | yt-dlp is out of date: update it in Settings → Integrations, or let auto-update run. YouTube also needs `deno`. |
 | Imports or transcodes fail with "ffmpeg not found" | Install ffmpeg or set `JAMMIE_FFMPEG`/`JAMMIE_FFPROBE`. The image includes both. |
 | Pod restarts during large imports | Memory limit. Raise it, or lower `JAMMIE_WORKERS_ANALYSIS`. |

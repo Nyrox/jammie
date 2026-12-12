@@ -9,14 +9,37 @@ import { localTrackUrl } from "@/offline/downloads";
 import { useAuth } from "@/stores/auth";
 import { entryInfo, usePlayer } from "@/stores/player";
 import * as Q from "@/stores/queue";
-import { AudioEngine, type LoadSpec } from "./engine";
+import { AudioEngine, type EngineCallbacks, type LoadSpec } from "./engine";
 import { PlayReporter } from "./reporter";
+import { YouTubePlayer } from "./youtube";
 
 let engine: AudioEngine | null = null;
+/** YouTube tracks play in YouTube's own (hidden) player; everything else in `engine`. */
+let yt: YouTubePlayer | null = null;
 const reporter = new PlayReporter();
 
 export function getEngine(): AudioEngine | null {
   return engine;
+}
+
+/** Videos YouTube refused to embed: these go through the server stream (yt-dlp) instead. */
+const notEmbeddable = new Set<string>();
+
+/** The YouTube video to play in the embedded player, if this entry is one. */
+function youtubeVideo(entry: QueueEntry): string | null {
+  const r = entry.remote;
+  if (!usePlayer.getState().youtubeEmbed) return null;
+  return r?.provider === "youtube" && r.streamable && !notEmbeddable.has(r.id) ? r.id : null;
+}
+
+/** The player currently responsible for playback controls. */
+function active(): AudioEngine | YouTubePlayer | null {
+  return yt?.isActive() ? yt : engine;
+}
+
+/** Load the YouTube player ahead of the first click (e.g. when online results are shown). */
+export function warmUpYouTube(): void {
+  if (usePlayer.getState().youtubeEmbed) yt?.warmUp();
 }
 
 async function srcFor(entry: QueueEntry, track: TrackSummary | undefined): Promise<LoadSpec | null> {
@@ -121,11 +144,23 @@ async function loadCurrent(autoplay: boolean, startMs: number) {
   const token = ++loadToken;
   if (!entry) {
     engine.stop();
+    yt?.stop();
     reporter.switchTo(null, null);
     updateMediaSession();
     return;
   }
   const track = entry.track_id ? s.tracks[entry.track_id] : undefined;
+  const video = youtubeVideo(entry);
+  if (video && yt) {
+    reporter.switchTo(entry, null, s.context);
+    yt.load(entry.uid, video, autoplay, startMs);
+    engine.pause();
+    updateMediaSession();
+    applyAccent(null);
+    void preloadNext();
+    return;
+  }
+  yt?.stop();
   const spec = await srcFor(entry, track);
   if (token !== loadToken) return;
   reporter.switchTo(entry, track ?? null, s.context);
@@ -144,13 +179,15 @@ async function preloadNext() {
   const s = usePlayer.getState();
   const next = Q.peekNext(s.queue);
   if (!engine || !next || next.uid === Q.current(s.queue)?.uid) return;
+  // The embedded player loads on demand; preloading would make the server resolve it with yt-dlp.
+  if (youtubeVideo(next)) return;
   const spec = await srcFor(next, next.track_id ? s.tracks[next.track_id] : undefined);
   engine.preload(spec);
 }
 
 export function initAudio(): void {
   if (engine) return;
-  engine = new AudioEngine({
+  const callbacks: EngineCallbacks = {
     onTime: (ms) => {
       const st = usePlayer.getState();
       st.setPosition(ms);
@@ -183,12 +220,28 @@ export function initAudio(): void {
       if (consecutiveErrors < 5) setTimeout(() => usePlayer.getState().next(), 800);
       else usePlayer.getState().pause();
     },
+  };
+  // Each player reports only while it is the one playing: pausing the audio engine when a YouTube
+  // track starts must not pause the YouTube player through the store.
+  const only = (when: () => boolean): EngineCallbacks =>
+    Object.fromEntries(
+      Object.entries(callbacks).map(([k, f]) => [k, (...a: unknown[]) => when() && (f as (...x: unknown[]) => void)(...a)]),
+    ) as unknown as EngineCallbacks;
+  engine = new AudioEngine(only(() => !yt?.isActive()));
+  yt = new YouTubePlayer(only(() => !!yt?.isActive()), (uid, code) => {
+    // Embedding disabled for this video: play it through the server stream instead.
+    const cur = Q.current(usePlayer.getState().queue);
+    if (cur?.uid !== uid || !cur.remote) return;
+    console.info(`YouTube won't embed ${cur.remote.id} (error ${code}); using the server stream`);
+    notEmbeddable.add(cur.remote.id);
+    void loadCurrent(usePlayer.getState().playing, 0);
   });
   setupMediaSessionHandlers();
   reporter.recover();
 
   const initial = usePlayer.getState();
   engine.setVolume(initial.volume, initial.muted);
+  yt.setVolume(initial.volume, initial.muted);
   engine.setNormalize(initial.normalize);
   engine.setCrossfade(initial.crossfadeSec);
   ensureMetadata(initial.queue.items);
@@ -204,23 +257,27 @@ export function initAudio(): void {
     const prevCur = Q.current(prev.queue);
     if (s.queue.items !== prev.queue.items) ensureMetadata(s.queue.items);
 
+    const player = active() ?? engine;
     const switched = cur?.uid !== prevCur?.uid;
-    if (switched || (s.restartNonce !== prev.restartNonce && cur && engine.currentUid() !== cur.uid)) {
+    if (switched || (s.restartNonce !== prev.restartNonce && cur && player.currentUid() !== cur.uid)) {
       const start = s.seek && s.seek !== prev.seek ? s.seek.ms : 0;
       void loadCurrent(s.playing, start);
     } else if (s.restartNonce !== prev.restartNonce) {
       reporter.switchTo(cur, cur?.track_id ? (s.tracks[cur.track_id] ?? null) : null, s.context);
-      engine.restart();
+      player.restart();
     } else if (s.seek && s.seek !== prev.seek) {
       reporter.seeked(s.seek.ms);
-      engine.seek(s.seek.ms);
+      player.seek(s.seek.ms);
     }
 
     if (s.playing !== prev.playing && !switched) {
-      if (s.playing) engine.play();
-      else engine.pause();
+      if (s.playing) player.play();
+      else player.pause();
     }
-    if (s.volume !== prev.volume || s.muted !== prev.muted) engine.setVolume(s.volume, s.muted);
+    if (s.volume !== prev.volume || s.muted !== prev.muted) {
+      engine.setVolume(s.volume, s.muted);
+      yt?.setVolume(s.volume, s.muted);
+    }
     if (s.normalize !== prev.normalize) engine.setNormalize(s.normalize);
     if (s.crossfadeSec !== prev.crossfadeSec) engine.setCrossfade(s.crossfadeSec);
     if (!switched && (s.queue.items !== prev.queue.items || s.queue.repeat !== prev.queue.repeat)) void preloadNext();

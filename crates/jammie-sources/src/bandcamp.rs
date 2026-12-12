@@ -657,6 +657,7 @@ pub mod parse {
         let url = jstr(t, "streaming_url.mp3-128")?;
         Some(ResolvedStream {
             expires_at_ms: Some(stream_expiry(&url)),
+            available_at_ms: None,
             url,
             headers: vec![],
             codec: Some("mp3".into()),
