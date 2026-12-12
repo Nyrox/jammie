@@ -8,6 +8,7 @@ import { useMenus } from "@/components/menus/menus";
 import { ArtistImage, Cover } from "@/components/ui/Misc";
 import { IconButton } from "@/components/ui/Button";
 import { ProviderBadge } from "@/components/library/Badges";
+import { PROVIDER_RANK } from "@/lib/remoteGroup";
 import { acquire } from "./acquire";
 import { fromInteractive, isCoarsePointer } from "@/components/ui/hooks";
 
@@ -24,6 +25,7 @@ export function RemoteTrackRow({
   list,
   showCover = true,
   extra,
+  sources,
   targetAlbumId,
 }: {
   t: RemoteTrack;
@@ -32,6 +34,8 @@ export function RemoteTrackRow({
   list?: RemoteTrack[];
   showCover?: boolean;
   extra?: React.ReactNode;
+  /** Every source of this track (including `t`): shown as one badge per provider, `t`'s highlighted. */
+  sources?: RemoteTrack[];
   targetAlbumId?: string;
 }) {
   const menus = useMenus();
@@ -96,7 +100,7 @@ export function RemoteTrackRow({
         </div>
       </div>
       {extra}
-      <ProviderBadge provider={t.provider} />
+      <SourceBadges active={t} sources={sources} />
       {t.library_track_id && (
         <Link to={`/tracks/${t.library_track_id}`} title="In your library" aria-label="In your library" className="rounded text-emerald-400 hover:text-emerald-300">
           <Check className="size-4" />
@@ -110,6 +114,39 @@ export function RemoteTrackRow({
         <MoreHorizontal className="size-4" />
       </IconButton>
     </div>
+  );
+}
+
+/**
+ * One badge per provider a track is on, in a fixed order. The source that plays (`active`) is
+ * highlighted; the others are dimmed links to that provider's copy.
+ */
+export function SourceBadges({ active, sources }: { active: RemoteTrack; sources?: RemoteTrack[] }) {
+  const byProvider = new Map<string, RemoteTrack>([[active.provider, active]]);
+  for (const s of sources ?? []) if (!byProvider.has(s.provider)) byProvider.set(s.provider, s);
+  const list = [...byProvider.values()].sort((a, b) => PROVIDER_RANK[a.provider] - PROVIDER_RANK[b.provider]);
+  if (list.length === 1) return <ProviderBadge provider={active.provider} />;
+  return (
+    <span className="inline-flex items-center gap-1">
+      {list.map((s) =>
+        s === active ? (
+          <span key={s.provider} title={`Plays from ${providerLabel(s.provider)}`}>
+            <ProviderBadge provider={s.provider} />
+          </span>
+        ) : (
+          <a
+            key={s.provider}
+            href={s.url}
+            target="_blank"
+            rel="noreferrer noopener"
+            title={`Also on ${providerLabel(s.provider)}`}
+            className="hidden rounded opacity-35 grayscale hover:opacity-100 hover:grayscale-0 focus-visible:opacity-100 sm:inline-flex"
+          >
+            <ProviderBadge provider={s.provider} />
+          </a>
+        ),
+      )}
+    </span>
   );
 }
 

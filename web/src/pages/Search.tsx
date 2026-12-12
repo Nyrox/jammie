@@ -17,7 +17,6 @@ import { offlineAlbums, offlineArtists, offlineTracks } from "@/offline/library"
 import { useLiveQuery } from "@/components/layout/useLiveQuery";
 import { AlbumCard, ArtistCard, CardGrid } from "@/components/library/Cards";
 import { TrackList } from "@/components/library/TrackList";
-import { ProviderBadge } from "@/components/library/Badges";
 import { PlaylistCard } from "./Playlists";
 import { RemoteAlbumCard, RemoteArtistCard, RemoteTrackRow, remoteArtistPath } from "@/components/remote/RemoteItems";
 import { acquire, acquireUrl } from "@/components/remote/acquire";
@@ -471,26 +470,7 @@ function RemoteResults({ q }: { q: string }) {
               t={g.primary}
               index={streamable.indexOf(g.primary)}
               list={streamable}
-              extra={
-                g.all.length > 1 ? (
-                  <span className="hidden items-center gap-1 sm:inline-flex" title="Also available on">
-                    {g.all
-                      .filter((x) => x !== g.primary)
-                      .map((x) => (
-                        <a
-                          key={`${x.provider}:${x.id}`}
-                          href={x.url}
-                          target="_blank"
-                          rel="noreferrer noopener"
-                          title={`Open on ${providerLabel(x.provider)}`}
-                          className="rounded opacity-60 hover:opacity-100 focus-visible:opacity-100"
-                        >
-                          <ProviderBadge provider={x.provider} />
-                        </a>
-                      ))}
-                  </span>
-                ) : null
-              }
+              sources={g.all}
             />
           ))}
         </Section>

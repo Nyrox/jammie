@@ -132,9 +132,9 @@ export function RemoteAlbumPage() {
       )}
       <div className="mb-8">
         {rows.map((r) => {
-          // The row shows the source it plays from; list the others next to it.
+          // Badges: every source once, the one that plays highlighted.
           const shown = r.play ?? r.meta;
-          const elsewhere = r.sources.filter((x) => !(x.provider === shown.provider && x.id === shown.id));
+          const sources = r.sources.map((x) => (x.provider === shown.provider && x.id === shown.id ? shown : x));
           return (
           <RemoteTrackRow
             key={`${r.meta.provider}:${r.meta.id}`}
@@ -142,17 +142,7 @@ export function RemoteAlbumPage() {
             index={r.play ? playable.indexOf(r.play) : undefined}
             list={playable}
             showCover={false}
-            extra={
-              elsewhere.length > 0 ? (
-                <span className="hidden items-center gap-1 sm:inline-flex" title="Also available on">
-                  {elsewhere.map((x) => (
-                    <a key={`${x.provider}:${x.id}`} href={x.url} target="_blank" rel="noreferrer noopener" title={`Open on ${providerLabel(x.provider)}`} className="rounded opacity-60 hover:opacity-100 focus-visible:opacity-100">
-                      <ProviderBadge provider={x.provider} />
-                    </a>
-                  ))}
-                </span>
-              ) : null
-            }
+            sources={sources}
           />
           );
         })}
