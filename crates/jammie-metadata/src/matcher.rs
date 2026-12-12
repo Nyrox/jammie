@@ -336,20 +336,34 @@ pub async fn identify(
         let t = &local.tracks[0];
         let title = strip_artist_prefix(&t.title, &local.artist);
         let artist = if is_various(&local.artist) { "" } else { local.artist.as_str() };
-        match mb.search_recordings(artist, &title, 10).await {
-            Ok(recordings) => {
-                let mut picks: Vec<(u32, &MbReleaseSummary)> = Vec::new();
-                for r in recordings.iter().filter(|r| text::title_similarity(&title, &r.title) >= 0.8 && lengths_close(t.duration_ms, r.length_ms)) {
-                    let mut releases: Vec<&MbReleaseSummary> = r.releases.iter().collect();
-                    releases.sort_by_key(|x| release_preference(x));
-                    picks.extend(releases.into_iter().take(2).map(|x| (release_preference(x), x)));
+        // "A & B" may be credited to A alone on MusicBrainz (Venus in Furs is The Velvet
+        // Underground's, though the album is "The Velvet Underground & Nico"): try A as well.
+        let mut tries = vec![artist.to_string()];
+        if let Some(first) = first_artist(artist).filter(|f| f != artist) {
+            tries.push(first);
+        }
+        for who in tries {
+            let recordings = match mb.search_recordings(&who, &title, 10).await {
+                Ok(r) => r,
+                Err(e) => {
+                    tracing::debug!(error = %e, "musicbrainz recording search failed");
+                    continue;
                 }
-                picks.sort_by_key(|(p, _)| *p);
-                for (_, rel) in picks.into_iter().take(6) {
-                    push(&rel.id, &mut candidates);
-                }
+            };
+            let mut picks: Vec<(u32, &MbReleaseSummary)> = Vec::new();
+            for r in recordings.iter().filter(|r| text::title_similarity(&title, &r.title) >= 0.8 && lengths_close(t.duration_ms, r.length_ms)) {
+                let mut releases: Vec<&MbReleaseSummary> = r.releases.iter().collect();
+                releases.sort_by_key(|x| release_preference(x));
+                picks.extend(releases.into_iter().take(2).map(|x| (release_preference(x), x)));
             }
-            Err(e) => tracing::debug!(error = %e, "musicbrainz recording search failed"),
+            if picks.is_empty() {
+                continue;
+            }
+            picks.sort_by_key(|(p, _)| *p);
+            for (_, rel) in picks.into_iter().take(6) {
+                push(&rel.id, &mut candidates);
+            }
+            break;
         }
     }
 
@@ -399,6 +413,17 @@ pub fn is_loose_track(local: &LocalAlbum) -> bool {
     let [t] = local.tracks.as_slice() else { return false };
     text::title_similarity(&local.title, &t.title) >= 0.85
         || text::title_similarity(&strip_artist_prefix(&local.title, &local.artist), &strip_artist_prefix(&t.title, &local.artist)) >= 0.85
+}
+
+/// The first artist of a joined credit ("A & B", "A, B", "A x B", "A feat. B"), if it is one.
+pub fn first_artist(credit: &str) -> Option<String> {
+    // Matched in the original text: lowercasing can change byte offsets outside ASCII.
+    [" & ", ", ", " x ", " X ", " feat. ", " Feat. ", " ft. ", " Ft. ", " featuring ", " Featuring ", " and "]
+        .iter()
+        .filter_map(|sep| credit.find(sep))
+        .min()
+        .map(|i| credit[..i].trim().to_string())
+        .filter(|f| !f.is_empty())
 }
 
 /// "Artist - Title" → "Title" when the prefix is the artist (how uploads are often named).
@@ -629,6 +654,11 @@ mod tests {
         assert!(!is_loose_track(&local_from(&rel)));
         assert_eq!(strip_artist_prefix("My Bloody Valentine - Sometimes", "My Bloody Valentine"), "Sometimes");
         assert_eq!(strip_artist_prefix("Mayhem - Eggs", "Death Grips"), "Mayhem - Eggs", "prefix isn't the artist");
+        assert_eq!(first_artist("The Velvet Underground & Nico").as_deref(), Some("The Velvet Underground"));
+        assert_eq!(first_artist("jude reuben, PinkPantheress, Snow Strippers").as_deref(), Some("jude reuben"));
+        assert_eq!(first_artist("100 gecs feat. Fall Out Boy").as_deref(), Some("100 gecs"));
+        assert_eq!(first_artist("Aphex Twin"), None);
+        assert_eq!(first_artist("İlhan Erşahin & Wax Poetic").as_deref(), Some("İlhan Erşahin"), "non-ASCII before the separator");
     }
 
     #[test]
