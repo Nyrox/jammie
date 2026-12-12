@@ -207,11 +207,7 @@ export function NowPlaying() {
               ) : (
                 <p className="text-sm text-muted">No lyrics stored for this track. Add them via “Edit metadata”.</p>
               ))}
-            {tab === "queue" && (
-              <div className="-m-4 h-[calc(100%+2rem)]">
-                <QueuePanel />
-              </div>
-            )}
+            {tab === "queue" && <QueuePanel embedded />}
             {tab === "why" && reason && (
               <div>
                 <p className="mb-3 text-sm text-muted">

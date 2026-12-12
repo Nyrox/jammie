@@ -140,7 +140,8 @@ function QueueRow({
   );
 }
 
-export function QueuePanel() {
+/** The play queue: the sidebar panel, or (`embedded`) the Queue tab of the full-screen player. */
+export function QueuePanel({ embedded = false }: { embedded?: boolean } = {}) {
   const queue = usePlayer((s) => s.queue);
   const tracks = usePlayer((s) => s.tracks);
   const playing = usePlayer((s) => s.playing);
@@ -194,20 +195,23 @@ export function QueuePanel() {
   };
 
   return (
-    <aside aria-label="Queue" className="flex h-full w-full flex-col border-l border-line bg-surface lg:w-[340px]">
-      <div className="flex items-center gap-2 border-b border-line px-4 py-3">
-        <h2 className="flex-1 font-semibold">Queue</h2>
+    <aside aria-label="Queue" className={cn("flex h-full w-full flex-col", !embedded && "border-l border-line bg-surface lg:w-[340px]")}>
+      <div className={cn("flex items-center gap-2", embedded ? "pb-2" : "border-b border-line px-4 py-3")}>
+        {/* Embedded, the tab already says "Queue". */}
+        {embedded ? <span className="flex-1" /> : <h2 className="flex-1 font-semibold">Queue</h2>}
         <IconButton size="sm" label={showHistory ? "Hide previously played" : "Show previously played"} aria-pressed={showHistory} active={showHistory} onClick={() => setShowHistory(!showHistory)}>
           <History className="size-4" />
         </IconButton>
         <IconButton size="sm" label="Save queue as playlist" disabled={queue.items.length === 0} onClick={saveAsPlaylist}>
           <ListPlus className="size-4" />
         </IconButton>
-        <IconButton size="sm" label="Close queue" onClick={close}>
-          <X className="size-4" />
-        </IconButton>
+        {!embedded && (
+          <IconButton size="sm" label="Close queue" onClick={close}>
+            <X className="size-4" />
+          </IconButton>
+        )}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-3">
+      <div className={cn("min-h-0 flex-1 overflow-y-auto", embedded ? "-mx-2" : "px-2 py-3")}>
         {queue.items.length === 0 ? (
           <p className="px-2 py-12 text-center text-sm text-muted">The queue is empty. Play something!</p>
         ) : (
