@@ -3,8 +3,8 @@ import { albumQuery } from "./Albums";
 
 describe("albumQuery", () => {
   it("leaves singles out by default", () => {
-    expect(albumQuery("", false)).toBe("-type:single");
-    expect(albumQuery("  radiohead ", false)).toBe("radiohead -type:single");
+    expect(albumQuery("", false)).toBe("-is:single");
+    expect(albumQuery("  radiohead ", false)).toBe("radiohead -is:single");
   });
 
   it("shows everything when singles are switched on", () => {
@@ -19,6 +19,6 @@ describe("albumQuery", () => {
   });
 
   it("does not mistake a word ending in 'type' for a filter", () => {
-    expect(albumQuery("prototype:", false)).toBe("prototype: -type:single");
+    expect(albumQuery("prototype:", false)).toBe("prototype: -is:single");
   });
 });

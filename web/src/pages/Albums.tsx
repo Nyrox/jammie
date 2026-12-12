@@ -32,6 +32,7 @@ const SORTS: { value: AlbumSort; label: string }[] = [
   { value: "last_played", label: "Recently played" },
   { value: "rating", label: "Rating" },
   { value: "duration", label: "Duration" },
+  { value: "complete", label: "Completeness" },
   { value: "random", label: "Random" },
 ];
 
@@ -53,7 +54,7 @@ export function AlbumsPage() {
   const downloaded = useDownloads((s) => s.downloaded);
   const offSort = p.sort === "title" || p.sort === "artist" || p.sort === "year" || p.sort === "added" ? p.sort : "added";
   const offlineItems = useLiveQuery(
-    async () => (await offlineAlbums({ q: p.q, downloadedOnly: downloaded }, offSort)).filter((a) => showSingles || a.album_type !== "single"),
+    async () => (await offlineAlbums({ q: p.q, downloadedOnly: downloaded }, offSort)).filter((a) => showSingles || (a.album_type !== "single" && a.track_count !== 1)),
     [p.q, downloaded, offSort, showSingles],
     offline,
   );
@@ -117,12 +118,13 @@ export function AlbumsPage() {
 }
 
 /**
- * The server filter for the Albums page: singles are left out unless they are switched on or the
- * filter already asks for a release type (`type:single` must still find them).
+ * The server filter for the Albums page: singles (`is:single`: typed single, or a complete
+ * one-track release such as a remix single or a lone downloaded song) are left out unless they
+ * are switched on or the filter already asks for a release type (`type:single` must still find them).
  */
 export function albumQuery(q: string, showSingles: boolean): string | undefined {
-  const typed = /(^|\s)-?type:/i.test(q);
-  const full = showSingles || typed ? q.trim() : `${q.trim()} -type:single`.trim();
+  const typed = /(^|\s)-?(type:|is:single\b)/i.test(q);
+  const full = showSingles || typed ? q.trim() : `${q.trim()} -is:single`.trim();
   return full || undefined;
 }
 

@@ -100,6 +100,14 @@ pub fn albums(c: &Connection, lp: &ListParams) -> Result<Page<AlbumSummary>> {
         "rating" => format!("a.rating IS NULL, a.rating {}, a.sort_key", dir(lp.order, true)),
         "duration" => format!("(SELECT SUM(t2.duration_ms) FROM tracks t2 WHERE t2.album_id = a.id) {}", dir(lp.order, true)),
         "random" => random_order("a", lp.seed),
+        // Share of the tracklist held as files: tracks with a stored file over the album's
+        // tracks plus the positions identification found missing (streamed ones don't count).
+        "complete" => format!(
+            "(SELECT CAST(SUM(EXISTS (SELECT 1 FROM sources s WHERE s.track_id = t2.id AND s.kind = 'file')) AS REAL)
+                     / NULLIF(COUNT(*) + json_array_length(a.missing_tracks), 0)
+              FROM tracks t2 WHERE t2.album_id = a.id) {d} NULLS LAST, json_array_length(a.missing_tracks), a.sort_key",
+            d = dir(lp.order, true)
+        ),
         _ => format!("a.added_at {}, a.sort_key", dir(lp.order, true)),
     };
     let (ids, total) = run(c, "albums a", "a.id", w, &p, &order_by, lp)?;
@@ -214,4 +222,74 @@ pub fn letters_for(c: &Connection, kind: Kind, q: Option<&str>) -> Result<Letter
         offset += n;
     }
     Ok(LetterIndex { letters })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use jammie_core::{ids, time};
+    use rusqlite::params;
+
+    /// An album with `files` downloaded tracks, `streamed` tracks without a file, and `missing`
+    /// tracklist positions it lacks.
+    fn album(tx: &rusqlite::Transaction, title: &str, kind: &str, files: usize, streamed: usize, missing: usize) -> String {
+        let (id, now) = (ids::new_id(), time::now_ms());
+        let missing_json = serde_json::to_string(
+            &(0..missing)
+                .map(|i| MissingTrack { disc_number: 1, track_number: 100 + i as i32, title: format!("gone {i}"), duration_ms: None, mb_recording_id: None })
+                .collect::<Vec<_>>(),
+        )
+        .unwrap();
+        tx.execute(
+            "INSERT INTO albums (id, title, title_fold, sort_key, artist_credit, album_type, missing_tracks, added_at, created_at, updated_at)
+             VALUES (?1, ?2, ?2, ?2, 'X', ?3, ?4, ?5, ?5, ?5)",
+            params![id, title, kind, missing_json, now],
+        )
+        .unwrap();
+        for i in 0..files + streamed {
+            let t = ids::new_id();
+            tx.execute(
+                "INSERT INTO tracks (id, album_id, title, title_fold, sort_key, artist_credit, song_group, added_at, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?3, ?3, 'X', ?1, ?4, ?4, ?4)",
+                params![t, id, format!("{title} {i}"), now],
+            )
+            .unwrap();
+            let kind = if i < files { "file" } else { "remote" };
+            tx.execute("INSERT INTO sources (id, track_id, kind, provider, added_at) VALUES (?1, ?2, ?3, 'youtube', ?4)", params![ids::new_id(), t, kind, now])
+                .unwrap();
+        }
+        id
+    }
+
+    fn titles(c: &Connection, sort: &str, q: Option<&str>) -> Vec<String> {
+        let lp = ListParams { limit: 50, offset: 0, sort: Some(sort.into()), order: None, q: q.map(str::to_string), seed: 1, letter: None };
+        albums(c, &lp).unwrap().items.into_iter().map(|a| a.title).collect()
+    }
+
+    #[tokio::test]
+    async fn singles_filter_and_completeness_sort() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = crate::app::build_state(crate::api::metadata::tests::config(dir.path())).await.expect("state");
+        s.db.write(|tx| {
+            album(tx, "half", "album", 2, 0, 2); // 50 %
+            album(tx, "full", "album", 3, 0, 0); // 100 %
+            album(tx, "streamed", "album", 1, 3, 0); // 25 %: streams don't count
+            album(tx, "one of ten", "album", 1, 0, 9); // 10 %, held as one track: not a single
+            album(tx, "typed single", "single", 2, 0, 0);
+            album(tx, "remix single", "remix", 1, 0, 0);
+            album(tx, "lone song", "album", 1, 0, 0);
+            Ok(())
+        })
+        .await
+        .unwrap();
+        let c = s.db.read(|c| {
+            Ok((
+                titles(c, "complete", Some("-is:single")),
+                titles(c, "title", Some("is:single")),
+            ))
+        });
+        let (albums_by_completeness, singles) = c.await.unwrap();
+        assert_eq!(albums_by_completeness, vec!["full", "half", "streamed", "one of ten"]);
+        assert_eq!(singles, vec!["lone song", "remix single", "typed single"]);
+    }
 }

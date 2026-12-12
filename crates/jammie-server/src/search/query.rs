@@ -4,7 +4,7 @@
 //! free text  "exact phrase"  -excluded
 //! artist:"my bloody"  album:loveless  title:soon  genre:shoegaze  tag:summer
 //! year:1991  year:1988..1995  year:>2000  rating:>=8  rating:4*  plays:>10  duration:>5m
-//! added:<30d  played:>1y  played:never  loved:true  is:lossless|hires|remote|local|loved|rated|unrated|bonus
+//! added:<30d  played:>1y  played:never  loved:true  is:lossless|hires|remote|local|loved|rated|unrated|bonus|single
 //! source:youtube  type:ep  label:4ad  artist_id:<id>  album_id:<id>  sort:plays|added|rating|year|random|title
 //! ```
 //! Negate any filter with a leading `-`.
@@ -566,6 +566,12 @@ pub fn to_sql(q: &mut Query, scope: Scope, p: &mut Params, genres: &GenreIndex) 
                     "unrated" => Some(format!("{} IS NULL", own("rating"))),
                     "bonus" if scope == Scope::Track => Some("t.is_bonus = 1".into()),
                     "compilation" if scope != Scope::Artist => Some("a.album_type = 'compilation'".into()),
+                    // Singles in effect: typed single, or a one-track release with nothing missing
+                    // (remix singles, lone downloaded songs). An album held as one track still lists
+                    // its missing tracks once identified, so it doesn't count.
+                    "single" if scope != Scope::Artist => Some(
+                        "(a.album_type = 'single' OR (a.missing_tracks = '[]' AND (SELECT COUNT(*) FROM tracks t1 WHERE t1.album_id = a.id) = 1))".into(),
+                    ),
                     "review" if scope == Scope::Album => Some("a.metadata_state = 'review'".into()),
                     "unmatched" if scope != Scope::Artist => Some(format!("{} IN ('unmatched','pending')", own("metadata_state"))),
                     _ => {

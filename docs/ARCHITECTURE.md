@@ -173,7 +173,7 @@ Query language (also used by smart playlists):
 free text            matches names/artists/albums/genres/tags (partial, accent/script-insensitive)
 artist:"my bloody"   album:loveless   title:soon   genre:shoegaze   tag:summer
 year:1991  year:1988..1995  rating:>=8  plays:>10  added:<30d  played:>1y  loved:true
-is:lossless  is:remote  source:youtube  type:album|ep|single|track|artist
+is:lossless  is:remote  is:single (single, or a complete one-track release)  source:youtube  type:album|ep|single|track|artist
 -genre:metal (negate)   "exact phrase"   sort:plays|added|rating|year|random
 ```
 

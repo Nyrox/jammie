@@ -12,7 +12,7 @@ dto_enum! {
     }
 
     pub enum ArtistSort { Name, Added, Played, LastPlayed, AlbumCount, Rating, Random }
-    pub enum AlbumSort { Title, Artist, Year, Added, Played, LastPlayed, Rating, Duration, Random }
+    pub enum AlbumSort { Title, Artist, Year, Added, Played, LastPlayed, Rating, Duration, Random, Complete }
     pub enum TrackSort { Title, Artist, Album, Year, Added, Played, LastPlayed, Rating, Duration, Random }
 }
 
