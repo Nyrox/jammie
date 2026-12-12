@@ -27,12 +27,14 @@ import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { invalidateEntities, qk } from "@/api/queryClient";
 import { albumZipUrl } from "@/api/urls";
-import type { AlbumDetail, MissingTrack, TrackSummary } from "@/api/types";
+import type { AlbumDetail, MissingTrack, QueueEntry, TrackSummary } from "@/api/types";
 import { albumTypeLabel, formatDate, formatDuration, formatLongDuration, plural, relativeTime } from "@/lib/format";
 import { withAlpha } from "@/lib/color";
+import { cn } from "@/lib/utils";
 import { albumTracks, playList, startRadio } from "@/lib/playback";
+import { albumOrder, alignTracks, firstStreamable, useAlbumSources } from "@/lib/albumSources";
 import { useOffline } from "@/stores/net";
-import { usePlayer } from "@/stores/player";
+import { entryFromRemote, entryFromTrack, usePlayer } from "@/stores/player";
 import { useDownloads } from "@/stores/downloads";
 import { useUi } from "@/stores/ui";
 import { setLoved, setRating } from "@/offline/actions";
@@ -43,7 +45,7 @@ import { AlbumCard } from "@/components/library/Cards";
 import { TrackList } from "@/components/library/TrackList";
 import { ArtistLinks } from "@/components/library/ArtistLinks";
 import { useMenus } from "@/components/menus/menus";
-import { ProviderBadges, QualityBadge } from "@/components/library/Badges";
+import { ProviderBadge, ProviderBadges, QualityBadge } from "@/components/library/Badges";
 import { GenreChips, LinksList, TagChips } from "@/components/library/Meta";
 import { openMenuAt } from "@/components/ui/ContextMenu";
 import { Button, IconButton } from "@/components/ui/Button";
@@ -91,8 +93,27 @@ function AlbumView({ d, offline }: { d: AlbumDetail; offline: boolean }) {
     }
   }, [params, setParams]);
 
+  // Missing tracks play straight from a streaming source that has this album (no download).
+  const findStreams = !offline && d.missing_tracks.length > 0;
+  const albumSources = useAlbumSources({ title: a.title, artist: a.artist_credit, year: a.year, trackCount: a.track_count + d.missing_tracks.length }, findStreams);
+  const missingStreams = useMemo(() => {
+    const slots = d.missing_tracks.map((m) => ({ title: m.title, disc: m.disc_number, track: m.track_number, durationMs: m.duration_ms }));
+    const perSource = albumSources.sources.map((src) => alignTracks(slots, src.album.tracks));
+    return d.missing_tracks.map((_, i) => firstStreamable(perSource.map((aligned) => aligned[i])));
+  }, [d.missing_tracks, albumSources.sources]);
+  // The whole album in disc/track order: library tracks, plus missing ones we can stream.
+  const ordered = useMemo(() => albumOrder(tracks, d.missing_tracks, missingStreams), [tracks, d.missing_tracks, missingStreams]);
+  const playFrom = (index: number, shuffle = false) => {
+    const p = usePlayer.getState();
+    if (ordered.length === tracks.length) return p.playTracks(tracks, index, ctx, shuffle ? { shuffle: true } : undefined);
+    p.rememberTracks(tracks);
+    if (shuffle !== p.queue.shuffle) usePlayer.setState({ queue: { ...p.queue, shuffle } });
+    const entries: QueueEntry[] = ordered.map((o) => (o.lib ? entryFromTrack(o.lib) : entryFromRemote(o.remote!)));
+    p.playEntries(entries, shuffle ? Math.floor(Math.random() * entries.length) : index, ctx);
+  };
+
   const menus = useMenus();
-  const playAt = (t: TrackSummary) => usePlayer.getState().playTracks(tracks, tracks.indexOf(t), ctx);
+  const playAt = (t: TrackSummary) => playFrom(ordered.findIndex((o) => o.lib === t));
   const enrich = async () => {
     try {
       await api.albums.enrich(a.id);
@@ -208,10 +229,10 @@ function AlbumView({ d, offline }: { d: AlbumDetail; offline: boolean }) {
       </div>
 
       <div className="mb-6 flex flex-wrap items-center gap-2">
-        <Button variant="primary" size="lg" icon={<Play className="size-5 fill-current" />} onClick={() => usePlayer.getState().playTracks(tracks, 0, ctx)} disabled={!tracks.length}>
+        <Button variant="primary" size="lg" icon={<Play className="size-5 fill-current" />} onClick={() => playFrom(0)} disabled={!ordered.length}>
           Play
         </Button>
-        <Button size="lg" icon={<Shuffle className="size-4" />} onClick={() => usePlayer.getState().playTracks(tracks, 0, ctx, { shuffle: true })} disabled={!tracks.length}>
+        <Button size="lg" icon={<Shuffle className="size-4" />} onClick={() => playFrom(0, true)} disabled={!ordered.length}>
           Shuffle
         </Button>
         <IconButton label="Start radio" size="lg" disabled={offline} onClick={() => void startRadio([{ kind: "album", id: a.id }], {}, a.title)}>
@@ -262,7 +283,13 @@ function AlbumView({ d, offline }: { d: AlbumDetail; offline: boolean }) {
       {d.missing_tracks.length > 0 && !offline && (
         <Section
           title="Missing tracks"
-          subtitle="The canonical tracklist has tracks your library lacks."
+          subtitle={
+            missingStreams.some(Boolean)
+              ? "Not in your library, but these play straight from the source shown. Download them to keep them."
+              : albumSources.pending
+                ? "Looking for these on YouTube, SoundCloud and Bandcamp…"
+                : "The canonical tracklist has tracks your library lacks."
+          }
           action={
             <Button size="sm" icon={<Search className="size-4" />} onClick={() => setDialog("find")}>
               Complete album
@@ -270,21 +297,48 @@ function AlbumView({ d, offline }: { d: AlbumDetail; offline: boolean }) {
           }
         >
           <ul>
-            {d.missing_tracks.map((m) => (
-              <li key={`${m.disc_number}-${m.track_number}`} className="flex h-11 items-center gap-3 rounded-md px-2 text-sm text-white/50 hover:bg-white/5">
-                <span className="w-8 text-center tabular-nums">
-                  {d.discs.length > 1 ? `${m.disc_number}.` : ""}
-                  {m.track_number}
+            {d.missing_tracks.map((m, i) => {
+              const stream = missingStreams[i];
+              const play = stream ? () => playFrom(ordered.findIndex((o) => o.remote === stream)) : undefined;
+              return (
+              <li
+                key={`${m.disc_number}-${m.track_number}`}
+                className={cn("group flex h-11 items-center gap-3 rounded-md px-2 text-sm hover:bg-white/5", stream ? "text-white/80" : "text-white/50")}
+                onDoubleClick={play}
+              >
+                <span className="flex w-8 justify-center tabular-nums">
+                  {stream ? (
+                    <>
+                      <span className="group-hover:hidden">
+                        {d.discs.length > 1 ? `${m.disc_number}.` : ""}
+                        {m.track_number}
+                      </span>
+                      <button type="button" aria-label={`Play ${m.title}`} onClick={play} className="hidden text-white group-hover:block hover:text-accent">
+                        <Play className="size-4 fill-current" />
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      {d.discs.length > 1 ? `${m.disc_number}.` : ""}
+                      {m.track_number}
+                    </>
+                  )}
                 </span>
                 <span dir="auto" className="min-w-0 flex-1 truncate">
                   {m.title}
                 </span>
+                {stream && (
+                  <a href={stream.url} target="_blank" rel="noreferrer noopener" title={`Plays from ${stream.provider}`} className="opacity-70 hover:opacity-100">
+                    <ProviderBadge provider={stream.provider} />
+                  </a>
+                )}
                 <span className="text-xs tabular-nums">{formatDuration(m.duration_ms)}</span>
                 <Button size="sm" variant="ghost" icon={<Search className="size-3.5" />} onClick={() => setMissing(m)}>
                   Find
                 </Button>
               </li>
-            ))}
+              );
+            })}
           </ul>
         </Section>
       )}

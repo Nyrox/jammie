@@ -24,7 +24,7 @@ export function normalizeTitle(s: string): string {
 }
 
 /** Lower is better: streamable sources first, then this provider order. */
-const PROVIDER_RANK: Record<RemoteProvider, number> = { bandcamp: 0, soundcloud: 1, youtube: 2, spotify: 3 };
+export const PROVIDER_RANK: Record<RemoteProvider, number> = { bandcamp: 0, soundcloud: 1, youtube: 2, spotify: 3 };
 
 export interface TrackGroup {
   key: string;
