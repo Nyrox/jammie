@@ -9,7 +9,7 @@ import { ProviderBadge } from "@/components/library/Badges";
 import { RemoteTrackRow, SourceLink } from "./RemoteItems";
 import { acquire } from "./acquire";
 
-function Score({ score, reasons }: { score: number; reasons: string[] }) {
+export function Score({ score, reasons = [] }: { score: number; reasons?: string[] }) {
   return (
     <span
       title={reasons.join("\n")}

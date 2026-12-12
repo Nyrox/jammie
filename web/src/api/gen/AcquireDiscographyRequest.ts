@@ -2,6 +2,7 @@
 import type { RemoteProvider } from "./RemoteProvider";
 
 /**
- * Download a discography entry using its best source.
+ * Download a discography entry using its best source, or the one picked by `provider` (and
+ * `source_id`: that exact album on `provider`, even when it isn't a stored source).
  */
-export type AcquireDiscographyRequest = { entry_id: string, provider?: RemoteProvider, };
+export type AcquireDiscographyRequest = { entry_id: string, provider?: RemoteProvider, source_id?: string, };

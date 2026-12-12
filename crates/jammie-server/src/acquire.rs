@@ -436,12 +436,16 @@ async fn job_discography(ctx: JobCtx) -> Result<Option<Value>> {
     let mut candidates: Vec<&DiscographySource> = e
         .sources
         .iter()
-        .filter(|src| enabled.contains(&src.provider) && req.provider.is_none_or(|p| p == src.provider))
+        .filter(|src| {
+            enabled.contains(&src.provider) && req.provider.is_none_or(|p| p == src.provider) && req.source_id.as_ref().is_none_or(|id| *id == src.id)
+        })
         .collect();
     candidates.sort_by(|a, b| b.confidence.total_cmp(&a.confidence).then(rank(a.provider).cmp(&rank(b.provider))));
-    let chosen: (RemoteProvider, String) = match candidates.first() {
-        Some(src) => (src.provider, src.id.clone()),
-        None => {
+    let chosen: (RemoteProvider, String) = match (candidates.first(), req.provider, &req.source_id) {
+        (Some(src), _, _) => (src.provider, src.id.clone()),
+        // A source the user picked by hand (e.g. from a fresh search) that isn't stored.
+        (None, Some(p), Some(id)) => (p, id.clone()),
+        (None, _, _) => {
             // No stored source (or not on the requested provider): search now.
             ctx.progress(0.01, "Looking for a source").await;
             let q = AlbumQuery { title: e.title.clone(), artist: e.artist.clone(), year: e.year, track_count: e.track_count };

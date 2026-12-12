@@ -176,11 +176,13 @@ dto! {
         pub url: String,
     }
 
-    /// Download a discography entry using its best source.
+    /// Download a discography entry using its best source, or the one picked by `provider` (and
+    /// `source_id`: that exact album on `provider`, even when it isn't a stored source).
     #[ts(optional_fields)]
     pub struct AcquireDiscographyRequest {
         pub entry_id: Id,
         pub provider: Option<RemoteProvider>,
+        pub source_id: Option<String>,
     }
 
     /// A playlist on a remote provider (preview before importing).
