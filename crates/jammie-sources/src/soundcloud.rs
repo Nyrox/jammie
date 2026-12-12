@@ -328,8 +328,17 @@ pub mod parse {
         let policy = jstr(v, "policy").unwrap_or_default();
         // api-v2: `policy`; official API: `access` (playable | preview | blocked).
         let access = jstr(v, "access").unwrap_or_default();
-        t.streamable = v.get("streamable").and_then(Value::as_bool).unwrap_or(true) && policy != "BLOCK" && access != "blocked";
+        t.streamable = v.get("streamable").and_then(Value::as_bool).unwrap_or(true) && policy != "BLOCK" && access != "blocked" && !drm_only(v);
         Some(t)
+    }
+
+    /// Every stream SoundCloud offers for the track is encrypted (`ctr-encrypted-hls`,
+    /// `cbc-encrypted-hls`: DRM on label releases), so nothing can play it outside SoundCloud.
+    /// Unknown when the transcodings aren't listed.
+    pub fn drm_only(v: &Value) -> bool {
+        let Some(list) = v.pointer("/media/transcodings").and_then(Value::as_array) else { return false };
+        let protocols: Vec<String> = list.iter().filter_map(|t| jstr(t, "format.protocol")).collect();
+        !protocols.is_empty() && protocols.iter().all(|p| p.contains("encrypted"))
     }
 
     pub fn search_tracks(v: &Value) -> Vec<RemoteTrack> {
@@ -467,6 +476,26 @@ mod tests {
         let js = r#"…,{client_id:"AbCdEfGhIjKlMnOpQrStUvWxYz012345",env:"production"}…"#;
         assert_eq!(parse::client_id(js).as_deref(), Some("AbCdEfGhIjKlMnOpQrStUvWxYz012345"));
         assert_eq!(parse::client_id(r#"client_id: "tooshort""#), None);
+    }
+
+    #[test]
+    fn drm_only_tracks_are_not_streamable() {
+        let with = |protocols: &[&str]| {
+            let transcodings: Vec<Value> = protocols.iter().map(|p| serde_json::json!({ "url": "x", "format": { "protocol": p } })).collect();
+            serde_json::json!({ "kind": "track", "id": 1, "title": "745 sticky", "user": { "username": "100 gecs" }, "policy": "MONETIZE", "media": { "transcodings": transcodings } })
+        };
+        assert!(!parse::track(&with(&["ctr-encrypted-hls", "cbc-encrypted-hls"])).unwrap().streamable, "label release: DRM only");
+        assert!(parse::track(&with(&["hls", "ctr-encrypted-hls"])).unwrap().streamable, "a plain stream is enough");
+        assert!(parse::track(&with(&["progressive"])).unwrap().streamable);
+        assert!(parse::track(&with(&[])).unwrap().streamable, "no transcodings listed: unknown, assume playable");
+    }
+
+    #[tokio::test]
+    #[ignore = "live network"]
+    async fn live_drm_track_is_not_streamable() {
+        let sc = SoundCloud::new(jammie_core::http::build_client("jammie-test"), ProviderCache::memory_only(), None);
+        // 100 gecs – 745 sticky (Atlantic): only encrypted streams.
+        assert!(!sc.track("629135976").await.unwrap().streamable);
     }
 
     #[tokio::test]
