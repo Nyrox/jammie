@@ -35,6 +35,8 @@ pub fn job_specs() -> Vec<JobSpec> {
         crate::job_spec!("lastfm.scrobble", Class::General, 5, job_scrobble),
         crate::job_spec!("lastfm.outbox", Class::General, 5, job_outbox),
         crate::job_spec!("lastfm.sync_loved", Class::General, 3, job_sync_loved),
+        // Searches providers track by track; the downloads themselves are separate jobs.
+        crate::job_spec!("lastfm.import_top", Class::Enrich, 3, job_import_top),
     ]
 }
 
@@ -754,6 +756,131 @@ pub fn spawn(state: AppState) {
             }
         }
     });
+}
+
+// ---------------------------------------------------------------- import most played tracks
+
+/// Most played tracks considered by one import (10 pages of `user.gettoptracks`).
+pub const IMPORT_MAX_TRACKS: usize = 10_000;
+/// Missing tracks listed by name in the preview and in the job result.
+const IMPORT_SAMPLE: usize = 25;
+
+/// The connected user's tracks with at least `min_plays` plays, each with its library track if
+/// it has one.
+async fn top_tracks_with_library(s: &AppState, min_plays: u32) -> Result<(String, Vec<(jammie_metadata::LfmTrack, Option<String>)>, bool)> {
+    let integ = s.integrations.get(&s.settings);
+    let (_, user) = integ.lastfm_session(&s.settings).ok_or_else(|| Error::NotConfigured("connect your Last.fm account first".into()))?;
+    let lfm = client(&integ)?;
+    let pages = (IMPORT_MAX_TRACKS / 1000) as u32;
+    let mut tracks = lfm.user_top_tracks(&user, i64::from(min_plays.max(1)), pages).await?;
+    let truncated = tracks.len() >= IMPORT_MAX_TRACKS;
+    tracks.truncate(IMPORT_MAX_TRACKS);
+    let annotated = s
+        .db
+        .read(move |c| {
+            tracks
+                .into_iter()
+                .map(|t| {
+                    let lib = crate::api::remote::library_track_by_name(c, &t.artist, &t.name)?;
+                    Ok((t, lib))
+                })
+                .collect::<Result<Vec<_>>>()
+        })
+        .await?;
+    Ok((user, annotated, truncated))
+}
+
+fn top_track(t: &jammie_metadata::LfmTrack) -> jammie_api::LastfmTopTrack {
+    jammie_api::LastfmTopTrack { artist: t.artist.clone(), title: t.name.clone(), plays: t.playcount.unwrap_or(0) }
+}
+
+/// What importing with `min_plays` would do: counts only, no source lookups.
+pub async fn import_preview(s: &AppState, min_plays: u32) -> Result<jammie_api::LastfmImportPreview> {
+    let (username, tracks, truncated) = top_tracks_with_library(s, min_plays).await?;
+    let in_library = tracks.iter().filter(|(_, lib)| lib.is_some()).count();
+    let sample = tracks.iter().filter(|(_, lib)| lib.is_none()).take(IMPORT_SAMPLE).map(|(t, _)| top_track(t)).collect();
+    Ok(jammie_api::LastfmImportPreview {
+        username,
+        min_plays,
+        tracks: tracks.len() as u32,
+        in_library: in_library as u32,
+        missing: (tracks.len() - in_library) as u32,
+        sample,
+        truncated,
+    })
+}
+
+/// Queue an import of the most played tracks (one at a time; re-running skips what's there).
+pub async fn enqueue_import(s: &AppState, req: jammie_api::LastfmImportRequest) -> Result<String> {
+    if req.min_plays == 0 {
+        return Err(Error::invalid("the minimum play count must be at least 1"));
+    }
+    if s.integrations.get(&s.settings).lastfm_session(&s.settings).is_none() {
+        return Err(Error::NotConfigured("connect your Last.fm account first".into()));
+    }
+    s.jobs
+        .enqueue(
+            "lastfm.import_top",
+            format!("Import Last.fm tracks played {}+ times", req.min_plays),
+            req,
+            EnqueueOpts { dedupe_key: Some("lastfm.import_top".into()), ..Default::default() },
+        )
+        .await
+}
+
+/// `lastfm.import_top` job: for each most played track missing from the library, the best
+/// confident match on a streamable provider (source priority order) is downloaded as a child job.
+pub async fn job_import_top(ctx: JobCtx) -> Result<Option<Value>> {
+    use jammie_sources::matcher::{CONFIDENT, TrackQuery, resolve_track};
+
+    let req: jammie_api::LastfmImportRequest = ctx.payload()?;
+    let s = ctx.state.clone();
+    ctx.progress(0.0, "Reading your Last.fm history").await;
+    let (user, tracks, truncated) = top_tracks_with_library(&s, req.min_plays).await?;
+    let sources = s.integrations.get(&s.settings).sources.clone();
+    let total = tracks.len();
+    let (mut in_library, mut queued, mut errors) = (0usize, 0usize, 0usize);
+    let mut not_found: Vec<jammie_api::LastfmTopTrack> = Vec::new();
+    for (i, (t, lib)) in tracks.iter().enumerate() {
+        ctx.check()?;
+        ctx.progress(i as f32 / total.max(1) as f32, format!("{i}/{total}: {} – {}", t.artist, t.name)).await;
+        if lib.is_some() {
+            in_library += 1;
+            continue;
+        }
+        let q = TrackQuery { title: t.name.clone(), artist: t.artist.clone(), album: None, duration_ms: t.duration_ms, isrc: None };
+        let best = match resolve_track(&sources, &q, &[], 1).await {
+            Ok(v) => v.into_iter().find(|r| r.score >= CONFIDENT).map(|r| r.track),
+            Err(e) if e.is_transient() || matches!(e, Error::NotConfigured(_)) => return Err(e),
+            Err(e) => {
+                tracing::debug!(error = %e, artist = %t.artist, title = %t.name, "no source for Last.fm track");
+                None
+            }
+        };
+        match best {
+            Some(remote) => match crate::acquire::enqueue_remote_track(&s, &remote, Some(&ctx.id)).await {
+                Ok(_) => queued += 1,
+                Err(e) => {
+                    tracing::warn!(error = %e, "could not queue a Last.fm import download");
+                    errors += 1;
+                }
+            },
+            None => not_found.push(top_track(t)),
+        }
+    }
+    let n_not_found = not_found.len();
+    not_found.truncate(IMPORT_SAMPLE);
+    Ok(Some(json!({
+        "username": user,
+        "min_plays": req.min_plays,
+        "tracks": total,
+        "in_library": in_library,
+        "downloads_queued": queued,
+        "not_found": n_not_found,
+        "not_found_sample": not_found,
+        "errors": errors,
+        "truncated": truncated,
+    })))
 }
 
 #[cfg(test)]

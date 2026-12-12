@@ -44,6 +44,8 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(lastfm_callback))
         .routes(routes!(lastfm_disconnect))
         .routes(routes!(lastfm_sync))
+        .routes(routes!(lastfm_import_preview))
+        .routes(routes!(lastfm_import))
 }
 
 fn job_ref(id: String) -> Json<JobRef> {
@@ -465,6 +467,31 @@ async fn lastfm_sync(State(s): State<AppState>, _d: AuthDevice) -> ApiResult<Job
     Ok(job_ref(crate::lastfm::enqueue_sync(&s).await?))
 }
 
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+struct LastfmImportQuery {
+    /// Minimum number of plays (default 10).
+    min_plays: Option<u32>,
+}
+
+#[utoipa::path(get, path = "/imports/lastfm/preview", tag = "imports", params(LastfmImportQuery), responses((status = 200, body = LastfmImportPreview)))]
+/// How many of the connected Last.fm user's most played tracks reach `min_plays`, and how many of
+/// those are already in the library. Reads Last.fm only; no source lookups or downloads.
+async fn lastfm_import_preview(State(s): State<AppState>, _d: AuthDevice, Query(q): Query<LastfmImportQuery>) -> ApiResult<LastfmImportPreview> {
+    let min = q.min_plays.unwrap_or(10);
+    if min == 0 {
+        return Err(Error::invalid("the minimum play count must be at least 1").into());
+    }
+    Ok(Json(crate::lastfm::import_preview(&s, min).await?))
+}
+
+#[utoipa::path(post, path = "/imports/lastfm", tag = "imports", request_body = LastfmImportRequest, responses((status = 200, body = JobRef)))]
+/// Import the most played Last.fm tracks: missing ones are matched on YouTube/SoundCloud/Bandcamp
+/// and downloaded (one child job each). Tracks already in the library are skipped.
+async fn lastfm_import(State(s): State<AppState>, _d: AuthDevice, Json(req): Json<LastfmImportRequest>) -> ApiResult<JobRef> {
+    Ok(job_ref(crate::lastfm::enqueue_import(&s, req).await?))
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     //! Endpoint tests against a full `AppState` in a temp dir. Nothing here touches the network:
@@ -700,6 +727,15 @@ pub(crate) mod tests {
         assert_eq!(st, StatusCode::PRECONDITION_FAILED);
         let (st, _) = api.call("POST", "/integrations/lastfm/disconnect", None).await;
         assert_eq!(st, StatusCode::NO_CONTENT);
+        // Importing most played tracks needs a connected account and a sensible threshold.
+        let (st, _) = api.call("GET", "/imports/lastfm/preview?min_plays=5", None).await;
+        assert_eq!(st, StatusCode::PRECONDITION_FAILED);
+        let (st, _) = api.call("GET", "/imports/lastfm/preview?min_plays=0", None).await;
+        assert_eq!(st, StatusCode::BAD_REQUEST);
+        let (st, _) = api.call("POST", "/imports/lastfm", Some(json!({ "min_plays": 5 }))).await;
+        assert_eq!(st, StatusCode::PRECONDITION_FAILED);
+        let (st, _) = api.call("POST", "/imports/lastfm", Some(json!({ "min_plays": 0 }))).await;
+        assert_eq!(st, StatusCode::BAD_REQUEST);
         // The generic integration test route still resolves next to the Last.fm routes.
         let (st, _) = api.call("POST", "/integrations/musicbrainz/test", None).await;
         assert_ne!(st, StatusCode::NOT_FOUND);

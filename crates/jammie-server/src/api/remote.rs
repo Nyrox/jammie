@@ -59,17 +59,21 @@ pub fn annotate_tracks(c: &Connection, tracks: &mut [RemoteTrack]) -> Result<()>
             .optional()?;
         t.library_track_id = match by_source {
             Some(id) => Some(id),
-            None => c
-                .query_row(
-                    "SELECT t.id FROM tracks t JOIN track_artists ta ON ta.track_id = t.id JOIN artists ar ON ar.id = ta.artist_id
-                     WHERE t.title_fold = ?1 AND (ar.name_fold = ?2 OR jm_match_key(t.artist_credit) = ?2) LIMIT 1",
-                    params![text::match_key(&text::clean_title(&t.title)), text::match_key(&t.artist)],
-                    |r| r.get(0),
-                )
-                .optional()?,
+            None => library_track_by_name(c, &t.artist, &t.title)?,
         };
     }
     Ok(())
+}
+
+/// A library track with this title by this artist (or artist credit), compared loosely.
+pub fn library_track_by_name(c: &Connection, artist: &str, title: &str) -> Result<Option<String>> {
+    Ok(c.query_row(
+        "SELECT t.id FROM tracks t JOIN track_artists ta ON ta.track_id = t.id JOIN artists ar ON ar.id = ta.artist_id
+         WHERE t.title_fold = ?1 AND (ar.name_fold = ?2 OR jm_match_key(t.artist_credit) = ?2) LIMIT 1",
+        params![text::match_key(&text::clean_title(title)), text::match_key(artist)],
+        |r| r.get(0),
+    )
+    .optional()?)
 }
 
 pub fn annotate_albums(c: &Connection, albums: &mut [RemoteAlbum]) -> Result<()> {

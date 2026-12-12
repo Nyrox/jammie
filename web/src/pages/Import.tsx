@@ -16,7 +16,7 @@ import { pollQuickConnect } from "@/components/settings/oauth";
 import { Checkbox, Field, Select, Switch, TextInput } from "@/components/ui/Inputs";
 import { Empty, ErrorState, Loading, PageHeader, ProgressBar, Tabs } from "@/components/ui/Misc";
 
-type Tab = "upload" | "folder" | "jellyfin" | "bandcamp" | "export";
+type Tab = "upload" | "folder" | "jellyfin" | "lastfm" | "bandcamp" | "export";
 
 export function ImportPage() {
   const offline = useOffline();
@@ -33,6 +33,7 @@ export function ImportPage() {
             { value: "upload", label: "Upload" },
             { value: "folder", label: "Server folder" },
             { value: "jellyfin", label: "Jellyfin" },
+            { value: "lastfm", label: "Last.fm" },
             { value: "bandcamp", label: "Bandcamp purchases" },
             { value: "export", label: "Export" },
           ]}
@@ -41,6 +42,7 @@ export function ImportPage() {
       {tab === "upload" && <UploadPanel />}
       {tab === "folder" && (features?.folder_import === false ? <Empty title="Folder import is disabled">Set JAMMIE_IMPORT_ROOTS on the server to enable it.</Empty> : <FolderPanel />)}
       {tab === "jellyfin" && <JellyfinWizard />}
+      {tab === "lastfm" && <LastfmPanel />}
       {tab === "bandcamp" && <BandcampPanel />}
       {tab === "export" && <ExportPanel />}
     </div>
@@ -541,6 +543,94 @@ function JellyfinWizard() {
               Start import
             </Button>
           </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const LASTFM_MIN_PLAYS = "jammie-lastfm-import-min-plays";
+
+/** Import the most played Last.fm tracks: preview the counts, then find and download what's missing. */
+function LastfmPanel() {
+  const features = useAuth((s) => s.server?.features);
+  const [input, setInput] = useState(() => localStorage.getItem(LASTFM_MIN_PLAYS) ?? "10");
+  const [minPlays, setMinPlays] = useState(() => Math.max(1, Number(localStorage.getItem(LASTFM_MIN_PLAYS)) || 10));
+  const [busy, setBusy] = useState(false);
+  // Apply the threshold once typing pauses (each preview pages through Last.fm).
+  useEffect(() => {
+    const n = Math.floor(Number(input));
+    if (!Number.isFinite(n) || n < 1) return;
+    const t = setTimeout(() => {
+      setMinPlays(n);
+      localStorage.setItem(LASTFM_MIN_PLAYS, String(n));
+    }, 500);
+    return () => clearTimeout(t);
+  }, [input]);
+  const connected = !!features?.lastfm_connected;
+  const preview = useQuery({
+    queryKey: ["lastfm-import-preview", minPlays],
+    queryFn: ({ signal }) => api.imports.lastfmPreview(minPlays, signal),
+    enabled: connected,
+    staleTime: 5 * 60_000,
+  });
+  if (!connected)
+    return (
+      <Empty title="Connect your Last.fm account first" action={<Link to="/settings/integrations"><Button>Open settings</Button></Link>}>
+        Connect Last.fm under Settings → Integrations to import the tracks you listen to most.
+      </Empty>
+    );
+  const p = preview.data;
+  const invalid = !(Number(input) >= 1);
+  return (
+    <div className="max-w-2xl space-y-4">
+      <p className="text-sm text-muted">
+        Adds every track you've played at least this many times on Last.fm (all time). Tracks already in your library are skipped; the rest are looked up on YouTube,
+        SoundCloud and Bandcamp in your source priority order, and confident matches are downloaded. Run it again later to pick up new favourites.
+      </p>
+      <Field label="Minimum plays" hint={invalid ? "Enter a number of 1 or more." : undefined}>
+        <TextInput inputMode="numeric" value={input} onChange={(e) => setInput(e.target.value.replace(/[^0-9]/g, ""))} className="w-32" aria-label="Minimum plays" />
+      </Field>
+      {preview.isPending && <Loading label="Reading your Last.fm history…" />}
+      {preview.isError && <ErrorState error={preview.error} retry={() => void preview.refetch()} />}
+      {p && (
+        <div className={cn("space-y-3 rounded-xl border border-line p-4", preview.isFetching && "opacity-70 transition-opacity")}>
+          <p className="text-sm">
+            <span className="font-semibold">{plural(p.tracks, "track")}</span> played {p.min_plays}+ times by {p.username}:{" "}
+            {p.in_library} already in your library, <span className="font-semibold">{p.missing} to find</span>.
+          </p>
+          {p.truncated && <p className="text-xs text-amber-300">Only your 10,000 most played tracks are considered. Raise the minimum to narrow it down.</p>}
+          {p.sample.length > 0 && (
+            <ul className="space-y-1 text-sm">
+              {p.sample.map((t) => (
+                <li key={`${t.artist}\u0000${t.title}`} className="flex gap-3">
+                  <span dir="auto" className="min-w-0 flex-1 truncate">
+                    {t.artist} – {t.title}
+                  </span>
+                  <span className="shrink-0 text-faint tabular-nums">{plural(t.plays, "play")}</span>
+                </li>
+              ))}
+              {p.missing > p.sample.length && <li className="text-faint">…and {p.missing - p.sample.length} more</li>}
+            </ul>
+          )}
+          <Button
+            variant="primary"
+            loading={busy}
+            disabled={p.missing === 0 || invalid}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await api.imports.lastfm({ min_plays: p.min_plays });
+                toast.success(`Looking for ${plural(p.missing, "track")}`, { description: "Progress and the tracks that couldn't be found are under Activity." });
+              } catch (e) {
+                toast.error(errorMessage(e));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {p.missing === 0 ? "Everything is in your library" : `Find and download ${plural(p.missing, "track")}`}
+          </Button>
         </div>
       )}
     </div>

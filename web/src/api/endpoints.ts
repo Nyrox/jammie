@@ -181,6 +181,8 @@ export const api = {
     jellyfinConnect: (b: T.JellyfinConnect) => http.post<T.JellyfinServerInfo>("/imports/jellyfin/connect", b),
     jellyfin: (b: T.JellyfinImportRequest) => http.post<T.JobRef>("/imports/jellyfin", b),
     bandcampCollection: () => http.post<T.JobRef>("/imports/bandcamp-collection"),
+    lastfmPreview: (min_plays: number, signal?: AbortSignal) => http.get<T.LastfmImportPreview>("/imports/lastfm/preview", { min_plays }, { signal }),
+    lastfm: (b: T.LastfmImportRequest) => http.post<T.JobRef>("/imports/lastfm", b),
     exportFolder: (b: T.ExportRequest) => http.post<T.JobRef>("/exports/folder", b),
   },
 

@@ -349,6 +349,14 @@ pub fn parse_top_tracks(json: &str) -> Result<Vec<LfmTrack>> {
     Ok(conv_tracks(r.toptracks))
 }
 
+/// One page of `user.gettoptracks`: (tracks with the user's own play counts, total pages).
+pub fn parse_user_top_tracks(json: &str) -> Result<(Vec<LfmTrack>, u32)> {
+    check_error(json)?;
+    let r: raw::TopTracksResp = crate::de::parse("lastfm", json)?;
+    let pages = r.toptracks.as_ref().and_then(|l| l.attr.as_ref()).map(|a| a.total_pages as u32).unwrap_or(1);
+    Ok((conv_tracks(r.toptracks), pages))
+}
+
 pub fn parse_similar_tracks(json: &str) -> Result<Vec<LfmTrack>> {
     check_error(json)?;
     let r: raw::SimilarTracksResp = crate::de::parse("lastfm", json)?;
@@ -662,6 +670,32 @@ impl LastFm {
         .map(|_| ())
     }
 
+    /// A user's most played tracks of all time, most played first, down to `min_plays` plays
+    /// (`playcount` is the user's own count). Stops after `max_pages` pages of 1000. Not cached.
+    pub async fn user_top_tracks(&self, user: &str, min_plays: i64, max_pages: u32) -> Result<Vec<LfmTrack>> {
+        let mut out = Vec::new();
+        let mut page = 1u32;
+        loop {
+            let page_s = page.to_string();
+            let body = self.get("user.gettoptracks", &[("user", user), ("period", "overall"), ("limit", "1000"), ("page", &page_s)]).await?;
+            let (items, pages) = parse_user_top_tracks(&body)?;
+            let n = items.len();
+            let mut below = false;
+            for t in items {
+                if t.playcount.unwrap_or(0) >= min_plays {
+                    out.push(t);
+                } else {
+                    below = true;
+                }
+            }
+            if below || n == 0 || page >= pages || page >= max_pages {
+                break;
+            }
+            page += 1;
+        }
+        Ok(out)
+    }
+
     /// All loved tracks of a user (every page). Not cached — used for two-way sync.
     pub async fn loved_tracks(&self, user: &str) -> Result<Vec<LfmLoved>> {
         let mut out = Vec::new();
@@ -684,6 +718,18 @@ impl LastFm {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_user_top_tracks() {
+        let (t, pages) = parse_user_top_tracks(include_str!("../tests/fixtures/lastfm_user_top_tracks.json")).unwrap();
+        assert_eq!(pages, 7);
+        assert_eq!(t.len(), 3);
+        assert_eq!((t[0].artist.as_str(), t[0].name.as_str(), t[0].playcount), ("100 gecs", "money machine", Some(212)));
+        assert_eq!(t[0].duration_ms, Some(115_000));
+        assert_eq!((t[1].artist.as_str(), t[1].name.as_str()), ("Кино", "Группа крови"));
+        assert_eq!(t[1].duration_ms, None, "0 means unknown");
+        assert_eq!(t[2].playcount, Some(4));
+    }
 
     #[test]
     fn parses_artist_info() {

@@ -69,6 +69,34 @@ dto! {
         pub bytes: i64,
     }
 
+    /// Import the connected Last.fm user's most played tracks (all time) with at least
+    /// `min_plays` plays: tracks not in the library are matched on YouTube/SoundCloud/Bandcamp
+    /// (source priority order) and downloaded.
+    pub struct LastfmImportRequest {
+        pub min_plays: u32,
+    }
+
+    /// What a Last.fm import would do (no downloads, no source lookups).
+    pub struct LastfmImportPreview {
+        pub username: String,
+        pub min_plays: u32,
+        /// Tracks with at least `min_plays` plays.
+        pub tracks: u32,
+        pub in_library: u32,
+        /// `tracks - in_library`: what the import would look for.
+        pub missing: u32,
+        /// The first few missing ones, most played first.
+        pub sample: Vec<LastfmTopTrack>,
+        /// Only the first `LASTFM_IMPORT_MAX_TRACKS` most played tracks are considered.
+        pub truncated: bool,
+    }
+
+    pub struct LastfmTopTrack {
+        pub artist: String,
+        pub title: String,
+        pub plays: i64,
+    }
+
     /// Write the library as `Artist/Album/NN Title.ext` with tags to a server directory.
     #[ts(optional_fields)]
     pub struct ExportRequest {

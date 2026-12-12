@@ -135,6 +135,8 @@ Legend: `→` response type. `204` = empty response.
 | GET | `/integrations/jellyfin/quick-connect/{id}` | | `QuickConnectStatus` (poll every ~2 s; once `authorized`, pass `access_token` as `JellyfinConnect.api_key`) |
 | POST | `/imports/jellyfin` | `JellyfinImportRequest` | `JobRef` |
 | POST | `/imports/bandcamp-collection` | | `JobRef` (needs Bandcamp cookie) |
+| GET | `/imports/lastfm/preview?min_plays` | | `LastfmImportPreview`: the connected Last.fm user's tracks with ≥ `min_plays` plays (all time; default 10), how many are in the library, the first missing ones. Reads Last.fm only |
+| POST | `/imports/lastfm` | `LastfmImportRequest` | `JobRef` (`lastfm.import_top`): each missing track's best confident match on YouTube/SoundCloud/Bandcamp (source priority order) is downloaded as a child job; tracks already in the library are skipped. Result lists what wasn't found. Needs a connected Last.fm account |
 | POST | `/exports/folder` | `ExportRequest` | `JobRef` |
 
 ## Jobs
