@@ -76,4 +76,18 @@ dto! {
         pub best_score: Option<f32>,
         pub reason: String,
     }
+
+    /// Take albums out of the review queue and keep their tags as they are (`manual`, so
+    /// identification leaves them alone). `undo: true` puts dismissed albums back.
+    #[ts(optional_fields)]
+    pub struct DismissReviewRequest {
+        pub album_ids: Vec<Id>,
+        #[serde(default)]
+        pub undo: Option<bool>,
+    }
+
+    pub struct DismissReviewResult {
+        /// Albums whose state changed.
+        pub changed: i32,
+    }
 }

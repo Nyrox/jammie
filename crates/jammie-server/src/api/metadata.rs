@@ -39,6 +39,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(refresh_discography))
         .routes(routes!(dismiss_discography_entry))
         .routes(routes!(review_queue))
+        .routes(routes!(dismiss_review))
         .routes(routes!(identify_all))
         .routes(routes!(lastfm_auth_url))
         .routes(routes!(lastfm_callback))
@@ -316,6 +317,41 @@ async fn review_queue(State(s): State<AppState>, _d: AuthDevice) -> ApiResult<Ve
         })
         .await?,
     ))
+}
+
+#[utoipa::path(
+    post,
+    path = "/metadata/review/dismiss",
+    tag = "metadata",
+    request_body = DismissReviewRequest,
+    responses((status = 200, body = DismissReviewResult))
+)]
+/// Dismiss albums from the review queue: their tags are kept as they are and marked `manual`,
+/// so "identify all" skips them (Identify on the album still works). `undo: true` returns
+/// dismissed albums to the queue (`review` if they have candidates, else `unmatched`).
+async fn dismiss_review(State(s): State<AppState>, _d: AuthDevice, Json(b): Json<DismissReviewRequest>) -> ApiResult<DismissReviewResult> {
+    if b.album_ids.len() > 5000 {
+        return Err(Error::invalid("at most 5000 albums at once").into());
+    }
+    let undo = b.undo.unwrap_or(false);
+    let changed = wr(&s, move |tx| {
+        let now = jammie_core::time::now_ms();
+        let sql = if undo {
+            "UPDATE albums SET updated_at = ?1, metadata_state = CASE WHEN EXISTS (SELECT 1 FROM match_candidates m
+                 WHERE m.entity_type = 'album' AND m.entity_id = albums.id) THEN 'review' ELSE 'unmatched' END
+             WHERE id = ?2 AND metadata_state = 'manual'"
+        } else {
+            "UPDATE albums SET metadata_state = 'manual', updated_at = ?1 WHERE id = ?2 AND metadata_state IN ('review', 'unmatched')"
+        };
+        let mut st = tx.prepare(sql)?;
+        let mut n = 0;
+        for id in &b.album_ids {
+            n += st.execute(params![now, id])?;
+        }
+        Ok(n as i32)
+    })
+    .await?;
+    Ok(Json(DismissReviewResult { changed }))
 }
 
 #[utoipa::path(post, path = "/metadata/identify-all", tag = "metadata", responses((status = 200, body = JobRef)))]
@@ -681,6 +717,25 @@ pub(crate) mod tests {
         assert_eq!(r[0].album.id, review_album);
         assert_eq!(r[0].candidate_count, 1);
         assert!(r[0].reason.contains("60%"), "{}", r[0].reason);
+
+        // Dismissing takes it out of the queue (kept as manual); undo puts it back.
+        let state = |id: String| {
+            let db = s.db.clone();
+            async move { db.read(move |c| Ok(c.query_row("SELECT metadata_state FROM albums WHERE id = ?1", [id], |r| r.get::<_, String>(0))?)).await.unwrap() }
+        };
+        let dismiss = |undo: bool| json!({ "album_ids": [review_album.clone(), album.clone(), "nope"], "undo": undo });
+        let (st, d) = api.call("POST", "/metadata/review/dismiss", Some(dismiss(false))).await;
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(d["changed"], 1, "only the album awaiting review changes: {d}");
+        assert_eq!(state(review_album.clone()).await, "manual");
+        assert_eq!(state(album.clone()).await, "matched");
+        let (_, r) = api.call("GET", "/metadata/review", None).await;
+        assert_eq!(r.as_array().unwrap().len(), 0);
+        let (st, d) = api.call("POST", "/metadata/review/dismiss", Some(dismiss(true))).await;
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(d["changed"], 1);
+        assert_eq!(state(review_album.clone()).await, "review", "it has a candidate");
+        assert_eq!(state(album.clone()).await, "matched");
 
         // Jobs.
         let (st, j1) = api.call("POST", &format!("/albums/{album}/enrich"), None).await;

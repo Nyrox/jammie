@@ -197,6 +197,7 @@ export const api = {
 
   metadata: {
     review: () => http.get<T.ReviewItem[]>("/metadata/review"),
+    dismissReview: (b: T.DismissReviewRequest) => http.post<T.DismissReviewResult>("/metadata/review/dismiss", b),
     identifyAll: () => http.post<T.JobRef>("/metadata/identify-all"),
   },
 
