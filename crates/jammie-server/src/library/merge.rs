@@ -146,6 +146,25 @@ pub fn merge_albums(c: &Connection, into: &str, from: &[String]) -> Result<()> {
     crate::library::ensure_exists(c, EntityType::Album, into)?;
     for f in from.iter().filter(|f| *f != into) {
         crate::library::ensure_exists(c, EntityType::Album, f)?;
+        // Album-level data first: merging tracks deletes `f` once its last track is merged away.
+        c.execute(
+            "INSERT OR IGNORE INTO album_editions SELECT ?1, mb_release_id, title, disambiguation, date, country, format, track_count FROM album_editions WHERE album_id = ?2",
+            params![into, f],
+        )?;
+        c.execute(
+            "UPDATE albums SET
+               cover_hash = COALESCE(cover_hash, (SELECT cover_hash FROM albums WHERE id = ?1)),
+               cover_color = COALESCE(cover_color, (SELECT cover_color FROM albums WHERE id = ?1)),
+               mb_release_group_id = COALESCE(mb_release_group_id, (SELECT mb_release_group_id FROM albums WHERE id = ?1)),
+               release_date = COALESCE(release_date, (SELECT release_date FROM albums WHERE id = ?1)),
+               year = COALESCE(year, (SELECT year FROM albums WHERE id = ?1)),
+               added_at = MIN(added_at, COALESCE((SELECT added_at FROM albums WHERE id = ?1), added_at))
+             WHERE id = ?2",
+            params![f, into],
+        )?;
+        c.execute("UPDATE remote_albums SET library_album_id = ?1 WHERE library_album_id = ?2", params![into, f])?;
+        move_attachments(c, "album", f, into)?;
+        merge_flags(c, "albums", f, into)?;
         let load = |album: &str| -> Result<Vec<(String, i32, Option<i32>, String, Option<String>, Option<i64>)>> {
             let mut st = c.prepare("SELECT id, disc_number, track_number, title, mb_recording_id, duration_ms FROM tracks WHERE album_id = ?1")?;
             Ok(st
@@ -175,24 +194,7 @@ pub fn merge_albums(c: &Connection, into: &str, from: &[String]) -> Result<()> {
                 }
             }
         }
-        c.execute(
-            "INSERT OR IGNORE INTO album_editions SELECT ?1, mb_release_id, title, disambiguation, date, country, format, track_count FROM album_editions WHERE album_id = ?2",
-            params![into, f],
-        )?;
-        c.execute(
-            "UPDATE albums SET
-               cover_hash = COALESCE(cover_hash, (SELECT cover_hash FROM albums WHERE id = ?1)),
-               cover_color = COALESCE(cover_color, (SELECT cover_color FROM albums WHERE id = ?1)),
-               mb_release_group_id = COALESCE(mb_release_group_id, (SELECT mb_release_group_id FROM albums WHERE id = ?1)),
-               release_date = COALESCE(release_date, (SELECT release_date FROM albums WHERE id = ?1)),
-               year = COALESCE(year, (SELECT year FROM albums WHERE id = ?1)),
-               added_at = MIN(added_at, (SELECT added_at FROM albums WHERE id = ?1))
-             WHERE id = ?2",
-            params![f, into],
-        )?;
-        c.execute("UPDATE remote_albums SET library_album_id = ?1 WHERE library_album_id = ?2", params![into, f])?;
-        move_attachments(c, "album", f, into)?;
-        merge_flags(c, "albums", f, into)?;
+        // Merging its last track deletes the album, which is why its own data moved over first.
         c.execute("DELETE FROM albums WHERE id = ?1", [f])?;
     }
     genres::recompute(c, "album", into)?;
@@ -317,4 +319,64 @@ pub fn find_duplicates(c: &Connection, limit: usize) -> Result<Vec<DuplicateGrou
     }
     out.truncate(limit);
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use jammie_core::ids;
+
+    /// One album holding one track with one file source; returns (album, track).
+    fn album(tx: &Connection, title: &str, added_at: i64) -> (String, String) {
+        let (a, t) = (ids::new_id(), ids::new_id());
+        tx.execute(
+            "INSERT INTO albums (id, title, title_fold, sort_key, artist_credit, year, added_at, created_at, updated_at)
+             VALUES (?1, ?2, ?2, ?2, 'Ninajirachi', NULL, ?3, ?3, ?3)",
+            params![a, title, added_at],
+        )
+        .unwrap();
+        tx.execute(
+            "INSERT INTO tracks (id, album_id, title, title_fold, sort_key, artist_credit, song_group, disc_number, track_number, added_at, created_at, updated_at)
+             VALUES (?1, ?2, 'Delete (horsegiirL remix)', 'delete horsegiirl remix', 'delete', 'Ninajirachi', ?1, 1, 1, ?3, ?3, ?3)",
+            params![t, a, added_at],
+        )
+        .unwrap();
+        tx.execute("INSERT INTO sources (id, track_id, kind, provider, added_at) VALUES (?1, ?2, 'file', 'youtube', ?3)", params![ids::new_id(), t, added_at])
+            .unwrap();
+        (a, t)
+    }
+
+    #[tokio::test]
+    async fn merging_a_duplicate_whose_every_track_matches() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = crate::app::build_state(crate::api::metadata::tests::config(dir.path())).await.expect("state");
+        let (into, track, from) = s
+            .db
+            .write(|tx| {
+                let (into, track) = album(tx, "Delete (horsegiirL remix)", 2_000);
+                let (from, _) = album(tx, "Delete (horsegiirL remix)", 1_000);
+                tx.execute("UPDATE albums SET year = 2026, cover_hash = 'abc' WHERE id = ?1", [&from])?;
+                Ok((into, track, from))
+            })
+            .await
+            .unwrap();
+        let (i2, f2) = (into.clone(), from.clone());
+        s.db.write(move |tx| merge_albums(tx, &i2, &[f2])).await.expect("merge succeeds");
+        let row = s
+            .db
+            .read(move |c| {
+                Ok((
+                    c.query_row("SELECT COUNT(*) FROM albums", [], |r| r.get::<_, i64>(0))?,
+                    c.query_row("SELECT added_at, year, cover_hash FROM albums WHERE id = ?1", [&into], |r| {
+                        Ok((r.get::<_, i64>(0)?, r.get::<_, Option<i32>>(1)?, r.get::<_, Option<String>>(2)?))
+                    })?,
+                    c.query_row("SELECT COUNT(*) FROM sources WHERE track_id = ?1", [&track], |r| r.get::<_, i64>(0))?,
+                ))
+            })
+            .await
+            .unwrap();
+        assert_eq!(row.0, 1, "the duplicate is gone");
+        assert_eq!(row.1, (1_000, Some(2026), Some("abc".into())), "earliest added date and the duplicate's details kept");
+        assert_eq!(row.2, 2, "one track with both files");
+    }
 }
