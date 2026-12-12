@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import { MoreHorizontal, Play } from "lucide-react";
 import type { AlbumSummary, ArtistSummary } from "@/api/types";
-import { albumTypeLabel } from "@/lib/format";
+import { albumTypeLabel, plural } from "@/lib/format";
 import { playAlbum, playArtist } from "@/lib/playback";
 import { ArtistImage, Cover } from "@/components/ui/Misc";
 import { useMenus } from "@/components/menus/menus";
@@ -94,7 +94,7 @@ export function ArtistCard({ artist, subtitle }: { artist: ArtistSummary; subtit
         {artist.name}
       </Link>
       <div className="truncate text-xs text-muted">
-        {subtitle ?? `${artist.album_count} album${artist.album_count === 1 ? "" : "s"}`}
+        {subtitle ?? `${plural(artist.album_count, "album")} · ${plural(artist.track_count, "track")}`}
       </div>
     </div>
   );
