@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router";
-import { Dices, Disc3, LayoutGrid, List, MoreHorizontal, Play } from "lucide-react";
+import { Dices, Disc, Disc3, LayoutGrid, List, MoreHorizontal, Play } from "lucide-react";
 import { api } from "@/api/endpoints";
 import { qk } from "@/api/queryClient";
 import type { AlbumSort, AlbumSummary } from "@/api/types";
@@ -39,18 +39,24 @@ export function AlbumsPage() {
   const offline = useOffline();
   const p = useListParams<AlbumSort>("artist");
   const view = useUi((s) => s.albumView);
-  const params = { sort: p.sort, order: p.order, q: p.q || undefined, letter: p.letter ?? undefined, seed: p.sort === "random" ? p.seed : undefined, limit: 120 };
+  const showSingles = useUi((s) => s.albumSingles);
+  const q = albumQuery(p.q, showSingles);
+  const params = { sort: p.sort, order: p.order, q, letter: p.letter ?? undefined, seed: p.sort === "random" ? p.seed : undefined, limit: 120 };
   const list = useInfiniteList(qk.albums(params), (cursor) => api.albums.list({ ...params, cursor }), !offline);
   const letterSort = p.sort === "title" || p.sort === "artist";
   const letters = useQuery({
-    queryKey: qk.albumLetters({ q: p.q, sort: p.sort }),
-    queryFn: () => api.albums.letters({ q: p.q || undefined, sort: p.sort }),
+    queryKey: qk.albumLetters({ q, sort: p.sort }),
+    queryFn: () => api.albums.letters({ q, sort: p.sort }),
     enabled: !offline && letterSort,
     staleTime: 5 * 60_000,
   });
   const downloaded = useDownloads((s) => s.downloaded);
   const offSort = p.sort === "title" || p.sort === "artist" || p.sort === "year" || p.sort === "added" ? p.sort : "added";
-  const offlineItems = useLiveQuery(() => offlineAlbums({ q: p.q, downloadedOnly: downloaded }, offSort), [p.q, downloaded, offSort], offline);
+  const offlineItems = useLiveQuery(
+    async () => (await offlineAlbums({ q: p.q, downloadedOnly: downloaded }, offSort)).filter((a) => showSingles || a.album_type !== "single"),
+    [p.q, downloaded, offSort, showSingles],
+    offline,
+  );
   const items = offline ? (offlineItems ?? []) : list.items;
   const total = offline ? items.length : list.total;
 
@@ -67,6 +73,14 @@ export function AlbumsPage() {
               </IconButton>
             )}
             <SortControls options={SORTS} sort={p.sort} order={p.order} onChange={p.setSort} />
+            <IconButton
+              label={showSingles ? "Hide singles" : "Show singles"}
+              aria-pressed={showSingles}
+              active={showSingles}
+              onClick={() => useUi.getState().setAlbumSingles(!showSingles)}
+            >
+              <Disc className="size-4" />
+            </IconButton>
             <IconButton label={view === "grid" ? "List view" : "Grid view"} onClick={() => useUi.getState().setAlbumView(view === "grid" ? "list" : "grid")}>
               {view === "grid" ? <List className="size-4" /> : <LayoutGrid className="size-4" />}
             </IconButton>
@@ -84,7 +98,13 @@ export function AlbumsPage() {
         <ErrorState error={list.query.error} retry={() => void list.query.refetch()} />
       ) : items.length === 0 ? (
         <Empty icon={<Disc3 className="size-10" />} title="No albums">
-          {p.q || p.letter ? "Nothing matches this filter." : offline ? "Nothing downloaded on this device." : "Import some music to get started."}
+          {p.q || p.letter
+            ? "Nothing matches this filter."
+            : offline
+              ? "Nothing downloaded on this device."
+              : showSingles
+                ? "Import some music to get started."
+                : "Singles are hidden here; the disc button shows them."}
         </Empty>
       ) : view === "grid" ? (
         <VirtualGrid items={items} getKey={(a) => a.id} onEndReached={list.loadMore} render={(a) => <AlbumCard album={a} />} />
@@ -94,6 +114,16 @@ export function AlbumsPage() {
       {list.query.isFetchingNextPage && <Loading label="Loading more…" className="py-6" />}
     </div>
   );
+}
+
+/**
+ * The server filter for the Albums page: singles are left out unless they are switched on or the
+ * filter already asks for a release type (`type:single` must still find them).
+ */
+export function albumQuery(q: string, showSingles: boolean): string | undefined {
+  const typed = /(^|\s)-?type:/i.test(q);
+  const full = showSingles || typed ? q.trim() : `${q.trim()} -type:single`.trim();
+  return full || undefined;
 }
 
 export function AlbumRow({ a }: { a: AlbumSummary }) {

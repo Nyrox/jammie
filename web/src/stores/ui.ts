@@ -61,6 +61,8 @@ interface UiStore {
   confirm: ConfirmRequest | null;
   radioSeed: { kind: "artist" | "album" | "track" | "genre" | "tag" | "playlist"; id: string; label: string } | null;
   albumView: "grid" | "list";
+  /** Albums page: include singles (hidden by default; artist pages always show them). */
+  albumSingles: boolean;
   setQueueOpen(v: boolean): void;
   toggleQueue(): void;
   setNowPlaying(v: boolean): void;
@@ -73,6 +75,7 @@ interface UiStore {
   openEdit(t: EditTarget | null): void;
   setConfirm(c: ConfirmRequest | null): void;
   setAlbumView(v: "grid" | "list"): void;
+  setAlbumSingles(v: boolean): void;
 }
 
 export const useUi = create<UiStore>()(
@@ -89,6 +92,7 @@ export const useUi = create<UiStore>()(
       confirm: null,
       radioSeed: null,
       albumView: "grid",
+      albumSingles: false,
       setQueueOpen: (v) => set({ queueOpen: v }),
       toggleQueue: () => set({ queueOpen: !get().queueOpen }),
       setNowPlaying: (v) => set({ nowPlayingOpen: v }),
@@ -101,10 +105,11 @@ export const useUi = create<UiStore>()(
       openEdit: (t) => set({ edit: t }),
       setConfirm: (c) => set({ confirm: c }),
       setAlbumView: (v) => set({ albumView: v }),
+      setAlbumSingles: (v) => set({ albumSingles: v }),
     }),
     {
       name: "jammie-ui",
-      partialize: (s) => ({ queueOpen: s.queueOpen, albumView: s.albumView }),
+      partialize: (s) => ({ queueOpen: s.queueOpen, albumView: s.albumView, albumSingles: s.albumSingles }),
     },
   ),
 );
