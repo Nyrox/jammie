@@ -1,5 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
+import { fromInteractive, isCoarsePointer } from "@/components/ui/hooks";
+import { ArtistLinks } from "./ArtistLinks";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { CloudDownload, Heart, MoreHorizontal, Play } from "lucide-react";
 import type { PlayContext, TrackSummary } from "@/api/types";
@@ -72,7 +74,7 @@ export function TrackList({
   const downloaded = useDownloads((s) => s.downloaded);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const anchor = useRef<number | null>(null);
-  const coarse = useMemo(() => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches, []);
+  const coarse = useMemo(isCoarsePointer, []);
   const getScroll = useScrollElement();
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -111,17 +113,55 @@ export function TrackList({
     menus.track(e, sel, extraMenu?.(sel));
   };
 
+  const reveal = (i: number) => {
+    if (virtual) virtualizer.scrollToIndex(i, { align: "auto" });
+    else listRef.current?.querySelector(`[data-row="${i}"]`)?.scrollIntoView({ block: "nearest" });
+  };
+
   const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.target !== e.currentTarget) return; // keys on buttons/links inside rows
+    if ((e.key === "a" || e.key === "A") && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      setSelected(new Set(tracks.map((t) => t.id)));
+      return;
+    }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End") {
+      // Move the selection like a desktop list; Shift extends it from the anchor.
+      e.preventDefault();
+      const cur = anchor.current ?? -1;
+      const last = tracks.length - 1;
+      const next =
+        e.key === "Home" ? 0 : e.key === "End" ? last : e.key === "ArrowDown" ? Math.min(last, cur + 1) : Math.max(0, cur < 0 ? 0 : cur - 1);
+      if (e.shiftKey && anchor.current !== null) {
+        const n = new Set(selected);
+        n.add(tracks[next].id);
+        setSelected(n);
+      } else setSelected(new Set([tracks[next].id]));
+      anchor.current = next;
+      reveal(next);
+      return;
+    }
     if (selected.size === 0) return;
     const idx = tracks.findIndex((t) => selected.has(t.id));
     if (e.key === "Enter" && idx >= 0) {
       e.preventDefault();
-      play(idx);
+      play(anchor.current !== null && selected.has(tracks[anchor.current]?.id) ? anchor.current : idx);
     } else if (e.key === "Escape") setSelected(new Set());
-    else if ((e.key === "a" || e.key === "A") && (e.ctrlKey || e.metaKey)) {
-      e.preventDefault();
-      setSelected(new Set(tracks.map((t) => t.id)));
-    }
+  };
+
+  // Menu key / Shift+F10 fire `contextmenu` on the focused list itself (row right-clicks are
+  // handled, and stopped, by the row). Open the menu for the selection under its anchor row.
+  const onListMenu = (e: React.MouseEvent) => {
+    if (e.target !== e.currentTarget || selected.size === 0) return;
+    const sel = tracks.filter((t) => selected.has(t.id));
+    const el = listRef.current?.querySelector<HTMLElement>(`[data-row="${anchor.current ?? 0}"]`);
+    const r = el?.getBoundingClientRect();
+    e.preventDefault();
+    menus.open(
+      { clientX: r ? r.left + 48 : e.clientX, clientY: r ? r.bottom : e.clientY, type: "contextmenu", preventDefault() {}, stopPropagation() {} } as unknown as React.MouseEvent,
+      menus.trackItems(sel, extraMenu?.(sel)),
+      sel.length === 1 ? sel[0].title : `${sel.length} tracks`,
+    );
   };
 
   // Clear selection when the list changes identity substantially.
@@ -181,7 +221,16 @@ export function TrackList({
   );
 
   return (
-    <div ref={listRef} role="grid" aria-rowcount={tracks.length} tabIndex={-1} onKeyDown={onKeyDown} className="outline-none">
+    <div
+      ref={listRef}
+      role="grid"
+      aria-rowcount={tracks.length}
+      aria-multiselectable
+      tabIndex={0}
+      onKeyDown={onKeyDown}
+      onContextMenu={onListMenu}
+      className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+    >
       {virtual && items ? (
         <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
           {items.map((v) => (
@@ -245,8 +294,13 @@ const TrackRow = memo(function TrackRow({
     <div
       role="row"
       aria-selected={selected}
+      aria-rowindex={i + 1}
+      data-row={i}
       onClick={(e) => onClick(e, i, t)}
-      onDoubleClick={() => onDouble(i)}
+      onDoubleClick={(e) => {
+        // Double-clicking the heart or a link must not also start playback.
+        if (!fromInteractive(e)) onDouble(i);
+      }}
       onContextMenu={(e) => onMenu(e, t)}
       className={cn(
         "group flex h-[52px] cursor-default items-center gap-3 rounded-md px-2 text-sm select-none",
@@ -267,7 +321,7 @@ const TrackRow = memo(function TrackRow({
                 e.stopPropagation();
                 onDouble(i);
               }}
-              className="hidden text-white group-hover:block"
+              className="hidden rounded text-white group-hover:block hover:text-accent"
             >
               <Play className="size-4 fill-current" />
             </button>
@@ -287,25 +341,7 @@ const TrackRow = memo(function TrackRow({
         </div>
         {showArtist && (
           <div className="truncate text-xs text-muted">
-            {t.artists.length > 0
-              ? t.artists.map((a, k) => (
-                  <span key={k}>
-                    {k > 0 && ", "}
-                    {a.id ? (
-                      <Link
-                        to={`/artists/${a.id}`}
-                        dir="auto"
-                        className="hover:text-white hover:underline"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        {a.name}
-                      </Link>
-                    ) : (
-                      <span dir="auto">{a.name}</span>
-                    )}
-                  </span>
-                ))
-              : <span dir="auto">{t.artist_credit}</span>}
+            <ArtistLinks artists={t.artists} fallback={t.artist_credit} />
           </div>
         )}
       </div>
@@ -328,7 +364,11 @@ const TrackRow = memo(function TrackRow({
           e.stopPropagation();
           void setLoved("track", t.id, !t.loved);
         }}
-        className={cn("shrink-0", t.loved ? "text-pink-500" : "text-white/40 opacity-0 group-hover:opacity-100 hover:text-white")}
+        className={cn(
+          "shrink-0 rounded p-0.5",
+          t.loved ? "text-pink-500 hover:text-pink-400" : "text-white/40 opacity-0 group-hover:opacity-100 hover:text-white focus-visible:opacity-100",
+          selected && "opacity-100",
+        )}
       >
         <Heart className={cn("size-4", t.loved && "fill-current")} />
       </button>
@@ -340,7 +380,10 @@ const TrackRow = memo(function TrackRow({
           e.stopPropagation();
           onMenu(e, t);
         }}
-        className="shrink-0 rounded p-1 text-muted opacity-0 group-hover:opacity-100 hover:text-white focus-visible:opacity-100"
+        className={cn(
+          "shrink-0 rounded p-1 text-muted opacity-0 group-hover:opacity-100 hover:bg-white/10 hover:text-white focus-visible:opacity-100",
+          selected && "opacity-100",
+        )}
       >
         <MoreHorizontal className="size-4" />
       </button>

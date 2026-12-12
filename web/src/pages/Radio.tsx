@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, ListPlus, Play, Plus, Radio as RadioIcon, RotateCcw, Save, Search, Sparkles, X } from "lucide-react";
+import { ChevronDown, ChevronRight, ListPlus, MoreHorizontal, Play, Plus, Radio as RadioIcon, RotateCcw, Save, Search, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
@@ -15,6 +15,9 @@ import { useUi } from "@/stores/ui";
 import { createPlaylist } from "@/offline/actions";
 import { ExplainPanel, FEATURE_LABELS, ReasonList, ScoreBar } from "@/components/library/Reasons";
 import { ProviderBadge } from "@/components/library/Badges";
+import { ArtistLinks } from "@/components/library/ArtistLinks";
+import { useMenus } from "@/components/menus/menus";
+import { fromInteractive, isCoarsePointer, useDismiss } from "@/components/ui/hooks";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Field, Select, Slider, Switch, TextInput } from "@/components/ui/Inputs";
 import { ArtistImage, Chip, Cover, Empty, PageHeader } from "@/components/ui/Misc";
@@ -247,26 +250,60 @@ export function RadioPage() {
 function SeedPicker({ onAdd }: { onAdd: (s: SeedChip) => void }) {
   const [q, setQ] = useState("");
   const [deb, setDeb] = useState("");
+  const [open, setOpen] = useState(false);
+  const [sel, setSel] = useState(-1);
+  const box = useRef<HTMLDivElement>(null);
+  useDismiss(box, open, () => setOpen(false));
   useEffect(() => {
     const t = setTimeout(() => setDeb(q.trim()), 200);
     return () => clearTimeout(t);
   }, [q]);
   const r = useQuery({ queryKey: qk.suggest(deb), queryFn: ({ signal }) => api.search.suggest(deb, 10, signal), enabled: deb.length > 1 });
   const items = (r.data ?? []).filter((s): s is Suggestion & { kind: SeedKind } => SEEDABLE.includes(s.kind as SeedKind));
+  const shown = open && items.length > 0 && !!q;
+  const pick = (s: Suggestion & { kind: SeedKind }) => {
+    onAdd({ kind: s.kind, id: s.id, label: s.label, image: s.image });
+    setQ("");
+    setSel(-1);
+  };
   return (
-    <div className="relative">
-      <TextInput icon={<Search className="size-4" />} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Add artists, albums, songs, genres, tags…" aria-label="Add seed" />
-      {items.length > 0 && q && (
-        <ul className="absolute top-11 right-0 left-0 z-20 max-h-80 overflow-y-auto rounded-xl border border-line bg-surface-2 py-1 shadow-2xl">
-          {items.map((s) => (
-            <li key={`${s.kind}:${s.id}`}>
+    <div className="relative" ref={box}>
+      <TextInput
+        icon={<Search className="size-4" />}
+        value={q}
+        onChange={(e) => {
+          setQ(e.target.value);
+          setOpen(true);
+          setSel(-1);
+        }}
+        onFocus={() => setOpen(true)}
+        onKeyDown={(e) => {
+          if (!shown) return;
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            setSel((i) => Math.min(items.length - 1, i + 1));
+          } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            setSel((i) => Math.max(-1, i - 1));
+          } else if (e.key === "Enter") {
+            e.preventDefault();
+            pick(items[Math.max(0, sel)]);
+          }
+        }}
+        placeholder="Add artists, albums, songs, genres, tags…"
+        aria-label="Add seed"
+        aria-expanded={shown}
+        aria-autocomplete="list"
+      />
+      {shown && (
+        <ul role="listbox" className="absolute top-11 right-0 left-0 z-20 max-h-80 overflow-y-auto rounded-xl border border-line bg-surface-2 py-1 shadow-2xl">
+          {items.map((s, i) => (
+            <li key={`${s.kind}:${s.id}`} role="option" aria-selected={i === sel}>
               <button
                 type="button"
-                className="flex w-full items-center gap-3 px-3 py-1.5 text-left hover:bg-white/8"
-                onClick={() => {
-                  onAdd({ kind: s.kind, id: s.id, label: s.label, image: s.image });
-                  setQ("");
-                }}
+                className={cn("flex w-full items-center gap-3 px-3 py-1.5 text-left", i === sel ? "bg-white/10" : "hover:bg-white/8")}
+                onMouseMove={(e) => (e.movementX || e.movementY) && sel !== i && setSel(i)}
+                onClick={() => pick(s)}
               >
                 {s.kind === "artist" ? (
                   <ArtistImage hash={s.image} name={s.label} size={64} className="size-8" />
@@ -337,13 +374,29 @@ function RadioRow({ t, i, max, onPlay }: { t: RadioTrack; i: number; max: number
   const title = t.track?.title ?? t.remote?.title ?? "?";
   const artist = t.track?.artist_credit ?? t.remote?.artist ?? "";
   const top = [...t.reasons].sort((a, b) => b.contribution - a.contribution)[0];
+  const menus = useMenus();
+  const playable = !!t.track || !!t.remote?.streamable;
+  const onMenu = (e: React.MouseEvent) => {
+    if (t.track) menus.track(e, [t.track]);
+    else if (t.remote) menus.remote(e, [t.remote]);
+  };
   return (
-    <li className="rounded-lg hover:bg-white/4">
-      <div className="group flex items-center gap-3 px-2 py-1.5 text-sm" onDoubleClick={onPlay}>
+    <li className="rounded-lg hover:bg-white/4" onContextMenu={onMenu}>
+      <div
+        className="group flex items-center gap-3 px-2 py-1.5 text-sm select-none"
+        onDoubleClick={(e) => playable && !fromInteractive(e) && onPlay()}
+        onClick={(e) => playable && isCoarsePointer() && !fromInteractive(e) && onPlay()}
+      >
         <span className="w-6 text-right text-xs text-muted tabular-nums">{i + 1}</span>
         <div className="relative shrink-0">
           <Cover hash={t.track?.cover} url={t.remote?.artwork_url} alt="" seed={title} size={64} className="size-10" rounded="rounded" />
-          <button type="button" aria-label={`Play ${title}`} onClick={onPlay} className="absolute inset-0 hidden items-center justify-center rounded bg-black/50 group-hover:flex">
+          <button
+            type="button"
+            aria-label={`Play ${title}`}
+            disabled={!playable}
+            onClick={onPlay}
+            className="absolute inset-0 flex items-center justify-center rounded bg-black/50 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 disabled:hidden"
+          >
             <Play className="size-4 fill-white" />
           </button>
         </div>
@@ -360,8 +413,8 @@ function RadioRow({ t, i, max, onPlay }: { t: RadioTrack; i: number; max: number
             )}
             {t.remote && <ProviderBadge provider={t.remote.provider} />}
           </div>
-          <div dir="auto" className="truncate text-xs text-muted">
-            {artist}
+          <div className="truncate text-xs text-muted">
+            <ArtistLinks artists={t.track?.artists} fallback={artist} />
           </div>
         </div>
         <div className="hidden min-w-0 flex-[2] md:block">
@@ -374,6 +427,9 @@ function RadioRow({ t, i, max, onPlay }: { t: RadioTrack; i: number; max: number
         <span className="hidden w-12 text-right text-xs text-muted tabular-nums sm:block">{formatDuration(t.track?.duration_ms ?? t.remote?.duration_ms)}</span>
         <IconButton size="sm" label={open ? "Hide reasons" : "Why this track?"} onClick={() => setOpen(!open)} aria-expanded={open}>
           {open ? <X className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+        </IconButton>
+        <IconButton size="sm" label="More actions" onClick={onMenu} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100">
+          <MoreHorizontal className="size-3.5" />
         </IconButton>
       </div>
       {open && (

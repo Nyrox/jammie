@@ -21,24 +21,40 @@ import {
   User,
   Info,
   Search,
+  ExternalLink,
+  ListMusic,
+  Pin,
+  PinOff,
+  Library,
 } from "lucide-react";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { invalidateEntities } from "@/api/queryClient";
 import { albumZipUrl } from "@/api/urls";
-import type { AlbumSummary, ArtistSummary, PlaylistSummary, RemoteTrack, TrackSummary } from "@/api/types";
-import { setLoved } from "@/offline/actions";
+import type { AlbumSummary, ArtistSummary, PlaylistSummary, RemoteAlbum, RemoteTrack, TrackSummary } from "@/api/types";
+import { deletePlaylist, setLoved, updatePlaylist } from "@/offline/actions";
 import { isPinned, pin, unpin } from "@/offline/downloads";
-import { albumTrackList, playAlbum, playArtist, playList, playPlaylist, playRemote, startRadio } from "@/lib/playback";
+import { albumTrackList, artistTrackList, playAlbum, playArtist, playList, playPlaylist, playRemote, startRadio } from "@/lib/playback";
 import { useDownloads } from "@/stores/downloads";
-import { useUi, type MenuItem } from "@/stores/ui";
+import { confirmAction, useUi, type MenuItem } from "@/stores/ui";
 import { openMenuAt } from "@/components/ui/ContextMenu";
+import { acquire } from "@/components/remote/acquire";
 
 const sep: MenuItem = { separator: true };
 const icon = "size-4";
 
-function confirmDelete(what: string): boolean {
-  return window.confirm(`Delete ${what} from the library? Stored files that no other track uses are removed too.`);
+function confirmDelete(title: string, what: string): Promise<boolean> {
+  return confirmAction({
+    title,
+    message: `${what} is removed from the library. Stored files that no other track uses are deleted too.`,
+    confirmLabel: "Delete",
+    danger: true,
+  });
+}
+
+export interface MenuOptions {
+  /** Include Play / Play next / Add to queue (off where the item already is in the queue). */
+  playback?: boolean;
 }
 
 export function useMenus() {
@@ -47,12 +63,16 @@ export function useMenus() {
   // Subscribe so pinned state is fresh when menus are built.
   useDownloads((s) => s.pins);
 
-  const trackItems = (tracks: TrackSummary[], extra: MenuItem[] = []): MenuItem[] => {
+  const trackItems = (tracks: TrackSummary[], extra: MenuItem[] = [], { playback = true }: MenuOptions = {}): MenuItem[] => {
     const single = tracks.length === 1 ? tracks[0] : null;
     const items: MenuItem[] = [
-      { label: "Play", icon: <Play className={icon} />, onSelect: () => playList(tracks, "now", null) },
-      { label: "Play next", icon: <ListStart className={icon} />, onSelect: () => playList(tracks, "next", null) },
-      { label: "Add to queue", icon: <ListEnd className={icon} />, onSelect: () => playList(tracks, "end", null) },
+      ...(playback
+        ? [
+            { label: "Play", icon: <Play className={icon} />, onSelect: () => playList(tracks, "now", null) },
+            { label: "Play next", icon: <ListStart className={icon} />, onSelect: () => playList(tracks, "next", null) },
+            { label: "Add to queue", icon: <ListEnd className={icon} />, onSelect: () => playList(tracks, "end", null) },
+          ]
+        : []),
       {
         label: "Add to playlist…",
         icon: <ListPlus className={icon} />,
@@ -102,11 +122,11 @@ export function useMenus() {
         },
         sep,
         {
-          label: "Delete from library",
+          label: "Delete from library…",
           danger: true,
           icon: <Trash2 className={icon} />,
           onSelect: async () => {
-            if (!confirmDelete(`"${single.title}"`)) return;
+            if (!(await confirmDelete("Delete track?", `“${single.title}”`))) return;
             try {
               await api.tracks.remove(single.id, true);
               invalidateEntities(["track", "album"]);
@@ -180,11 +200,11 @@ export function useMenus() {
     },
     sep,
     {
-      label: "Delete album",
+      label: "Delete album…",
       danger: true,
       icon: <Trash2 className={icon} />,
       onSelect: async () => {
-        if (!confirmDelete(`the album "${a.title}"`)) return;
+        if (!(await confirmDelete("Delete album?", `“${a.title}” and its ${a.track_count} tracks`))) return;
         try {
           await api.albums.remove(a.id, true);
           invalidateEntities(["album", "track", "artist"]);
@@ -199,7 +219,13 @@ export function useMenus() {
   const artistItems = (a: ArtistSummary): MenuItem[] => [
     { label: "Play", icon: <Play className={icon} />, onSelect: () => void playArtist(a.id, "now", false) },
     { label: "Shuffle", icon: <Shuffle className={icon} />, onSelect: () => void playArtist(a.id, "now", true) },
+    { label: "Play next", icon: <ListStart className={icon} />, onSelect: () => void playArtist(a.id, "next") },
     { label: "Add to queue", icon: <ListEnd className={icon} />, onSelect: () => void playArtist(a.id, "end") },
+    {
+      label: "Add to playlist…",
+      icon: <ListPlus className={icon} />,
+      onSelect: async () => ui().openAddToPlaylist({ tracks: await artistTrackList(a.id), remote: [] }),
+    },
     {
       label: "Start artist radio",
       icon: <Radio className={icon} />,
@@ -219,15 +245,25 @@ export function useMenus() {
       ? { label: "Remove download", icon: <CloudDownload className={icon} />, onSelect: () => void unpin("artist", a.id) }
       : { label: "Download for offline", icon: <Download className={icon} />, onSelect: () => void pin("artist", a.id) },
     { label: "Edit metadata…", icon: <Pencil className={icon} />, onSelect: () => ui().openEdit({ kind: "artist", id: a.id }) },
+    {
+      label: "Find more online",
+      icon: <Search className={icon} />,
+      onSelect: () => navigate(`/search?tab=remote&q=${encodeURIComponent(a.name)}`),
+    },
   ];
 
-  const remoteItems = (tracks: RemoteTrack[], onDownload?: () => void): MenuItem[] => {
+  const remoteItems = (tracks: RemoteTrack[], onDownload?: () => void, { playback = true }: MenuOptions = {}, extra: MenuItem[] = []): MenuItem[] => {
     const single = tracks.length === 1 ? tracks[0] : null;
     const streamable = tracks.some((t) => t.streamable);
     return [
-      { label: "Play", icon: <Play className={icon} />, disabled: !streamable, onSelect: () => playRemote(tracks, "now") },
-      { label: "Play next", icon: <ListStart className={icon} />, disabled: !streamable, onSelect: () => playRemote(tracks, "next") },
-      { label: "Add to queue", icon: <ListEnd className={icon} />, disabled: !streamable, onSelect: () => playRemote(tracks, "end") },
+      ...(playback
+        ? [
+            { label: "Play", icon: <Play className={icon} />, disabled: !streamable, onSelect: () => playRemote(tracks, "now") },
+            { label: "Play next", icon: <ListStart className={icon} />, disabled: !streamable, onSelect: () => playRemote(tracks, "next") },
+            { label: "Add to queue", icon: <ListEnd className={icon} />, disabled: !streamable, onSelect: () => playRemote(tracks, "end") },
+          ]
+        : []),
+      ...extra,
       {
         label: "Add to playlist…",
         icon: <ListPlus className={icon} />,
@@ -238,7 +274,16 @@ export function useMenus() {
         ? [{ label: "Download to library", icon: <Download className={icon} />, onSelect: onDownload }]
         : []),
       ...(single?.library_track_id
-        ? [{ label: "Show in library", icon: <Info className={icon} />, onSelect: () => navigate(`/tracks/${single.library_track_id}`) }]
+        ? [{ label: "Show in library", icon: <Library className={icon} />, onSelect: () => navigate(`/tracks/${single.library_track_id}`) }]
+        : []),
+      ...(single?.album_id
+        ? [
+            {
+              label: "Go to album",
+              icon: <Disc3 className={icon} />,
+              onSelect: () => navigate(`/remote/${single.provider}/albums/${encodeURIComponent(single.album_id!)}`),
+            },
+          ]
         : []),
       ...(single
         ? [
@@ -247,7 +292,7 @@ export function useMenus() {
               icon: <Search className={icon} />,
               onSelect: () => navigate(`/search?tab=remote&q=${encodeURIComponent(`${single.artist} ${single.title}`)}`),
             },
-            { label: "Open source page", icon: <Info className={icon} />, onSelect: () => window.open(single.url, "_blank", "noopener") },
+            { label: "Open source page", icon: <ExternalLink className={icon} />, onSelect: () => window.open(single.url, "_blank", "noopener") },
           ]
         : []),
     ];
@@ -264,19 +309,68 @@ export function useMenus() {
       onSelect: () => void startRadio([{ kind: "playlist", id: p.id }], {}, p.name),
     },
     sep,
+    { label: "Go to playlist", icon: <ListMusic className={icon} />, onSelect: () => navigate(`/playlists/${p.id}`) },
+    p.pinned
+      ? { label: "Unpin from sidebar", icon: <PinOff className={icon} />, onSelect: () => void updatePlaylist(p.id, { pinned: false }) }
+      : { label: "Pin to sidebar", icon: <Pin className={icon} />, onSelect: () => void updatePlaylist(p.id, { pinned: true }) },
     isPinned("playlist", p.id)
       ? { label: "Remove download", icon: <CloudDownload className={icon} />, onSelect: () => void unpin("playlist", p.id) }
       : { label: "Download for offline", icon: <Download className={icon} />, onSelect: () => void pin("playlist", p.id) },
+    sep,
+    {
+      label: "Delete playlist…",
+      danger: true,
+      icon: <Trash2 className={icon} />,
+      onSelect: async () => {
+        const ok = await confirmAction({
+          title: "Delete playlist?",
+          message: `“${p.name}” will be deleted. The tracks stay in your library.`,
+          confirmLabel: "Delete",
+          danger: true,
+        });
+        if (!ok) return;
+        await deletePlaylist(p.id);
+        if (window.location.pathname === `/playlists/${p.id}`) navigate("/playlists");
+        toast.success("Playlist deleted");
+      },
+    },
+  ];
+
+  const remoteAlbumItems = (a: RemoteAlbum): MenuItem[] => [
+    {
+      label: "Open album",
+      icon: <Disc3 className={icon} />,
+      onSelect: () => navigate(`/remote/${a.provider}/albums/${encodeURIComponent(a.id)}`),
+    },
+    ...(a.library_album_id
+      ? [{ label: "Show in library", icon: <Library className={icon} />, onSelect: () => navigate(`/albums/${a.library_album_id}`) }]
+      : []),
+    ...(a.artist_id
+      ? [
+          {
+            label: `Go to ${a.artist}`,
+            icon: <User className={icon} />,
+            onSelect: () => navigate(`/remote/${a.provider}/artists/${encodeURIComponent(a.artist_id!)}`),
+          },
+        ]
+      : []),
+    sep,
+    { label: "Download to library", icon: <Download className={icon} />, onSelect: () => void acquire(a.provider, "album", a.id, a.title) },
+    { label: "Open source page", icon: <ExternalLink className={icon} />, onSelect: () => window.open(a.url, "_blank", "noopener") },
   ];
 
   return {
-    track: (e: React.MouseEvent, tracks: TrackSummary[], extra?: MenuItem[]) =>
-      openMenuAt(e, trackItems(tracks, extra), tracks.length === 1 ? tracks[0].title : `${tracks.length} tracks`),
+    track: (e: React.MouseEvent, tracks: TrackSummary[], extra?: MenuItem[], opts?: MenuOptions) =>
+      openMenuAt(e, trackItems(tracks, extra, opts), tracks.length === 1 ? tracks[0].title : `${tracks.length} tracks`),
     album: (e: React.MouseEvent, a: AlbumSummary) => openMenuAt(e, albumItems(a), a.title),
     artist: (e: React.MouseEvent, a: ArtistSummary) => openMenuAt(e, artistItems(a), a.name),
-    remote: (e: React.MouseEvent, tracks: RemoteTrack[], onDownload?: () => void) =>
-      openMenuAt(e, remoteItems(tracks, onDownload), tracks.length === 1 ? tracks[0].title : `${tracks.length} tracks`),
+    remote: (e: React.MouseEvent, tracks: RemoteTrack[], onDownload?: () => void, opts?: MenuOptions, extra?: MenuItem[]) =>
+      openMenuAt(e, remoteItems(tracks, onDownload, opts, extra), tracks.length === 1 ? tracks[0].title : `${tracks.length} tracks`),
     playlist: (e: React.MouseEvent, p: PlaylistSummary) => openMenuAt(e, playlistItems(p), p.name),
+    remoteAlbum: (e: React.MouseEvent, a: RemoteAlbum) => openMenuAt(e, remoteAlbumItems(a), a.title),
+    /** Arbitrary item list (e.g. queue entries that prepend their own actions). */
+    open: (e: React.MouseEvent, items: MenuItem[], title?: string) => openMenuAt(e, items, title),
     trackItems,
+    remoteItems,
   };
 }

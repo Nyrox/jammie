@@ -24,6 +24,8 @@ export function AppShell() {
   // Scroll to top on navigation (keep position for back/forward is handled by browser history otherwise).
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 });
+    // Below `lg` the queue covers the whole screen; following a link from it must show the page.
+    if (!window.matchMedia("(min-width: 1024px)").matches) useUi.getState().setQueueOpen(false);
   }, [location.pathname]);
 
   return (

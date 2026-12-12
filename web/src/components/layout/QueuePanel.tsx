@@ -10,19 +10,21 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical, History, ListPlus, Sparkles, Trash2, X } from "lucide-react";
+import { GripVertical, History, ListPlus, Play, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import type { QueueEntry, TrackSummary } from "@/api/types";
 import { formatDuration, formatLongDuration } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { createPlaylist } from "@/offline/actions";
 import { entryInfo, usePlayer } from "@/stores/player";
 import { useRadio } from "@/stores/radio";
-import { useUi } from "@/stores/ui";
+import { useUi, type MenuItem } from "@/stores/ui";
 import { Cover } from "@/components/ui/Misc";
 import { Button, IconButton } from "@/components/ui/Button";
 import { NowPlayingEq } from "@/components/library/TrackList";
 import { ReasonList } from "@/components/library/Reasons";
+import { ArtistLinks } from "@/components/library/ArtistLinks";
+import { useMenus } from "@/components/menus/menus";
+import { fromInteractive, isCoarsePointer } from "@/components/ui/hooks";
 
 function QueueRow({
   entry,
@@ -44,53 +46,87 @@ function QueueRow({
   const key = entry.track_id ?? (entry.remote ? `${entry.remote.provider}:${entry.remote.id}` : "");
   const reason = useRadio((s) => s.reasons[key]);
   const [why, setWhy] = useState(false);
+  const menus = useMenus();
   if (!info) return null;
+  const track = entry.track_id ? tracks[entry.track_id] : undefined;
+  const jump = () => usePlayer.getState().jump(index);
+  const onMenu = (e: React.MouseEvent) => {
+    const own: MenuItem[] = [
+      ...(current ? [] : [{ label: "Play from here", icon: <Play className="size-4" />, onSelect: jump }]),
+      ...(onRemove ? [{ label: "Remove from queue", icon: <X className="size-4" />, onSelect: onRemove }] : []),
+      { separator: true },
+    ];
+    if (track) menus.open(e, [...own, ...menus.trackItems([track], [], { playback: false })], track.title);
+    else if (entry.remote) menus.open(e, [...own, ...menus.remoteItems([entry.remote], undefined, { playback: false })], entry.remote.title);
+  };
   return (
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={cn("group rounded-md", isDragging && "relative z-10 bg-surface-3 shadow-xl", current && "bg-white/6")}
+      className={cn("group rounded-md hover:bg-white/5", isDragging && "relative z-10 bg-surface-3 shadow-xl", current && "bg-white/6")}
+      onContextMenu={onMenu}
     >
-      <div className="flex items-center gap-2 px-1.5 py-1.5">
+      <div
+        className="flex items-center gap-2 px-1.5 py-1.5 select-none"
+        onDoubleClick={(e) => !current && !fromInteractive(e) && jump()}
+        onClick={(e) => !current && isCoarsePointer() && !fromInteractive(e) && jump()}
+      >
         <button
           type="button"
-          aria-label="Reorder"
+          aria-label={`Reorder ${info.title}`}
           className="cursor-grab touch-none text-white/30 hover:text-white active:cursor-grabbing"
           {...attributes}
           {...listeners}
         >
           <GripVertical className="size-4" />
         </button>
-        <button
-          type="button"
-          className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
-          onDoubleClick={() => usePlayer.getState().jump(index)}
-          onClick={(e) => e.detail === 0 && usePlayer.getState().jump(index)}
-          title="Double-click to play"
-        >
-          <Cover hash={info.cover} url={info.coverUrl} alt={info.album ?? info.title} size={64} className="size-9 shrink-0" rounded="rounded" />
-          <span className="min-w-0 flex-1">
-            <span dir="auto" className={cn("block truncate text-sm", current && "text-accent")}>
-              {info.title}
-            </span>
-            <span dir="auto" className="block truncate text-xs text-muted">
-              {info.artist}
-              {entry.remote && <span className="text-fuchsia-300"> · {entry.remote.provider}</span>}
-            </span>
+        <div className="relative shrink-0">
+          <Cover hash={info.cover} url={info.coverUrl} alt={info.album ?? info.title} size={64} className="size-9" rounded="rounded" />
+          {!current && (
+            <button
+              type="button"
+              aria-label={`Play ${info.title}`}
+              title="Play from here"
+              onClick={jump}
+              className="absolute inset-0 flex items-center justify-center rounded bg-black/55 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100"
+            >
+              <Play className="size-4 fill-white" />
+            </button>
+          )}
+        </div>
+        <span className="min-w-0 flex-1">
+          <span dir="auto" className={cn("block truncate text-sm", current && "text-accent")}>
+            {info.title}
           </span>
-        </button>
+          <span className="block truncate text-xs text-muted">
+            <ArtistLinks artists={track?.artists} fallback={info.artist} />
+            {entry.remote && <span className="text-fuchsia-300"> · {entry.remote.provider}</span>}
+          </span>
+        </span>
         {current ? (
           <NowPlayingEq playing={!!playing} />
         ) : (
-          <span className="text-xs text-muted tabular-nums group-hover:hidden">{formatDuration(info.durationMs)}</span>
+          <span
+            className={cn(
+              "text-xs text-muted tabular-nums",
+              onRemove && "group-focus-within:hidden group-hover:hidden [@media(pointer:coarse)]:hidden",
+            )}
+          >
+            {formatDuration(info.durationMs)}
+          </span>
         )}
         {reason && (
-          <IconButton size="sm" label="Why this track?" active={why} onClick={() => setWhy(!why)}>
+          <IconButton size="sm" label="Why this track?" active={why} aria-expanded={why} onClick={() => setWhy(!why)}>
             <Sparkles className="size-3.5" />
           </IconButton>
         )}
         {onRemove && (
-          <IconButton size="sm" label="Remove from queue" onClick={onRemove} className="hidden group-hover:inline-flex">
+          <IconButton
+            size="sm"
+            label="Remove from queue"
+            onClick={onRemove}
+            className="hidden group-focus-within:inline-flex group-hover:inline-flex [@media(pointer:coarse)]:inline-flex"
+          >
             <X className="size-3.5" />
           </IconButton>
         )}
@@ -133,23 +169,38 @@ export function QueuePanel() {
     if (from >= 0 && to >= 0) usePlayer.getState().move(from, to);
   };
 
-  const saveAsPlaylist = async () => {
-    const ids = queue.items.map((e) => e.track_id).filter((x): x is string => !!x);
-    if (ids.length === 0) return;
-    const name = window.prompt("Playlist name", `Queue ${new Date().toLocaleDateString()}`);
-    if (!name) return;
-    await createPlaylist({ name, track_ids: ids });
-    toast.success(`Saved ${ids.length} tracks as “${name}”`);
+  // Same dialog as "Add to playlist…": pick an existing playlist or create a new one.
+  const saveAsPlaylist = () => {
+    const lib = queue.items.map((e) => (e.track_id ? tracks[e.track_id] : undefined)).filter((t): t is TrackSummary => !!t);
+    const remote = queue.items.map((e) => e.remote).filter((r): r is NonNullable<typeof r> => !!r);
+    if (lib.length + remote.length === 0) return;
+    useUi.getState().openAddToPlaylist({ tracks: lib, remote });
+  };
+
+  const clearUpcoming = () => {
+    const before = usePlayer.getState().queue;
+    const n = upcoming.length;
+    usePlayer.getState().clearUpcoming();
+    toast(`Cleared ${n === 1 ? "1 track" : `${n} tracks`} from the queue`, {
+      action: {
+        label: "Undo",
+        onClick: () => {
+          const now = usePlayer.getState().queue;
+          // Only restore if the user hasn't moved on to something else meanwhile.
+          if (now.items[now.index]?.uid === before.items[before.index]?.uid) usePlayer.setState({ queue: before });
+        },
+      },
+    });
   };
 
   return (
     <aside aria-label="Queue" className="flex h-full w-full flex-col border-l border-line bg-surface lg:w-[340px]">
       <div className="flex items-center gap-2 border-b border-line px-4 py-3">
         <h2 className="flex-1 font-semibold">Queue</h2>
-        <IconButton size="sm" label="History" active={showHistory} onClick={() => setShowHistory(!showHistory)}>
+        <IconButton size="sm" label={showHistory ? "Hide previously played" : "Show previously played"} aria-pressed={showHistory} active={showHistory} onClick={() => setShowHistory(!showHistory)}>
           <History className="size-4" />
         </IconButton>
-        <IconButton size="sm" label="Save queue as playlist" onClick={() => void saveAsPlaylist()}>
+        <IconButton size="sm" label="Save queue as playlist" disabled={queue.items.length === 0} onClick={saveAsPlaylist}>
           <ListPlus className="size-4" />
         </IconButton>
         <IconButton size="sm" label="Close queue" onClick={close}>
@@ -203,7 +254,7 @@ export function QueuePanel() {
                       size="sm"
                       variant="ghost"
                       icon={<Trash2 className="size-3.5" />}
-                      onClick={() => usePlayer.getState().clearUpcoming()}
+                      onClick={clearUpcoming}
                     >
                       Clear
                     </Button>

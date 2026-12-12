@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import { Link } from "react-router";
-import { History as HistoryIcon, Play, SkipForward } from "lucide-react";
+import { History as HistoryIcon, MoreHorizontal, Play, SkipForward } from "lucide-react";
 import { api } from "@/api/endpoints";
 import { qk } from "@/api/queryClient";
 import type { PlayHistoryItem } from "@/api/types";
@@ -11,6 +11,8 @@ import { useNet } from "@/stores/net";
 import { useInfiniteList } from "@/components/library/useInfiniteList";
 import { useMenus } from "@/components/menus/menus";
 import { ProviderBadge } from "@/components/library/Badges";
+import { ArtistLinks } from "@/components/library/ArtistLinks";
+import { fromInteractive, isCoarsePointer } from "@/components/ui/hooks";
 import { Badge, Cover, Empty, ErrorState, Loading, PageHeader } from "@/components/ui/Misc";
 import { useEffect, useRef } from "react";
 
@@ -64,16 +66,23 @@ function HistoryRow({ p }: { p: PlayHistoryItem }) {
   const r = p.remote;
   const title = t?.title ?? r?.title ?? "Unknown track";
   const play = () => (t ? playList([t], "now", null) : r ? playRemote([r]) : undefined);
+  const onMenu = (e: React.MouseEvent) => (t ? menus.track(e, [t]) : r ? menus.remote(e, [r]) : undefined);
   return (
     <div
-      className="group flex h-[52px] items-center gap-3 rounded-md px-2 text-sm hover:bg-white/6"
-      onDoubleClick={play}
-      onContextMenu={(e) => (t ? menus.track(e, [t]) : r ? menus.remote(e, [r]) : undefined)}
+      className="group flex h-[52px] items-center gap-3 rounded-md px-2 text-sm select-none hover:bg-white/6"
+      onDoubleClick={(e) => !fromInteractive(e) && play()}
+      onClick={(e) => isCoarsePointer() && !fromInteractive(e) && play()}
+      onContextMenu={onMenu}
     >
       <span className="w-12 shrink-0 text-xs text-muted tabular-nums">{timeFmt.format(p.started_at)}</span>
       <div className="relative shrink-0">
         <Cover hash={t?.cover} url={r?.artwork_url} alt="" seed={title} size={64} className="size-10" rounded="rounded" />
-        <button type="button" aria-label={`Play ${title}`} onClick={play} className="absolute inset-0 hidden items-center justify-center rounded bg-black/50 group-hover:flex">
+        <button
+          type="button"
+          aria-label={`Play ${title}`}
+          onClick={play}
+          className="absolute inset-0 flex items-center justify-center rounded bg-black/50 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100"
+        >
           <Play className="size-4 fill-white" />
         </button>
       </div>
@@ -90,12 +99,12 @@ function HistoryRow({ p }: { p: PlayHistoryItem }) {
           )}
           {r && <ProviderBadge provider={r.provider} />}
         </div>
-        <div dir="auto" className="truncate text-xs text-muted">
-          {t?.artist_credit ?? r?.artist}
+        <div className="truncate text-xs text-muted">
+          <ArtistLinks artists={t?.artists} fallback={t?.artist_credit ?? r?.artist} />
           {t ? (
             <>
               {" · "}
-              <Link to={`/albums/${t.album_id}`} className="hover:underline">
+              <Link to={`/albums/${t.album_id}`} dir="auto" className="hover:text-white hover:underline">
                 {t.album_title}
               </Link>
             </>
@@ -117,6 +126,15 @@ function HistoryRow({ p }: { p: PlayHistoryItem }) {
       <span className="w-12 shrink-0 text-right text-xs text-muted tabular-nums" title="Listened">
         {formatDuration(p.ms_played)}
       </span>
+      <button
+        type="button"
+        aria-label={`More actions for ${title}`}
+        title="More actions"
+        onClick={onMenu}
+        className="shrink-0 rounded p-1 text-muted opacity-0 group-hover:opacity-100 hover:bg-white/10 hover:text-white focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100"
+      >
+        <MoreHorizontal className="size-4" />
+      </button>
     </div>
   );
 }

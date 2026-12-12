@@ -267,7 +267,7 @@ function FolderPanel() {
                 {e.is_dir ? (
                   <div className="group flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-white/5">
                     <Folder className="size-4 text-amber-300/80" />
-                    <button type="button" dir="auto" className="min-w-0 flex-1 truncate text-left text-sm" onClick={() => setPath(e.path)}>
+                    <button type="button" dir="auto" className="min-w-0 flex-1 truncate text-left text-sm hover:underline" title="Open folder" onClick={() => setPath(e.path)}>
                       {e.name}
                     </button>
                     <Button size="sm" variant="ghost" className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100" onClick={() => void importNow(e.path)}>

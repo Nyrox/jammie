@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router";
-import { Dices, Disc3, LayoutGrid, List } from "lucide-react";
+import { Link, useNavigate } from "react-router";
+import { Dices, Disc3, LayoutGrid, List, MoreHorizontal, Play } from "lucide-react";
 import { api } from "@/api/endpoints";
 import { qk } from "@/api/queryClient";
 import type { AlbumSort, AlbumSummary } from "@/api/types";
@@ -20,6 +20,8 @@ import { useMenus } from "@/components/menus/menus";
 import { IconButton } from "@/components/ui/Button";
 import { Cover, Empty, ErrorState, Loading, PageHeader, Rating } from "@/components/ui/Misc";
 import { setRating } from "@/offline/actions";
+import { ArtistLinks } from "@/components/library/ArtistLinks";
+import { fromInteractive } from "@/components/ui/hooks";
 
 const SORTS: { value: AlbumSort; label: string }[] = [
   { value: "title", label: "Title" },
@@ -96,19 +98,33 @@ export function AlbumsPage() {
 
 export function AlbumRow({ a }: { a: AlbumSummary }) {
   const menus = useMenus();
+  const navigate = useNavigate();
   return (
+    // Like the grid: the whole row opens the album; play/more are explicit buttons.
     <div
-      className="group flex h-[56px] items-center gap-3 rounded-md px-2 text-sm hover:bg-white/6"
+      className="group flex h-[56px] cursor-pointer items-center gap-3 rounded-md px-2 text-sm hover:bg-white/6"
       onContextMenu={(e) => menus.album(e, a)}
-      onDoubleClick={() => void playAlbum(a.id)}
+      onClick={(e) => {
+        if (!fromInteractive(e)) navigate(`/albums/${a.id}`);
+      }}
     >
-      <Cover hash={a.cover} alt={a.title} seed={a.id} size={64} className="size-11 shrink-0" rounded="rounded" />
+      <div className="relative shrink-0">
+        <Cover hash={a.cover} alt={a.title} seed={a.id} size={64} className="size-11" rounded="rounded" />
+        <button
+          type="button"
+          aria-label={`Play ${a.title}`}
+          onClick={() => void playAlbum(a.id)}
+          className="absolute inset-0 flex items-center justify-center rounded bg-black/50 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100"
+        >
+          <Play className="size-4 fill-white" />
+        </button>
+      </div>
       <div className="min-w-0 flex-[3]">
         <Link to={`/albums/${a.id}`} dir="auto" className="block truncate font-medium hover:underline">
           {a.title}
         </Link>
-        <div dir="auto" className="truncate text-xs text-muted">
-          {a.artist_credit}
+        <div className="truncate text-xs text-muted">
+          <ArtistLinks artists={a.artists} fallback={a.artist_credit} />
         </div>
       </div>
       <div className="hidden w-20 shrink-0 text-muted md:block">{a.year ?? ""}</div>
@@ -124,6 +140,15 @@ export function AlbumRow({ a }: { a: AlbumSummary }) {
       <div className="w-20 shrink-0 text-right text-xs text-muted tabular-nums">
         {a.track_count} · {formatLongDuration(a.duration_ms)}
       </div>
+      <button
+        type="button"
+        aria-label={`More actions for ${a.title}`}
+        title="More actions"
+        onClick={(e) => menus.album(e, a)}
+        className="shrink-0 rounded p-1 text-muted opacity-0 group-hover:opacity-100 hover:bg-white/10 hover:text-white focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100"
+      >
+        <MoreHorizontal className="size-4" />
+      </button>
     </div>
   );
 }

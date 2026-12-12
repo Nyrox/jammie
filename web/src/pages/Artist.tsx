@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Check,
@@ -7,6 +7,9 @@ import {
   Download,
   EyeOff,
   GitMerge,
+  ListEnd,
+  ListPlus,
+  ListStart,
   MoreHorizontal,
   Pencil,
   Play,
@@ -21,7 +24,7 @@ import { errorMessage } from "@/api/client";
 import { qk } from "@/api/queryClient";
 import type { AlbumSummary, ArtistDetail, DiscographyEntry, RemoteProvider, SimilarArtist } from "@/api/types";
 import { albumTypeLabel, plural, providerLabel, relativeTime } from "@/lib/format";
-import { playArtist, startRadio } from "@/lib/playback";
+import { artistTrackList, playArtist, startRadio } from "@/lib/playback";
 import { cn } from "@/lib/utils";
 import { useOffline } from "@/stores/net";
 import { useDownloads } from "@/stores/downloads";
@@ -32,6 +35,7 @@ import { offlineArtist } from "@/offline/library";
 import { useLiveQuery } from "@/components/layout/useLiveQuery";
 import { AlbumCard, ArtistCard, CardGrid } from "@/components/library/Cards";
 import { TrackList } from "@/components/library/TrackList";
+import { useMenus } from "@/components/menus/menus";
 import { GenreChips, LinksList, TagChips } from "@/components/library/Meta";
 import { ProviderBadge } from "@/components/library/Badges";
 import { openMenuAt } from "@/components/ui/ContextMenu";
@@ -92,7 +96,21 @@ function OfflineArtist({ artist, albums }: { artist: ArtistDetail["artist"]; alb
 function ArtistView({ d }: { d: ArtistDetail }) {
   const a = d.artist;
   const navigate = useNavigate();
-  const [tab, setTab] = useState<Tab>("overview");
+  const menus = useMenus();
+  // Keep the tab in the URL so Back returns to it (e.g. after opening an album from Discography).
+  const [params, setParams] = useSearchParams();
+  const tabParam = params.get("tab");
+  const tab: Tab = tabParam === "discography" || tabParam === "similar" || tabParam === "about" ? tabParam : "overview";
+  const setTab = (t: Tab) =>
+    setParams(
+      (p) => {
+        const n = new URLSearchParams(p);
+        if (t === "overview") n.delete("tab");
+        else n.set("tab", t);
+        return n;
+      },
+      { replace: true },
+    );
   const [merge, setMerge] = useState(false);
   const pinned = useDownloads((s) => s.pins.some((p) => p.entity_type === "artist" && p.entity_id === a.id));
   const enrich = async () => {
@@ -108,7 +126,9 @@ function ArtistView({ d }: { d: ArtistDetail }) {
   return (
     <div>
       <div className="mb-6 flex flex-col items-center gap-6 sm:flex-row sm:items-end">
-        <ArtistImage hash={a.image} name={a.name} size={512} className="size-40 shadow-2xl shadow-black/50 sm:size-52" />
+        <div onContextMenu={(e) => menus.artist(e, a)}>
+          <ArtistImage hash={a.image} name={a.name} size={512} className="size-40 shadow-2xl shadow-black/50 sm:size-52" />
+        </div>
         <div className="min-w-0 flex-1 text-center sm:text-left">
           <div className="mb-1 text-xs font-semibold tracking-wide text-white/70 uppercase">
             {[d.kind ?? "Artist", d.country, years].filter(Boolean).join(" · ")}
@@ -149,6 +169,14 @@ function ArtistView({ d }: { d: ArtistDetail }) {
             openMenuAt(
               e,
               [
+                { label: "Play next", icon: <ListStart className="size-4" />, onSelect: () => void playArtist(a.id, "next") },
+                { label: "Add to queue", icon: <ListEnd className="size-4" />, onSelect: () => void playArtist(a.id, "end") },
+                {
+                  label: "Add to playlist…",
+                  icon: <ListPlus className="size-4" />,
+                  onSelect: async () => useUi.getState().openAddToPlaylist({ tracks: await artistTrackList(a.id), remote: [] }),
+                },
+                { separator: true },
                 { label: "Edit artist…", icon: <Pencil className="size-4" />, onSelect: () => useUi.getState().openEdit({ kind: "artist", id: a.id }) },
                 { label: "Refresh artist info", icon: <RefreshCw className="size-4" />, onSelect: () => void enrich() },
                 { label: "Merge duplicates into this…", icon: <GitMerge className="size-4" />, onSelect: () => setMerge(true) },
@@ -332,9 +360,11 @@ function DiscographyItem({ e, artistId }: { e: DiscographyEntry; artistId: strin
               <button
                 key={`${s.provider}:${s.id}`}
                 type="button"
+                disabled={busy}
                 title={`${s.title} — ${Math.round(s.confidence * 100)}% match. Click to download from ${providerLabel(s.provider)}.`}
+                aria-label={`Download from ${providerLabel(s.provider)} (${Math.round(s.confidence * 100)}% match)`}
                 onClick={() => void get(s.provider)}
-                className="inline-flex items-center gap-1"
+                className="inline-flex items-center gap-1 rounded px-0.5 transition hover:bg-white/10 disabled:opacity-50"
               >
                 <ProviderBadge provider={s.provider} />
                 <span className="text-[10px] text-faint">{Math.round(s.confidence * 100)}%</span>
@@ -453,7 +483,9 @@ function About({ d }: { d: ArtistDetail }) {
             <ul className="space-y-1 text-xs">
               {d.genres.map((g) => (
                 <li key={g.id} className="flex items-center gap-2">
-                  <span className="w-32 truncate">{g.name}</span>
+                  <Link to={`/genres/${g.id}`} dir="auto" className="w-32 truncate hover:underline">
+                    {g.name}
+                  </Link>
                   <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
                     <span className="block h-full bg-accent" style={{ width: `${g.weight * 100}%` }} />
                   </span>

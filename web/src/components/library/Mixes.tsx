@@ -7,6 +7,7 @@ import { hashColor } from "@/lib/color";
 import { relativeTime } from "@/lib/format";
 import { usePlayer } from "@/stores/player";
 import { ArtistImage, Cover } from "@/components/ui/Misc";
+import { useMenus } from "@/components/menus/menus";
 
 /** Four-cover mosaic (playlists, mixes). */
 export function Mosaic({ covers, alt, seed, className }: { covers: string[]; alt: string; seed: string; className?: string }) {
@@ -38,7 +39,7 @@ export function MixCard({ mix }: { mix: MixSummary }) {
             {mix.title}
           </div>
         </div>
-        <span className="absolute top-2 right-2 flex size-10 items-center justify-center rounded-full bg-accent text-accent-fg opacity-0 shadow-xl transition group-hover:opacity-100">
+        <span className="absolute top-2 right-2 flex size-10 items-center justify-center rounded-full bg-accent text-accent-fg opacity-0 shadow-xl transition group-hover:opacity-100 group-focus-visible:opacity-100">
           <Play className="ml-0.5 size-4 fill-current" />
         </span>
         <Radio className="absolute top-2 left-2 size-4 text-white/80" />
@@ -83,6 +84,13 @@ function playRecent(r: RecentContext) {
 /** Compact "jump back in" tile. */
 export function RecentTile({ r }: { r: RecentContext }) {
   const t = recentTarget(r);
+  const menus = useMenus();
+  const onMenu = (e: React.MouseEvent) => {
+    if (r.kind === "album" && r.album) menus.album(e, r.album);
+    else if (r.kind === "artist" && r.artist) menus.artist(e, r.artist);
+    else if (r.kind === "playlist" && r.playlist) menus.playlist(e, r.playlist);
+    else if (r.kind === "track" && r.track) menus.track(e, [r.track]);
+  };
   const body = (
     <>
       {t.round ? (
@@ -101,7 +109,7 @@ export function RecentTile({ r }: { r: RecentContext }) {
     </>
   );
   return (
-    <div className="group relative flex items-center gap-3 overflow-hidden rounded-lg bg-white/6 transition hover:bg-white/12">
+    <div className="group relative flex items-center gap-3 overflow-hidden rounded-lg bg-white/6 transition hover:bg-white/12" onContextMenu={onMenu}>
       {t.to ? (
         <Link to={t.to} className="flex min-w-0 flex-1 items-center gap-3">
           {body}

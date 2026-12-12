@@ -74,7 +74,7 @@ test("filters and the 'understood as' chips", async ({ page }) => {
 test("nothing found offers an online search", async ({ page }) => {
   await search(page, "zzqxnotathing");
   await expect(page.getByText("No matches in your library")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Search online" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Search online" })).toBeVisible();
 });
 
 test("top bar suggestions navigate to the item", async ({ page }) => {

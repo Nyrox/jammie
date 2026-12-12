@@ -61,6 +61,29 @@ body {
   border-radius: 6px;
 }
 
+/* Tailwind v4's preflight resets buttons to `cursor: default`; anything clickable should say so. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"],
+  [role="menuitem"]:not(:disabled),
+  [role="option"],
+  [role="switch"]:not(:disabled),
+  select:not(:disabled),
+  summary,
+  label:has(> input[type="checkbox"]:not(:disabled)),
+  label:has(> input[type="radio"]:not(:disabled)),
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled) {
+    cursor: pointer;
+  }
+  button:disabled,
+  [role="menuitem"]:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+}
+
 /* Text that may be in any script. */
 .bidi {
   unicode-bidi: plaintext;

@@ -157,8 +157,12 @@ export function Slider({
       value={value}
       style={{ ["--fill" as string]: `${fill}%` }}
       onChange={(e) => onChange(Number(e.target.value))}
-      onMouseUp={(e) => onCommit?.(Number((e.target as HTMLInputElement).value))}
-      onTouchEnd={(e) => onCommit?.(Number((e.target as HTMLInputElement).value))}
+      onPointerDown={(e) => {
+        if (!onCommit) return;
+        // Listen on the window: the pointer is often released outside the thin track.
+        const el = e.currentTarget;
+        window.addEventListener("pointerup", () => onCommit(Number(el.value)), { once: true });
+      }}
       onKeyUp={(e) => onCommit?.(Number((e.target as HTMLInputElement).value))}
     />
   );

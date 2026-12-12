@@ -16,6 +16,9 @@ import {
   CloudDownload,
   Download,
   GripVertical,
+  ListEnd,
+  ListPlus,
+  ListStart,
   MoreHorizontal,
   Pencil,
   Pin,
@@ -34,7 +37,7 @@ import { errorMessage } from "@/api/client";
 import { qk } from "@/api/queryClient";
 import type { PlaylistDetail, PlaylistItem, QueueEntry, TrackSort, TrackSummary } from "@/api/types";
 import { formatDuration, formatLongDuration, plural, relativeTime } from "@/lib/format";
-import { startRadio } from "@/lib/playback";
+import { playPlaylist, startRadio } from "@/lib/playback";
 import { cn } from "@/lib/utils";
 import { useOffline } from "@/stores/net";
 import { entryFromRemote, entryFromTrack, usePlayer } from "@/stores/player";
@@ -48,6 +51,10 @@ import { NowPlayingEq, useIsCurrent } from "@/components/library/TrackList";
 import { FilterBox } from "@/components/library/ListControls";
 import { ProviderBadge, QualityBadge } from "@/components/library/Badges";
 import { useMenus } from "@/components/menus/menus";
+import { ArtistLinks } from "@/components/library/ArtistLinks";
+import { remoteAlbumPath } from "@/components/remote/RemoteItems";
+import { fromInteractive, isCoarsePointer } from "@/components/ui/hooks";
+import { useUi } from "@/stores/ui";
 import { openMenuAt } from "@/components/ui/ContextMenu";
 import { Button, IconButton } from "@/components/ui/Button";
 import { ConfirmDialog, Dialog } from "@/components/ui/Dialog";
@@ -187,6 +194,19 @@ function PlaylistView({ d }: { d: PlaylistDetail }) {
             openMenuAt(
               e,
               [
+                { label: "Play next", icon: <ListStart className="size-4" />, disabled: !items.length, onSelect: () => void playPlaylist(p.id, "next") },
+                { label: "Add to queue", icon: <ListEnd className="size-4" />, disabled: !items.length, onSelect: () => void playPlaylist(p.id, "end") },
+                {
+                  label: "Add to another playlist…",
+                  icon: <ListPlus className="size-4" />,
+                  disabled: !items.length,
+                  onSelect: () =>
+                    useUi.getState().openAddToPlaylist({
+                      tracks: items.flatMap((x) => (x.track ? [x.track] : [])),
+                      remote: items.flatMap((x) => (!x.track && x.remote ? [x.remote] : [])),
+                    }),
+                },
+                { separator: true },
                 { label: "Edit details…", icon: <Pencil className="size-4" />, onSelect: () => setDialog("edit") },
                 { label: p.pinned ? "Unpin from sidebar" : "Pin to sidebar", icon: p.pinned ? <PinOff className="size-4" /> : <Pin className="size-4" />, onSelect: () => void togglePinned() },
                 { separator: true },
@@ -264,18 +284,19 @@ function SortableRow({
   const extra = onRemove ? [{ label: "Remove from playlist", icon: <X className="size-4" />, onSelect: onRemove }] : [];
   const menu = (e: React.MouseEvent) => {
     if (t) menus.track(e, [t], extra);
-    else if (r) menus.remote(e, [r]);
+    else if (r) menus.remote(e, [r], undefined, {}, extra);
   };
   return (
     <li
       ref={s.setNodeRef}
       style={{ transform: CSS.Transform.toString(s.transform), transition: s.transition }}
       className={cn(
-        "group flex h-[52px] items-center gap-3 rounded-md px-2 text-sm hover:bg-white/6",
+        "group flex h-[52px] items-center gap-3 rounded-md px-2 text-sm select-none hover:bg-white/6",
         s.isDragging && "relative z-10 bg-surface-3 shadow-xl",
         unavailable && "opacity-50",
       )}
-      onDoubleClick={onPlay}
+      onDoubleClick={(e) => !unavailable && !fromInteractive(e) && onPlay()}
+      onClick={(e) => !unavailable && isCoarsePointer() && !fromInteractive(e) && onPlay()}
       onContextMenu={menu}
     >
       {draggable && (
@@ -289,7 +310,7 @@ function SortableRow({
         ) : (
           <>
             <span className="group-hover:hidden">{index + 1}</span>
-            <button type="button" aria-label={`Play ${itemTitle(it)}`} onClick={onPlay} className="hidden group-hover:block" disabled={unavailable}>
+            <button type="button" aria-label={`Play ${itemTitle(it)}`} onClick={onPlay} className="hidden group-hover:block hover:text-accent disabled:hidden" disabled={unavailable}>
               <Play className="size-4 fill-current" />
             </button>
           </>
@@ -300,29 +321,18 @@ function SortableRow({
         <div dir="auto" className={cn("truncate font-medium", isCurrent && "text-accent")}>
           {itemTitle(it)}
         </div>
-        <div dir="auto" className="truncate text-xs text-muted">
-          {t ? (
-            t.artists.map((a, i) => (
-              <span key={`${a.id}-${i}`}>
-                {i > 0 && ", "}
-                {a.id ? (
-                  <Link to={`/artists/${a.id}`} className="hover:underline" onClick={(e) => e.stopPropagation()}>
-                    {a.name}
-                  </Link>
-                ) : (
-                  a.name
-                )}
-              </span>
-            ))
-          ) : (
-            r?.artist
-          )}
+        <div className="truncate text-xs text-muted">
+          <ArtistLinks artists={t?.artists} fallback={r?.artist} />
         </div>
       </div>
       <div className="hidden min-w-0 flex-1 truncate text-xs text-muted md:block" dir="auto">
         {t ? (
-          <Link to={`/albums/${t.album_id}`} className="hover:underline">
+          <Link to={`/albums/${t.album_id}`} className="hover:text-white hover:underline">
             {t.album_title}
+          </Link>
+        ) : r?.album && r.album_id ? (
+          <Link to={remoteAlbumPath({ provider: r.provider, id: r.album_id })} className="hover:text-white hover:underline">
+            {r.album}
           </Link>
         ) : (
           r?.album
@@ -336,7 +346,7 @@ function SortableRow({
           <X className="size-4" />
         </IconButton>
       )}
-      <IconButton size="sm" label="More" onClick={menu} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100">
+      <IconButton size="sm" label="More actions" onClick={menu} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100">
         <MoreHorizontal className="size-4" />
       </IconButton>
     </li>

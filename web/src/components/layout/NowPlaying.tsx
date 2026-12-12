@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link } from "react-router";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ListMusic, MonitorSpeaker, MoreHorizontal, Radio as RadioIcon } from "lucide-react";
 import { api } from "@/api/endpoints";
@@ -18,6 +18,8 @@ import { IconButton } from "@/components/ui/Button";
 import { useMenus } from "@/components/menus/menus";
 import { ReasonList } from "@/components/library/Reasons";
 import { QualityBadge, qualityTitle } from "@/components/library/Badges";
+import { ArtistLinks } from "@/components/library/ArtistLinks";
+import { GenreChips } from "@/components/library/Meta";
 import { SeekBar, TransportControls, VolumeControl } from "./PlayerBar";
 import { QueuePanel } from "./QueuePanel";
 
@@ -32,6 +34,14 @@ export function NowPlaying() {
   const key = entry?.track_id ?? (entry?.remote ? `${entry.remote.provider}:${entry.remote.id}` : "");
   const reason = useRadio((s) => s.reasons[key]);
   const menus = useMenus();
+  // Any navigation (links, "Go to album" in a menu, back button) should reveal the new page
+  // instead of happening invisibly behind this overlay.
+  const { pathname } = useLocation();
+  const lastPath = useRef(pathname);
+  useEffect(() => {
+    if (lastPath.current !== pathname) useUi.getState().setNowPlaying(false);
+    lastPath.current = pathname;
+  }, [pathname]);
   const { data: detail } = useQuery({
     queryKey: qk.track(track?.id ?? ""),
     queryFn: () => api.tracks.get(track!.id),
@@ -39,6 +49,11 @@ export function NowPlaying() {
   });
   if (!open) return null;
   const close = () => useUi.getState().setNowPlaying(false);
+  // Menu actions that navigate should reveal the page behind the overlay.
+  const onMenu = (e: React.MouseEvent) => {
+    if (track) menus.track(e, [track], [], { playback: false });
+    else if (entry?.remote) menus.remote(e, [entry.remote], undefined, { playback: false });
+  };
   const accent = accentFrom(info?.color);
   const bg = info?.cover ? artUrl(info.cover, 512) : info?.coverUrl ? remoteArtUrl(info.coverUrl) : null;
 
@@ -63,18 +78,18 @@ export function NowPlaying() {
           <ChevronDown className="size-6" />
         </IconButton>
         <div className="flex-1 text-center text-xs tracking-widest text-white/60 uppercase">Now playing</div>
-        <IconButton label="Devices" onClick={() => useUi.getState().setDevicesOpen(true)}>
+        <IconButton label="Devices" data-devices-toggle onClick={() => useUi.getState().setDevicesOpen(!useUi.getState().devicesOpen)}>
           <MonitorSpeaker className="size-5" />
         </IconButton>
-        {track && (
-          <IconButton label="More" onClick={(e) => menus.track(e, [track])}>
+        {(track || entry?.remote) && (
+          <IconButton label="More actions" onClick={onMenu}>
             <MoreHorizontal className="size-5" />
           </IconButton>
         )}
       </div>
 
       <div className="relative flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 pb-8 lg:flex-row lg:items-center lg:gap-12 lg:px-16">
-        <div className="flex flex-col items-center lg:w-1/2">
+        <div className="flex flex-col items-center lg:w-1/2" onContextMenu={info ? onMenu : undefined}>
           <Cover
             hash={info?.cover}
             url={info?.coverUrl}
@@ -90,18 +105,7 @@ export function NowPlaying() {
                   {info?.title ?? "Nothing playing"}
                 </h2>
                 <div className="truncate text-white/70">
-                  {track?.artists.map((a, i) => (
-                    <span key={i}>
-                      {i > 0 && ", "}
-                      {a.id ? (
-                        <Link to={`/artists/${a.id}`} onClick={close} dir="auto" className="hover:underline">
-                          {a.name}
-                        </Link>
-                      ) : (
-                        <span dir="auto">{a.name}</span>
-                      )}
-                    </span>
-                  )) ?? <span dir="auto">{info?.artist}</span>}
+                  <ArtistLinks artists={track?.artists} fallback={info?.artist} linkClassName="hover:text-white hover:underline" onNavigate={close} />
                 </div>
                 {info?.album && (
                   <div className="truncate text-sm text-white/50">
@@ -159,10 +163,10 @@ export function NowPlaying() {
                 {detail && (
                   <>
                     {detail.genres.length > 0 && (
-                      <p>
-                        <span className="text-muted">Genres: </span>
-                        {detail.genres.map((g) => g.name).join(", ")}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5" onClickCapture={close}>
+                        <span className="text-muted">Genres</span>
+                        <GenreChips genres={detail.genres} />
+                      </div>
                     )}
                     <p>
                       <span className="text-muted">Plays: </span>

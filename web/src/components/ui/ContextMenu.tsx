@@ -11,6 +11,7 @@ export function ContextMenuRoot() {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const [active, setActive] = useState(-1);
+  const opener = useRef<HTMLElement | null>(null);
 
   const items = menu?.items ?? [];
   const selectable = items.map((it, i) => (!it.separator && !it.disabled ? i : -1)).filter((i) => i >= 0);
@@ -18,29 +19,49 @@ export function ContextMenuRoot() {
   useLayoutEffect(() => {
     if (!menu || !ref.current) {
       setPos(null);
+      // Give focus back to whatever opened the menu (keyboard users land where they were).
+      const el = opener.current;
+      opener.current = null;
+      if (el?.isConnected && (document.activeElement === document.body || document.activeElement === null)) el.focus({ preventScroll: true });
       return;
+    }
+    if (!opener.current && document.activeElement instanceof HTMLElement && !ref.current.contains(document.activeElement)) {
+      opener.current = document.activeElement;
     }
     const r = ref.current.getBoundingClientRect();
     const left = Math.min(menu.x, window.innerWidth - r.width - 8);
     const top = menu.y + r.height > window.innerHeight - 8 ? Math.max(8, menu.y - r.height) : menu.y;
     setPos({ left: Math.max(8, left), top });
     setActive(-1);
-    ref.current.focus();
   }, [menu]);
+
+  // Focus only once positioned: while measuring, the menu is `visibility: hidden`, and hidden
+  // elements can't take focus (Esc/arrows would then go to the page instead of the menu).
+  useLayoutEffect(() => {
+    if (pos) ref.current?.focus({ preventScroll: true });
+  }, [pos]);
 
   useEffect(() => {
     if (!menu) return;
     const onDown = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) close();
     };
-    const onScroll = () => close();
+    const onClose = () => close();
+    // The menu is pinned to where it was opened; once the content under it scrolls away it
+    // would point at the wrong thing.
+    const onScroll = (e: Event) => {
+      if (ref.current && e.target instanceof Node && ref.current.contains(e.target)) return;
+      close();
+    };
     window.addEventListener("mousedown", onDown, true);
-    window.addEventListener("resize", onScroll);
-    window.addEventListener("blur", onScroll);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", onClose);
+    window.addEventListener("blur", onClose);
     return () => {
       window.removeEventListener("mousedown", onDown, true);
-      window.removeEventListener("resize", onScroll);
-      window.removeEventListener("blur", onScroll);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onClose);
+      window.removeEventListener("blur", onClose);
     };
   }, [menu, close]);
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ListMusic, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
@@ -8,7 +8,7 @@ import { addToPlaylist, createPlaylist, setTags } from "@/offline/actions";
 import { useUi } from "@/stores/ui";
 import { useOffline } from "@/stores/net";
 import { db } from "@/offline/db";
-import { Dialog } from "@/components/ui/Dialog";
+import { ConfirmDialog, Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import { TextInput } from "@/components/ui/Inputs";
 import { Chip, Cover } from "@/components/ui/Misc";
@@ -21,7 +21,32 @@ export function GlobalDialogs() {
       <AddToPlaylistDialog />
       <TagEditorDialog />
       <EditDialog />
+      <GlobalConfirm />
     </>
+  );
+}
+
+function GlobalConfirm() {
+  const c = useUi((s) => s.confirm);
+  // ConfirmDialog calls onConfirm then onClose synchronously, so this can't be state.
+  const confirmed = useRef(false);
+  if (!c) return null;
+  return (
+    <ConfirmDialog
+      open
+      title={c.title}
+      message={c.message}
+      confirmLabel={c.confirmLabel}
+      danger={c.danger}
+      onConfirm={() => {
+        confirmed.current = true;
+      }}
+      onClose={() => {
+        c.resolve(confirmed.current);
+        confirmed.current = false;
+        useUi.getState().setConfirm(null);
+      }}
+    />
   );
 }
 

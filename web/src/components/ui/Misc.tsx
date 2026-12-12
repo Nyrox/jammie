@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { AlertTriangle, ChevronLeft, ChevronRight, Heart, Music2, Star, User } from "lucide-react";
 import { artUrl, remoteArtUrl, type ArtSize } from "@/api/urls";
@@ -232,9 +232,12 @@ export function Chip({
   to?: string;
   className?: string;
 }) {
+  const interactive = !!(to || onClick);
   const cls = cn(
     "inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border px-3 text-xs transition",
-    active ? "border-accent bg-accent-soft text-white" : "border-line bg-white/5 text-white/85 hover:bg-white/10",
+    active ? "border-accent bg-accent-soft text-white" : "border-line bg-white/5 text-white/85",
+    interactive && !active && "hover:bg-white/10 hover:text-white",
+    interactive && active && "hover:brightness-125",
     className,
   );
   const dot = color ? <span className="size-2 shrink-0 rounded-full" style={{ background: color }} /> : null;
@@ -254,8 +257,14 @@ export function Chip({
             e.stopPropagation();
             onRemove();
           }}
-          onKeyDown={(e) => e.key === "Enter" && onRemove()}
-          className="-mr-1 rounded-full px-1 text-white/50 hover:text-white"
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " " || e.key === "Delete" || e.key === "Backspace") {
+              e.preventDefault();
+              e.stopPropagation();
+              onRemove();
+            }
+          }}
+          className="-mr-1 rounded-full px-1 text-white/50 hover:bg-white/10 hover:text-white"
         >
           ×
         </span>
@@ -321,28 +330,38 @@ export function Section({
 /** Horizontal scroller with arrow buttons. */
 export function HScroll({ children, className }: { children: ReactNode; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ start: true, end: false });
+  const update = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    setEdges({ start: el.scrollLeft <= 1, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 1 });
+  }, []);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [update]);
   const by = (dir: number) => ref.current?.scrollBy({ left: dir * ref.current.clientWidth * 0.8, behavior: "smooth" });
+  // Arrows only where there is something to scroll to; a dead arrow that does nothing is confusing.
+  const arrow = "absolute top-1/3 hidden size-9 items-center justify-center rounded-full bg-surface-3/90 shadow-lg transition hover:bg-surface-3 hover:text-white";
   return (
     <div className="group/hs relative">
-      <div ref={ref} className={cn("hide-scrollbar -mx-1 flex snap-x gap-4 overflow-x-auto px-1 pb-2", className)}>
+      <div ref={ref} onScroll={update} className={cn("hide-scrollbar -mx-1 flex snap-x gap-4 overflow-x-auto px-1 pb-2", className)}>
         {children}
       </div>
-      <button
-        type="button"
-        aria-label="Scroll left"
-        onClick={() => by(-1)}
-        className="absolute top-1/3 -left-3 hidden size-9 items-center justify-center rounded-full bg-surface-3/90 shadow-lg group-hover/hs:flex"
-      >
-        <ChevronLeft className="size-5" />
-      </button>
-      <button
-        type="button"
-        aria-label="Scroll right"
-        onClick={() => by(1)}
-        className="absolute top-1/3 -right-3 hidden size-9 items-center justify-center rounded-full bg-surface-3/90 shadow-lg group-hover/hs:flex"
-      >
-        <ChevronRight className="size-5" />
-      </button>
+      {!edges.start && (
+        <button type="button" aria-label="Scroll left" onClick={() => by(-1)} className={cn(arrow, "-left-3 group-hover/hs:flex")}>
+          <ChevronLeft className="size-5" />
+        </button>
+      )}
+      {!edges.end && (
+        <button type="button" aria-label="Scroll right" onClick={() => by(1)} className={cn(arrow, "-right-3 group-hover/hs:flex")}>
+          <ChevronRight className="size-5" />
+        </button>
+      )}
     </div>
   );
 }

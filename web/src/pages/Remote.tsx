@@ -9,7 +9,7 @@ import { playRemote } from "@/lib/playback";
 import { ProviderBadge } from "@/components/library/Badges";
 import { RemoteAlbumCard, RemoteTrackRow, remoteArtistPath, SourceLink } from "@/components/remote/RemoteItems";
 import { acquire } from "@/components/remote/acquire";
-import { Button } from "@/components/ui/Button";
+import { Button, LinkButton } from "@/components/ui/Button";
 import { ArtistImage, Cover, ErrorState, Loading, Section } from "@/components/ui/Misc";
 
 const PROVIDERS: RemoteProvider[] = ["youtube", "soundcloud", "bandcamp", "spotify"];
@@ -71,17 +71,13 @@ export function RemoteAlbumPage() {
           Download album
         </Button>
         {a.library_album_id && (
-          <Link to={`/albums/${a.library_album_id}`}>
-            <Button size="lg" variant="ghost" icon={<Library className="size-4" />}>
-              In your library
-            </Button>
-          </Link>
+          <LinkButton to={`/albums/${a.library_album_id}`} size="lg" variant="ghost" icon={<Library className="size-4" />}>
+            In your library
+          </LinkButton>
         )}
-        <a href={a.url} target="_blank" rel="noreferrer noopener">
-          <Button size="lg" variant="ghost" icon={<ExternalLink className="size-4" />}>
-            {providerLabel(a.provider)}
-          </Button>
-        </a>
+        <LinkButton href={a.url} size="lg" variant="ghost" icon={<ExternalLink className="size-4" />}>
+          {providerLabel(a.provider)}
+        </LinkButton>
       </div>
       {a.provider === "spotify" && (
         <p className="mb-4 text-xs text-muted">Spotify is used for discovery only — playing or downloading finds each track on YouTube, SoundCloud or Bandcamp.</p>
@@ -146,15 +142,13 @@ export function RemoteArtistPage() {
               </Button>
             )}
             {artist.library_artist_id && (
-              <Link to={`/artists/${artist.library_artist_id}`}>
-                <Button icon={<Library className="size-4" />}>In your library</Button>
-              </Link>
+              <LinkButton to={`/artists/${artist.library_artist_id}`} icon={<Library className="size-4" />}>
+                In your library
+              </LinkButton>
             )}
-            <a href={artist.url} target="_blank" rel="noreferrer noopener">
-              <Button variant="ghost" icon={<ExternalLink className="size-4" />}>
-                {providerLabel(artist.provider)}
-              </Button>
-            </a>
+            <LinkButton href={artist.url} variant="ghost" icon={<ExternalLink className="size-4" />}>
+              {providerLabel(artist.provider)}
+            </LinkButton>
           </div>
         </div>
       </div>

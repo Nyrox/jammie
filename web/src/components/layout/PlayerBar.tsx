@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router";
 import {
   ChevronUp,
@@ -30,6 +30,9 @@ import { Cover, LoveButton } from "@/components/ui/Misc";
 import { IconButton } from "@/components/ui/Button";
 import { Slider } from "@/components/ui/Inputs";
 import { ReasonList } from "@/components/library/Reasons";
+import { ArtistLinks } from "@/components/library/ArtistLinks";
+import { useMenus } from "@/components/menus/menus";
+import { useDismiss } from "@/components/ui/hooks";
 
 export function SeekBar({ className }: { className?: string }) {
   const pos = usePlayer((s) => s.positionMs);
@@ -123,9 +126,11 @@ export function VolumeControl() {
 export function WhyThisTrack({ trackKey }: { trackKey: string | null }) {
   const rt = useRadio((s) => (trackKey ? s.reasons[trackKey] : undefined));
   const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useDismiss(ref, open, () => setOpen(false));
   if (!rt) return null;
   return (
-    <div className="relative">
+    <div className="relative" ref={ref}>
       <IconButton label="Why this track?" active={open} onClick={() => setOpen(!open)}>
         <Sparkles className="size-4" />
       </IconButton>
@@ -153,6 +158,11 @@ export function PlayerBar() {
     Object.values(s.sessions).find((x) => x.device_id !== myId && x.online && x.state?.playing),
   );
   const key = entry?.track_id ?? (entry?.remote ? `${entry.remote.provider}:${entry.remote.id}` : null);
+  const menus = useMenus();
+  const onMenu = (e: React.MouseEvent) => {
+    if (track) menus.track(e, [track], [], { playback: false });
+    else if (entry?.remote) menus.remote(e, [entry.remote], undefined, { playback: false });
+  };
 
   return (
     <footer className="relative z-30 border-t border-line bg-surface/95 backdrop-blur">
@@ -160,7 +170,7 @@ export function PlayerBar() {
       <MobileProgress />
       <div className="flex h-[72px] items-center gap-3 px-3 md:h-20 md:px-4">
         {/* Left: now playing */}
-        <div className="flex min-w-0 flex-1 items-center gap-3 md:w-[30%] md:flex-none">
+        <div className="flex min-w-0 flex-1 items-center gap-3 md:w-[30%] md:flex-none" onContextMenu={info ? onMenu : undefined}>
           {info ? (
             <>
               <button
@@ -185,22 +195,7 @@ export function PlayerBar() {
                   </span>
                 )}
                 <div className="truncate text-xs text-muted">
-                  {track?.artists.length ? (
-                    track.artists.map((a, i) => (
-                      <span key={i}>
-                        {i > 0 && ", "}
-                        {a.id ? (
-                          <Link to={`/artists/${a.id}`} dir="auto" className="hover:text-white hover:underline">
-                            {a.name}
-                          </Link>
-                        ) : (
-                          <span dir="auto">{a.name}</span>
-                        )}
-                      </span>
-                    ))
-                  ) : (
-                    <span dir="auto">{info.artist}</span>
-                  )}
+                  <ArtistLinks artists={track?.artists} fallback={info.artist} />
                   {entry?.remote && <span className="ml-1.5 text-fuchsia-300">· {entry.remote.provider}</span>}
                 </div>
               </div>
@@ -226,10 +221,16 @@ export function PlayerBar() {
           <MobilePlayButton />
           <span className="hidden items-center gap-1 md:flex">
             <WhyThisTrack trackKey={key} />
-            <IconButton label="Devices" active={ui.devicesOpen || !!otherPlaying} onClick={() => ui.setDevicesOpen(!ui.devicesOpen)}>
+            <IconButton
+              label="Devices"
+              data-devices-toggle
+              aria-expanded={ui.devicesOpen}
+              active={ui.devicesOpen || !!otherPlaying}
+              onClick={() => ui.setDevicesOpen(!ui.devicesOpen)}
+            >
               <MonitorSpeaker className="size-4" />
             </IconButton>
-            <IconButton label="Queue" active={ui.queueOpen} onClick={() => ui.toggleQueue()}>
+            <IconButton label="Queue" aria-pressed={ui.queueOpen} active={ui.queueOpen} onClick={() => ui.toggleQueue()}>
               <ListMusic className="size-4" />
             </IconButton>
             <VolumeControl />

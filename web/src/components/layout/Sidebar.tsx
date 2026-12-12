@@ -1,4 +1,4 @@
-import { NavLink } from "react-router";
+import { Link, NavLink } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
@@ -29,6 +29,7 @@ import { useOffline } from "@/stores/net";
 import { useUi } from "@/stores/ui";
 import { db } from "@/offline/db";
 import { useLiveQuery } from "./useLiveQuery";
+import { useMenus } from "@/components/menus/menus";
 
 function Item({ to, icon, label, badge, end }: { to: string; icon: React.ReactNode; label: string; badge?: number; end?: boolean }) {
   return (
@@ -64,14 +65,20 @@ export function Sidebar() {
   const localPlaylists = useLiveQuery(() => db.playlists.toArray(), [], offline);
   const list = offline ? (localPlaylists ?? []).map((r) => r.data.playlist) : (playlists ?? []);
   const pinned = list.filter((p) => p.pinned).slice(0, 12);
+  const menus = useMenus();
   const { data: review } = useQuery({ queryKey: qk.review, queryFn: api.metadata.review, enabled: !offline, staleTime: 120_000 });
 
   return (
     <nav aria-label="Main" className="flex h-full flex-col overflow-y-auto px-3 py-4">
-      <div className="mb-4 flex items-center gap-2 px-3">
+      <Link
+        to="/"
+        onClick={() => useUi.getState().setMobileNav(false)}
+        className="mb-4 flex items-center gap-2 self-start rounded-lg px-3"
+        aria-label="Jammie — home"
+      >
         <img src="/favicon.svg" alt="" className="size-7" />
         <span className="text-lg font-black tracking-tight">Jammie</span>
-      </div>
+      </Link>
       <Item to="/" end icon={<Home />} label="Home" />
       <Item to="/search" icon={<Search />} label="Search" />
       <Item to="/discover" icon={<Compass />} label="Discover" />
@@ -100,8 +107,13 @@ export function Sidebar() {
             <NavLink
               key={p.id}
               to={`/playlists/${p.id}`}
+              onClick={() => useUi.getState().setMobileNav(false)}
+              onContextMenu={(e) => menus.playlist(e, p)}
               className={({ isActive }) =>
-                cn("block truncate rounded-lg px-3 py-1.5 text-sm", isActive ? "bg-white/10 text-white" : "text-white/65 hover:text-white")
+                cn(
+                  "block truncate rounded-lg px-3 py-1.5 text-sm transition",
+                  isActive ? "bg-white/10 text-white" : "text-white/65 hover:bg-white/5 hover:text-white",
+                )
               }
               dir="auto"
             >

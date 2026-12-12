@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Button } from "./Button";
 
 export interface DialogProps {
   open: boolean;
@@ -19,6 +20,9 @@ const sizes = { sm: "max-w-sm", md: "max-w-lg", lg: "max-w-2xl", xl: "max-w-4xl"
 export function Dialog({ open, onClose, title, description, children, footer, size = "md", className }: DialogProps) {
   const panel = useRef<HTMLDivElement>(null);
   const restore = useRef<HTMLElement | null>(null);
+  // Only a click that both starts and ends on the backdrop closes the dialog — not a text
+  // selection drag that began inside the panel and was released outside it.
+  const downOnBackdrop = useRef(false);
   const titleId = useId();
   const descriptionId = useId();
 
@@ -62,10 +66,21 @@ export function Dialog({ open, onClose, title, description, children, footer, si
   if (!open) return null;
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} aria-hidden />
+      <div
+        className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+        onPointerDown={(e) => {
+          downOnBackdrop.current = e.target === e.currentTarget;
+        }}
+        onClick={(e) => {
+          if (downOnBackdrop.current && e.target === e.currentTarget) onClose();
+          downOnBackdrop.current = false;
+        }}
+        aria-hidden
+      />
       <div
         ref={panel}
         role="dialog"
+        data-no-shortcuts
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}
         aria-describedby={description ? descriptionId : undefined}
@@ -137,22 +152,18 @@ export function ConfirmDialog({
       size="sm"
       footer={
         <>
-          <button className="h-9 rounded-lg px-4 text-sm hover:bg-white/8" onClick={onClose} type="button">
+          <Button variant="ghost" onClick={onClose}>
             Cancel
-          </button>
-          <button
-            type="button"
-            className={cn(
-              "h-9 rounded-lg px-4 text-sm font-semibold",
-              danger ? "bg-red-500 text-white hover:bg-red-400" : "bg-accent text-accent-fg",
-            )}
+          </Button>
+          <Button
+            variant={danger ? "danger" : "primary"}
             onClick={() => {
               onConfirm();
               onClose();
             }}
           >
             {confirmLabel}
-          </button>
+          </Button>
         </>
       }
     >

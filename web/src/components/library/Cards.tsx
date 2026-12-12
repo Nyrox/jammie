@@ -8,6 +8,7 @@ import { useMenus } from "@/components/menus/menus";
 import { QualityBadge, ProviderBadges } from "./Badges";
 import { useDownloads } from "@/stores/downloads";
 import { CloudCheck } from "./Icons";
+import { ArtistLinks } from "./ArtistLinks";
 
 export function AlbumCard({ album, subtitle }: { album: AlbumSummary; subtitle?: React.ReactNode }) {
   const menus = useMenus();
@@ -44,7 +45,7 @@ export function AlbumCard({ album, subtitle }: { album: AlbumSummary; subtitle?:
           <div className="truncate text-xs text-muted">
             {subtitle ?? (
               <>
-                <span dir="auto">{album.artist_credit}</span>
+                <ArtistLinks artists={album.artists} fallback={album.artist_credit} />
                 {album.year ? ` · ${album.year}` : ""}
                 {album.album_type !== "album" ? ` · ${albumTypeLabel(album.album_type)}` : ""}
               </>
@@ -53,9 +54,10 @@ export function AlbumCard({ album, subtitle }: { album: AlbumSummary; subtitle?:
         </div>
         <button
           type="button"
-          aria-label="More"
+          aria-label={`More actions for ${album.title}`}
+          title="More actions"
           onClick={(e) => menus.album(e, album)}
-          className="mt-0.5 rounded p-0.5 text-muted opacity-0 group-hover:opacity-100 hover:text-white focus-visible:opacity-100"
+          className="mt-0.5 rounded p-0.5 text-muted opacity-0 group-hover:opacity-100 hover:bg-white/10 hover:text-white focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100"
         >
           <MoreHorizontal className="size-4" />
         </button>
@@ -78,6 +80,15 @@ export function ArtistCard({ artist, subtitle }: { artist: ArtistSummary; subtit
         className="absolute right-1 bottom-12 flex size-10 items-center justify-center rounded-full bg-accent text-accent-fg opacity-0 shadow-xl transition group-hover:opacity-100 focus-visible:opacity-100"
       >
         <Play className="ml-0.5 size-4 fill-current" />
+      </button>
+      <button
+        type="button"
+        aria-label={`More actions for ${artist.name}`}
+        title="More actions"
+        onClick={(e) => menus.artist(e, artist)}
+        className="absolute top-1 right-1 rounded-full bg-black/60 p-1 text-white/80 opacity-0 transition group-hover:opacity-100 hover:bg-black/80 hover:text-white focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100"
+      >
+        <MoreHorizontal className="size-4" />
       </button>
       <Link to={`/artists/${artist.id}`} dir="auto" className="mt-2 block truncate text-sm font-semibold hover:underline">
         {artist.name}

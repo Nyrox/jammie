@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowDownAZ, ArrowUpAZ, Filter, HelpCircle, X } from "lucide-react";
 import type { LetterIndex, SortOrder } from "@/api/types";
 import { FILTER_FIELDS } from "@/lib/query";
 import { cn, debounce } from "@/lib/utils";
 import { Select, TextInput } from "@/components/ui/Inputs";
 import { IconButton } from "@/components/ui/Button";
+import { useDismiss } from "@/components/ui/hooks";
 
 export function SortControls<T extends string>({
   options,
@@ -42,8 +43,10 @@ export function FilterBox({ value, onChange, placeholder }: { value: string; onC
   const [help, setHelp] = useState(false);
   useEffect(() => setText(value), [value]);
   const [push] = useState(() => debounce((v: string) => onChange(v), 350));
+  const box = useRef<HTMLDivElement>(null);
+  useDismiss(box, help, () => setHelp(false));
   return (
-    <div className="relative w-full max-w-md">
+    <div className="relative w-full max-w-md" ref={box}>
       <TextInput
         icon={<Filter className="size-4" />}
         placeholder={placeholder ?? "Filter… e.g. genre:jazz year:1960..1969"}
@@ -52,7 +55,21 @@ export function FilterBox({ value, onChange, placeholder }: { value: string; onC
           setText(e.target.value);
           push(e.target.value);
         }}
+        onKeyDown={(e) => {
+          // Apply immediately instead of waiting for the debounce.
+          if (e.key === "Enter") {
+            e.preventDefault();
+            push.cancel();
+            onChange(text);
+          } else if (e.key === "Escape" && text) {
+            e.stopPropagation();
+            push.cancel();
+            setText("");
+            onChange("");
+          }
+        }}
         aria-label="Filter"
+        className="[&_input]:pr-16"
       />
       <div className="absolute top-1/2 right-1 flex -translate-y-1/2 items-center">
         {text && (
@@ -60,6 +77,7 @@ export function FilterBox({ value, onChange, placeholder }: { value: string; onC
             size="sm"
             label="Clear filter"
             onClick={() => {
+              push.cancel();
               setText("");
               onChange("");
             }}
@@ -67,7 +85,7 @@ export function FilterBox({ value, onChange, placeholder }: { value: string; onC
             <X className="size-3.5" />
           </IconButton>
         )}
-        <IconButton size="sm" label="Filter syntax" onClick={() => setHelp(!help)}>
+        <IconButton size="sm" label="Filter syntax" active={help} aria-expanded={help} onClick={() => setHelp(!help)}>
           <HelpCircle className="size-3.5" />
         </IconButton>
       </div>

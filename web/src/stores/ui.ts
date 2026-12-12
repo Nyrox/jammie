@@ -41,6 +41,14 @@ export type EditTarget =
   | { kind: "artist"; id: string }
   | { kind: "tracks"; tracks: TrackSummary[] };
 
+export interface ConfirmRequest {
+  title: string;
+  message?: string;
+  confirmLabel?: string;
+  danger?: boolean;
+  resolve: (ok: boolean) => void;
+}
+
 interface UiStore {
   queueOpen: boolean;
   nowPlayingOpen: boolean;
@@ -50,6 +58,7 @@ interface UiStore {
   addToPlaylist: PlaylistTarget | null;
   tagEditor: TagTarget | null;
   edit: EditTarget | null;
+  confirm: ConfirmRequest | null;
   radioSeed: { kind: "artist" | "album" | "track" | "genre" | "tag" | "playlist"; id: string; label: string } | null;
   albumView: "grid" | "list";
   setQueueOpen(v: boolean): void;
@@ -62,6 +71,7 @@ interface UiStore {
   openAddToPlaylist(t: PlaylistTarget | null): void;
   openTagEditor(t: TagTarget | null): void;
   openEdit(t: EditTarget | null): void;
+  setConfirm(c: ConfirmRequest | null): void;
   setAlbumView(v: "grid" | "list"): void;
 }
 
@@ -76,6 +86,7 @@ export const useUi = create<UiStore>()(
       addToPlaylist: null,
       tagEditor: null,
       edit: null,
+      confirm: null,
       radioSeed: null,
       albumView: "grid",
       setQueueOpen: (v) => set({ queueOpen: v }),
@@ -88,6 +99,7 @@ export const useUi = create<UiStore>()(
       openAddToPlaylist: (t) => set({ addToPlaylist: t }),
       openTagEditor: (t) => set({ tagEditor: t }),
       openEdit: (t) => set({ edit: t }),
+      setConfirm: (c) => set({ confirm: c }),
       setAlbumView: (v) => set({ albumView: v }),
     }),
     {
@@ -96,5 +108,13 @@ export const useUi = create<UiStore>()(
     },
   ),
 );
+
+/** In-app replacement for `window.confirm` (rendered by GlobalDialogs). */
+export function confirmAction(opts: Omit<ConfirmRequest, "resolve">): Promise<boolean> {
+  return new Promise((resolve) => {
+    useUi.getState().confirm?.resolve(false);
+    useUi.getState().setConfirm({ ...opts, resolve });
+  });
+}
 
 export type AnySummary = TrackSummary | AlbumSummary | ArtistSummary;

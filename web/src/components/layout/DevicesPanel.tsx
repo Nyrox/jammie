@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRightLeft, Laptop, MonitorSpeaker, Pause, Play, Smartphone, SkipForward, X } from "lucide-react";
 import { toast } from "sonner";
@@ -15,6 +15,7 @@ import { useSessions } from "@/stores/sessions";
 import { useUi } from "@/stores/ui";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Cover } from "@/components/ui/Misc";
+import { useDismiss } from "@/components/ui/hooks";
 
 function PlatformIcon({ platform }: { platform: string }) {
   if (platform === "android" || platform === "ios") return <Smartphone className="size-5" />;
@@ -101,12 +102,19 @@ export function DevicesPanel() {
   useEffect(() => {
     if (data) useSessions.getState().setAll(data);
   }, [data]);
+  const ref = useRef<HTMLDivElement>(null);
+  useDismiss(ref, open, () => useUi.getState().setDevicesOpen(false), "[data-devices-toggle]");
   if (!open) return null;
   const others = Object.values(sessions)
     .filter((s) => s.device_id !== myId)
     .sort((a, b) => Number(b.online) - Number(a.online) || (b.state?.updated_at ?? 0) - (a.state?.updated_at ?? 0));
   return (
-    <div className="fixed right-2 bottom-24 z-40 w-[360px] max-w-[calc(100vw-1rem)] rounded-2xl border border-line bg-surface p-4 shadow-2xl">
+    <div
+      ref={ref}
+      role="dialog"
+      aria-label="Devices"
+      className="fixed right-2 bottom-24 z-40 w-[360px] max-w-[calc(100vw-1rem)] rounded-2xl border border-line bg-surface p-4 shadow-2xl"
+    >
       <div className="mb-3 flex items-center">
         <h2 className="flex-1 font-semibold">Devices</h2>
         <IconButton size="sm" label="Close" onClick={() => useUi.getState().setDevicesOpen(false)}>

@@ -396,7 +396,7 @@ function EditBody({ target, onDone }: { target: EditTarget; onDone: () => void }
               {genresOverridden && (
                 <button
                   type="button"
-                  className="inline-flex items-center gap-1 rounded bg-amber-400/15 px-1.5 py-0.5 text-[10px] text-amber-300 normal-case"
+                  className="inline-flex items-center gap-1 rounded bg-amber-400/15 px-1.5 py-0.5 text-[10px] text-amber-300 normal-case transition hover:bg-amber-400/25 hover:text-amber-200"
                   onClick={() => setGenres([])}
                   title="Clear the manual genre list so automatic genres apply again"
                 >

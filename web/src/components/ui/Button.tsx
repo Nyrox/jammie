@@ -1,4 +1,5 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { Link } from "react-router";
 import { cn } from "@/lib/utils";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger" | "outline";
@@ -24,28 +25,53 @@ const sizes: Record<Size, string> = {
   lg: "h-11 px-6 text-base gap-2 rounded-full",
 };
 
+/** Classes for something that should look like a `Button` (e.g. a link). */
+export function buttonClass(variant: Variant = "secondary", size: Size = "md", className?: string): string {
+  return cn(
+    "inline-flex shrink-0 items-center justify-center whitespace-nowrap transition select-none disabled:cursor-not-allowed disabled:opacity-50",
+    variants[variant],
+    sizes[size],
+    className,
+  );
+}
+
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { variant = "secondary", size = "md", icon, loading, className, children, disabled, type = "button", ...rest },
   ref,
 ) {
   return (
-    <button
-      ref={ref}
-      type={type}
-      disabled={disabled || loading}
-      className={cn(
-        "inline-flex shrink-0 items-center justify-center whitespace-nowrap transition select-none disabled:cursor-not-allowed disabled:opacity-50",
-        variants[variant],
-        sizes[size],
-        className,
-      )}
-      {...rest}
-    >
+    <button ref={ref} type={type} disabled={disabled || loading} className={buttonClass(variant, size, className)} {...rest}>
       {loading ? <Spinner className="size-4" /> : icon}
       {children}
     </button>
   );
 });
+
+type LinkButtonProps = { variant?: Variant; size?: Size; icon?: ReactNode; className?: string; children?: ReactNode } & (
+  | { to: string; href?: never }
+  | { href: string; to?: never }
+);
+
+/**
+ * Navigation styled as a button. Use instead of wrapping a `<Button>` in a `<Link>` (nested
+ * interactive elements: two tab stops, invalid HTML). `href` opens externally in a new tab.
+ */
+export function LinkButton({ variant = "secondary", size = "md", icon, className, children, to, href }: LinkButtonProps) {
+  const cls = buttonClass(variant, size, className);
+  if (href)
+    return (
+      <a href={href} target="_blank" rel="noreferrer noopener" className={cls}>
+        {icon}
+        {children}
+      </a>
+    );
+  return (
+    <Link to={to!} className={cls}>
+      {icon}
+      {children}
+    </Link>
+  );
+}
 
 export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   label: string;
@@ -66,8 +92,8 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
       title={label}
       className={cn(
         "inline-flex shrink-0 items-center justify-center rounded-full transition disabled:opacity-40",
-        active ? "text-accent" : "text-white/70 hover:text-white",
-        "hover:bg-white/8",
+        active ? "text-accent" : "text-white/70 enabled:hover:text-white",
+        "enabled:hover:bg-white/8",
         s,
         className,
       )}

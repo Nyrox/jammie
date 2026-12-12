@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Import, ListMusic, Pin, Play, Plus, Radio, Sparkles } from "lucide-react";
+import { Import, ListMusic, MoreHorizontal, Pin, Play, Plus, Radio, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
@@ -109,11 +109,24 @@ export function PlaylistCard({ p }: { p: PlaylistSummary }) {
       >
         <Play className="ml-0.5 size-5 fill-current" />
       </button>
-      <Link to={`/playlists/${p.id}`} dir="auto" className="mt-2 block truncate text-sm font-semibold hover:underline">
-        {p.name}
-      </Link>
-      <div className="truncate text-xs text-muted">
-        {plural(p.track_count, "track")} · {formatLongDuration(p.duration_ms)}
+      <div className="mt-2 flex items-start gap-1">
+        <div className="min-w-0 flex-1">
+          <Link to={`/playlists/${p.id}`} dir="auto" className="block truncate text-sm font-semibold hover:underline">
+            {p.name}
+          </Link>
+          <div className="truncate text-xs text-muted">
+            {plural(p.track_count, "track")} · {formatLongDuration(p.duration_ms)}
+          </div>
+        </div>
+        <button
+          type="button"
+          aria-label={`More actions for ${p.name}`}
+          title="More actions"
+          onClick={(e) => menus.playlist(e, p)}
+          className="mt-0.5 rounded p-0.5 text-muted opacity-0 group-hover:opacity-100 hover:bg-white/10 hover:text-white focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100"
+        >
+          <MoreHorizontal className="size-4" />
+        </button>
       </div>
     </div>
   );

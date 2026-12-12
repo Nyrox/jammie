@@ -11,7 +11,7 @@ import { useLiveQuery } from "@/components/layout/useLiveQuery";
 import { AlbumCard, CardGrid } from "@/components/library/Cards";
 import { MixCard, RecentTile } from "@/components/library/Mixes";
 import { TrackList } from "@/components/library/TrackList";
-import { Button, IconButton } from "@/components/ui/Button";
+import { IconButton, LinkButton } from "@/components/ui/Button";
 import { Empty, ErrorState, HScroll, Loading, Section } from "@/components/ui/Misc";
 import { plural } from "@/lib/format";
 
@@ -70,14 +70,10 @@ function OnlineHome() {
           title="Your library is empty"
           action={
             <div className="flex gap-2">
-              <Link to="/import">
-                <Button variant="primary" icon={<Upload className="size-4" />}>
-                  Import music
-                </Button>
-              </Link>
-              <Link to="/search?tab=remote">
-                <Button>Find music online</Button>
-              </Link>
+              <LinkButton to="/import" variant="primary" icon={<Upload className="size-4" />}>
+                Import music
+              </LinkButton>
+              <LinkButton to="/search?tab=remote">Find music online</LinkButton>
             </div>
           }
         >

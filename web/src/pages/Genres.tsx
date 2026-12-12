@@ -14,7 +14,7 @@ import { quoteValue } from "@/lib/query";
 import { cn } from "@/lib/utils";
 import { AlbumCard, ArtistCard, CardGrid } from "@/components/library/Cards";
 import { TrackList } from "@/components/library/TrackList";
-import { Button } from "@/components/ui/Button";
+import { Button, LinkButton } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Field, Select, TextArea, TextInput } from "@/components/ui/Inputs";
 import { Chip, Empty, ErrorState, HScroll, Loading, PageHeader, Section } from "@/components/ui/Misc";
@@ -260,9 +260,9 @@ export function GenrePage() {
           <Button variant="primary" icon={<Radio className="size-4" />} onClick={() => void startRadio([{ kind: "genre", id: d.genre.id }], {}, d.genre.name)}>
             Genre radio
           </Button>
-          <Link to={`/albums?q=${encodeURIComponent(`genre:${quoteValue(d.genre.name)}`)}`}>
-            <Button icon={<Disc3 className="size-4" />}>All albums</Button>
-          </Link>
+          <LinkButton to={`/albums?q=${encodeURIComponent(`genre:${quoteValue(d.genre.name)}`)}`} icon={<Disc3 className="size-4" />}>
+            All albums
+          </LinkButton>
           <Button variant="ghost" icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>
             Edit
           </Button>

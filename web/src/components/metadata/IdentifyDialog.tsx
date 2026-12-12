@@ -135,7 +135,7 @@ function CandidateRow({ c, current, applying, onApply }: { c: MatchCandidate; cu
       </div>
       {c.mapping.length > 0 && (
         <div className="mt-2">
-          <button type="button" className="inline-flex items-center gap-1 text-xs text-accent" onClick={() => setOpen(!open)} aria-expanded={open}>
+          <button type="button" className="inline-flex items-center gap-1 text-xs text-accent hover:underline" onClick={() => setOpen(!open)} aria-expanded={open}>
             {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />} Track mapping
           </button>
           {open && (

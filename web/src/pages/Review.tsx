@@ -11,6 +11,7 @@ import { useOffline } from "@/stores/net";
 import { Button } from "@/components/ui/Button";
 import { Cover, Empty, ErrorState, Loading, PageHeader } from "@/components/ui/Misc";
 import { IdentifyDialog } from "@/components/metadata/IdentifyDialog";
+import { ArtistLinks } from "@/components/library/ArtistLinks";
 
 export function ReviewPage() {
   const offline = useOffline();
@@ -51,8 +52,8 @@ export function ReviewPage() {
               <Link to={`/albums/${r.album.id}`} dir="auto" className="block truncate font-semibold hover:underline">
                 {r.album.title}
               </Link>
-              <div dir="auto" className="truncate text-sm text-muted">
-                {r.album.artist_credit}
+              <div className="truncate text-sm text-muted">
+                <ArtistLinks artists={r.album.artists} fallback={r.album.artist_credit} />
                 {r.album.year ? ` · ${r.album.year}` : ""} · {r.album.track_count} tracks
               </div>
               <div className="mt-0.5 text-xs text-amber-300">{r.reason}</div>

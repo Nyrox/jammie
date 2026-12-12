@@ -69,10 +69,10 @@ export function StatsPage() {
             title={metric === "plays" ? `Plays per ${days?.unit}` : `Listening time per ${days?.unit}`}
             subtitle={
               <span className="inline-flex items-center gap-2">
-                <button type="button" className={cn("hover:text-white", metric === "plays" && "text-white underline")} onClick={() => setMetric("plays")}>
+                <button type="button" aria-pressed={metric === "plays"} className={cn("hover:text-white", metric === "plays" && "text-white underline")} onClick={() => setMetric("plays")}>
                   Plays
                 </button>
-                <button type="button" className={cn("hover:text-white", metric === "time" && "text-white underline")} onClick={() => setMetric("time")}>
+                <button type="button" aria-pressed={metric === "time"} className={cn("hover:text-white", metric === "time" && "text-white underline")} onClick={() => setMetric("time")}>
                   Hours
                 </button>
               </span>

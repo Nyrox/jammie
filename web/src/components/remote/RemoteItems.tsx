@@ -9,6 +9,7 @@ import { ArtistImage, Cover } from "@/components/ui/Misc";
 import { IconButton } from "@/components/ui/Button";
 import { ProviderBadge } from "@/components/library/Badges";
 import { acquire } from "./acquire";
+import { fromInteractive, isCoarsePointer } from "@/components/ui/hooks";
 
 export function remoteAlbumPath(a: Pick<RemoteAlbum, "provider" | "id">): string {
   return `/remote/${a.provider}/albums/${encodeURIComponent(a.id)}`;
@@ -41,11 +42,21 @@ export function RemoteTrackRow({
   };
   return (
     <div
-      className="group flex h-[52px] items-center gap-3 rounded-md px-2 text-sm hover:bg-white/6"
+      className={cn("group flex h-[52px] items-center gap-3 rounded-md px-2 text-sm select-none hover:bg-white/6", !t.streamable && "cursor-default")}
       onContextMenu={(e) => menus.remote(e, [t], download)}
-      onDoubleClick={play}
+      onDoubleClick={(e) => t.streamable && !fromInteractive(e) && play()}
+      onClick={(e) => t.streamable && isCoarsePointer() && !fromInteractive(e) && play()}
     >
-      {index !== undefined && !showCover && <span className="w-6 shrink-0 text-right text-muted tabular-nums">{t.track_number ?? index + 1}</span>}
+      {index !== undefined && !showCover && (
+        <span className="flex w-6 shrink-0 justify-end text-muted tabular-nums">
+          <span className={cn(t.streamable && "group-hover:hidden")}>{t.track_number ?? index + 1}</span>
+          {t.streamable && (
+            <button type="button" aria-label={`Play ${t.title}`} onClick={play} className="hidden text-white group-hover:block hover:text-accent">
+              <Play className="size-4 fill-current" />
+            </button>
+          )}
+        </span>
+      )}
       {showCover && (
         <div className="relative shrink-0">
           <Cover url={t.artwork_url} alt={t.title} seed={t.id} size={64} className="size-10" rounded="rounded" />
@@ -64,15 +75,30 @@ export function RemoteTrackRow({
         <div dir="auto" className="truncate font-medium">
           {t.title}
         </div>
-        <div dir="auto" className="truncate text-xs text-muted">
-          {t.artist}
-          {t.album ? ` · ${t.album}` : ""}
+        <div className="truncate text-xs text-muted">
+          <span dir="auto">{t.artist}</span>
+          {t.album && (
+            <>
+              {" · "}
+              {t.album_id ? (
+                <Link
+                  to={remoteAlbumPath({ provider: t.provider, id: t.album_id })}
+                  dir="auto"
+                  className="hover:text-white hover:underline"
+                >
+                  {t.album}
+                </Link>
+              ) : (
+                <span dir="auto">{t.album}</span>
+              )}
+            </>
+          )}
         </div>
       </div>
       {extra}
       <ProviderBadge provider={t.provider} />
       {t.library_track_id && (
-        <Link to={`/tracks/${t.library_track_id}`} title="In your library" className="text-emerald-400">
+        <Link to={`/tracks/${t.library_track_id}`} title="In your library" aria-label="In your library" className="rounded text-emerald-400 hover:text-emerald-300">
           <Check className="size-4" />
         </Link>
       )}
@@ -80,7 +106,7 @@ export function RemoteTrackRow({
       <IconButton size="sm" label="Download to library" onClick={download} className="opacity-60 group-hover:opacity-100">
         <Download className="size-4" />
       </IconButton>
-      <IconButton size="sm" label="More" onClick={(e) => menus.remote(e, [t], download)} className="opacity-60 group-hover:opacity-100">
+      <IconButton size="sm" label="More actions" onClick={(e) => menus.remote(e, [t], download)} className="opacity-60 group-hover:opacity-100">
         <MoreHorizontal className="size-4" />
       </IconButton>
     </div>
@@ -88,8 +114,9 @@ export function RemoteTrackRow({
 }
 
 export function RemoteAlbumCard({ a, subtitle }: { a: RemoteAlbum; subtitle?: React.ReactNode }) {
+  const menus = useMenus();
   return (
-    <div className="group relative w-full min-w-0">
+    <div className="group relative w-full min-w-0" onContextMenu={(e) => menus.remoteAlbum(e, a)}>
       <Link to={remoteAlbumPath(a)} className="block">
         <div className="relative overflow-hidden rounded-lg shadow-lg shadow-black/30">
           <Cover url={a.artwork_url} alt={a.title} seed={a.id} className="w-full transition group-hover:brightness-75" />
@@ -101,19 +128,36 @@ export function RemoteAlbumCard({ a, subtitle }: { a: RemoteAlbum; subtitle?: Re
           )}
         </div>
       </Link>
-      <div className="mt-2 min-w-0">
-        <Link to={remoteAlbumPath(a)} dir="auto" className="block truncate text-sm font-semibold hover:underline">
-          {a.title}
-        </Link>
-        <div className="truncate text-xs text-muted">
-          {subtitle ?? (
-            <>
-              <span dir="auto">{a.artist}</span>
-              {a.year ? ` · ${a.year}` : ""}
-              {a.track_count ? ` · ${a.track_count} tracks` : ""}
-            </>
-          )}
+      <div className="mt-2 flex min-w-0 items-start gap-1">
+        <div className="min-w-0 flex-1">
+          <Link to={remoteAlbumPath(a)} dir="auto" className="block truncate text-sm font-semibold hover:underline">
+            {a.title}
+          </Link>
+          <div className="truncate text-xs text-muted">
+            {subtitle ?? (
+              <>
+                {a.artist_id ? (
+                  <Link to={remoteArtistPath({ provider: a.provider, id: a.artist_id })} dir="auto" className="hover:text-white hover:underline">
+                    {a.artist}
+                  </Link>
+                ) : (
+                  <span dir="auto">{a.artist}</span>
+                )}
+                {a.year ? ` · ${a.year}` : ""}
+                {a.track_count ? ` · ${a.track_count} tracks` : ""}
+              </>
+            )}
+          </div>
         </div>
+        <button
+          type="button"
+          aria-label={`More actions for ${a.title}`}
+          title="More actions"
+          onClick={(e) => menus.remoteAlbum(e, a)}
+          className="mt-0.5 rounded p-0.5 text-muted opacity-0 group-hover:opacity-100 hover:bg-white/10 hover:text-white focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100"
+        >
+          <MoreHorizontal className="size-4" />
+        </button>
       </div>
     </div>
   );

@@ -8,6 +8,9 @@ import {
   FileArchive,
   GitMerge,
   ImageIcon,
+  ListEnd,
+  ListPlus,
+  ListStart,
   MoreHorizontal,
   Pencil,
   Play,
@@ -16,6 +19,7 @@ import {
   ScanSearch,
   Search,
   Shuffle,
+  Tags,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -26,7 +30,7 @@ import { albumZipUrl } from "@/api/urls";
 import type { AlbumDetail, MissingTrack, TrackSummary } from "@/api/types";
 import { albumTypeLabel, formatDate, formatDuration, formatLongDuration, plural, relativeTime } from "@/lib/format";
 import { withAlpha } from "@/lib/color";
-import { albumTracks, startRadio } from "@/lib/playback";
+import { albumTracks, playList, startRadio } from "@/lib/playback";
 import { useOffline } from "@/stores/net";
 import { usePlayer } from "@/stores/player";
 import { useDownloads } from "@/stores/downloads";
@@ -37,6 +41,8 @@ import { offlineAlbum } from "@/offline/library";
 import { useLiveQuery } from "@/components/layout/useLiveQuery";
 import { AlbumCard } from "@/components/library/Cards";
 import { TrackList } from "@/components/library/TrackList";
+import { ArtistLinks } from "@/components/library/ArtistLinks";
+import { useMenus } from "@/components/menus/menus";
 import { ProviderBadges, QualityBadge } from "@/components/library/Badges";
 import { GenreChips, LinksList, TagChips } from "@/components/library/Meta";
 import { openMenuAt } from "@/components/ui/ContextMenu";
@@ -85,6 +91,7 @@ function AlbumView({ d, offline }: { d: AlbumDetail; offline: boolean }) {
     }
   }, [params, setParams]);
 
+  const menus = useMenus();
   const playAt = (t: TrackSummary) => usePlayer.getState().playTracks(tracks, tracks.indexOf(t), ctx);
   const enrich = async () => {
     try {
@@ -109,7 +116,17 @@ function AlbumView({ d, offline }: { d: AlbumDetail; offline: boolean }) {
     openMenuAt(
       e,
       [
+        { label: "Play next", icon: <ListStart className="size-4" />, disabled: !tracks.length, onSelect: () => playList(tracks, "next", ctx) },
+        { label: "Add to queue", icon: <ListEnd className="size-4" />, disabled: !tracks.length, onSelect: () => playList(tracks, "end", ctx) },
+        { label: "Add to playlist…", icon: <ListPlus className="size-4" />, disabled: !tracks.length, onSelect: () => useUi.getState().openAddToPlaylist({ tracks, remote: [] }) },
+        { separator: true },
         { label: "Edit metadata…", icon: <Pencil className="size-4" />, disabled: offline, onSelect: () => useUi.getState().openEdit({ kind: "album", id: a.id }) },
+        {
+          label: "Edit tags…",
+          icon: <Tags className="size-4" />,
+          disabled: offline,
+          onSelect: () => useUi.getState().openTagEditor({ entity: "album", id: a.id, label: a.title, tags: d.tags.map((t) => t.name) }),
+        },
         { label: "Identify (MusicBrainz)…", icon: <ScanSearch className="size-4" />, disabled: offline, onSelect: () => setDialog("identify") },
         { label: "Change cover…", icon: <ImageIcon className="size-4" />, disabled: offline, onSelect: () => setDialog("cover") },
         { label: "Refresh metadata", icon: <RefreshCw className="size-4" />, disabled: offline, onSelect: () => void enrich() },
@@ -135,9 +152,12 @@ function AlbumView({ d, offline }: { d: AlbumDetail; offline: boolean }) {
         <div className="flex flex-col gap-6 sm:flex-row sm:items-end">
           <button
             type="button"
-            onClick={() => !offline && setDialog("cover")}
-            className="group relative w-48 shrink-0 self-center sm:w-56 sm:self-auto"
+            disabled={offline}
+            onClick={() => setDialog("cover")}
+            onContextMenu={(e) => menus.album(e, a)}
+            className="group relative w-48 shrink-0 self-center rounded-lg disabled:cursor-default disabled:opacity-100 sm:w-56 sm:self-auto"
             aria-label="Change cover"
+            title={offline ? undefined : "Change cover"}
           >
             <Cover hash={a.cover} alt={a.title} seed={a.id} size={512} className="w-full shadow-2xl shadow-black/50" />
             {!offline && (
@@ -158,7 +178,8 @@ function AlbumView({ d, offline }: { d: AlbumDetail; offline: boolean }) {
                 <button
                   type="button"
                   onClick={() => setDialog("identify")}
-                  className="inline-flex items-center gap-1 rounded bg-amber-400/15 px-1.5 py-0.5 text-[10px] text-amber-300"
+                  title="Identify this album on MusicBrainz"
+                  className="inline-flex items-center gap-1 rounded bg-amber-400/15 px-1.5 py-0.5 text-[10px] text-amber-300 transition hover:bg-amber-400/25 hover:text-amber-200"
                 >
                   <AlertTriangle className="size-3" /> {a.metadata_state === "review" ? "Needs review" : "Unmatched"}
                 </button>
@@ -168,22 +189,7 @@ function AlbumView({ d, offline }: { d: AlbumDetail; offline: boolean }) {
               {a.title}
             </h1>
             <div className="mt-3 flex flex-wrap items-center gap-x-1 text-sm text-white/85">
-              {a.artists.length ? (
-                a.artists.map((ar, i) => (
-                  <span key={`${ar.id}-${i}`}>
-                    {i > 0 && <span className="text-muted">, </span>}
-                    {ar.id ? (
-                      <Link to={`/artists/${ar.id}`} dir="auto" className="font-semibold hover:underline">
-                        {ar.name}
-                      </Link>
-                    ) : (
-                      <span dir="auto">{ar.name}</span>
-                    )}
-                  </span>
-                ))
-              ) : (
-                <span dir="auto">{a.artist_credit}</span>
-              )}
+              <ArtistLinks artists={a.artists} fallback={a.artist_credit} linkClassName="font-semibold hover:underline" />
               <span className="text-muted">
                 {a.release_date ? ` · ${a.release_date}` : a.year ? ` · ${a.year}` : ""} · {plural(a.track_count, "track")} · {formatLongDuration(a.duration_ms)}
               </span>
@@ -286,7 +292,20 @@ function AlbumView({ d, offline }: { d: AlbumDetail; offline: boolean }) {
       <AlbumInfo d={d} offline={offline} />
 
       {d.more_by_artist.length > 0 && (
-        <Section title={`More by ${a.artist_credit}`}>
+        <Section
+          title={
+            a.artists[0]?.id ? (
+              <>
+                More by{" "}
+                <Link to={`/artists/${a.artists[0].id}`} dir="auto" className="hover:underline">
+                  {a.artists[0].name}
+                </Link>
+              </>
+            ) : (
+              `More by ${a.artist_credit}`
+            )
+          }
+        >
           <HScroll>
             {d.more_by_artist.map((m) => (
               <div key={m.id} className="w-36 shrink-0 sm:w-44">

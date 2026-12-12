@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, CloudCheck, LogOut, Menu, RefreshCw, Search, User } from "lucide-react";
+import { ChevronLeft, ChevronRight, CloudCheck, LogOut, Menu, RefreshCw, Search, Settings, User, X } from "lucide-react";
 import { api } from "@/api/endpoints";
 import { qk } from "@/api/queryClient";
 import { relativeTime } from "@/lib/format";
@@ -109,8 +109,16 @@ export function TopBar() {
             setSel(-1);
           }}
           onFocus={() => setFocus(true)}
+          onClick={() => setFocus(true)}
           onBlur={() => setTimeout(() => setFocus(false), 150)}
           onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              // First Escape closes the suggestions, the next one leaves the field.
+              if (showSuggest) setFocus(false);
+              else input.current?.blur();
+              setSel(-1);
+              return;
+            }
             if (!showSuggest) return;
             if (e.key === "ArrowDown") {
               e.preventDefault();
@@ -118,17 +126,30 @@ export function TopBar() {
             } else if (e.key === "ArrowUp") {
               e.preventDefault();
               setSel((s) => Math.max(-1, s - 1));
-            } else if (e.key === "Escape") {
-              setFocus(false);
-              input.current?.blur();
             }
           }}
           placeholder="Search artists, albums, songs, genre:…  ( / )"
           aria-label="Search"
           aria-autocomplete="list"
           aria-expanded={showSuggest}
-          className="h-10 w-full rounded-full border border-line bg-surface-2 pr-4 pl-9 text-sm outline-none placeholder:text-faint focus:border-accent/60"
+          className="h-10 w-full rounded-full border border-line bg-surface-2 pr-10 pl-9 text-sm outline-none placeholder:text-faint hover:border-white/20 focus:border-accent/60"
         />
+        {q && (
+          <button
+            type="button"
+            aria-label="Clear search"
+            title="Clear search"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              setQ("");
+              setSel(-1);
+              input.current?.focus();
+            }}
+            className="absolute top-1/2 right-2 flex size-7 -translate-y-1/2 items-center justify-center rounded-full text-faint hover:bg-white/10 hover:text-white"
+          >
+            <X className="size-4" />
+          </button>
+        )}
         {showSuggest && (
           <ul role="listbox" className="absolute top-12 right-0 left-0 z-30 overflow-hidden rounded-xl border border-line bg-surface-2 py-1 shadow-2xl">
             {suggestions!.map((s, i) => (
@@ -136,6 +157,9 @@ export function TopBar() {
                 <button
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}
+                  // Real pointer movement only: a list appearing under a resting cursor must not
+                  // pre-select an item and hijack Enter.
+                  onMouseMove={(e) => (e.movementX || e.movementY) && sel !== i && setSel(i)}
                   onClick={() => open(s)}
                   className={cn("flex w-full items-center gap-3 px-3 py-1.5 text-left", i === sel ? "bg-white/10" : "hover:bg-white/5")}
                 >
@@ -179,7 +203,7 @@ export function TopBar() {
               e,
               [
                 { label: me?.username ?? "Account", icon: <User className="size-4" />, disabled: true },
-                { label: "Settings", onSelect: () => navigate("/settings") },
+                { label: "Settings", icon: <Settings className="size-4" />, onSelect: () => navigate("/settings") },
                 { separator: true },
                 { label: "Log out", icon: <LogOut className="size-4" />, onSelect: () => void useAuth.getState().logout() },
               ],

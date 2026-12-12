@@ -7,6 +7,8 @@ import {
   Fingerprint,
   GitMerge,
   ListEnd,
+  ListPlus,
+  ListStart,
   MoreHorizontal,
   Pencil,
   Pin,
@@ -28,6 +30,7 @@ import { useOffline } from "@/stores/net";
 import { useUi } from "@/stores/ui";
 import { setLoved, setRating } from "@/offline/actions";
 import { TrackList } from "@/components/library/TrackList";
+import { ArtistLinks } from "@/components/library/ArtistLinks";
 import { QualityBadge } from "@/components/library/Badges";
 import { GenreChips, LinksList, TagChips } from "@/components/library/Meta";
 import { openMenuAt } from "@/components/ui/ContextMenu";
@@ -71,6 +74,9 @@ function TrackView({ d }: { d: TrackDetail }) {
     openMenuAt(
       e,
       [
+        { label: "Play next", icon: <ListStart className="size-4" />, onSelect: () => playList([t], "next", null) },
+        { label: "Add to playlist…", icon: <ListPlus className="size-4" />, onSelect: () => useUi.getState().openAddToPlaylist({ tracks: [t], remote: [] }) },
+        { separator: true },
         { label: "Edit metadata…", icon: <Pencil className="size-4" />, onSelect: () => useUi.getState().openEdit({ kind: "track", id: t.id }) },
         { label: "Find other sources…", icon: <Search className="size-4" />, onSelect: () => setDialog("find") },
         { label: "Merge duplicates into this…", icon: <GitMerge className="size-4" />, onSelect: () => setDialog("merge") },
@@ -83,7 +89,7 @@ function TrackView({ d }: { d: TrackDetail }) {
   return (
     <div>
       <div className="mb-6 flex flex-col gap-6 sm:flex-row sm:items-end">
-        <Link to={`/albums/${t.album_id}`} className="w-40 shrink-0 self-center sm:w-48 sm:self-auto">
+        <Link to={`/albums/${t.album_id}`} title={`Go to ${t.album_title}`} className="w-40 shrink-0 self-center rounded-lg transition hover:brightness-90 sm:w-48 sm:self-auto">
           <Cover hash={t.cover} alt={t.album_title} seed={t.album_id} size={512} className="w-full shadow-2xl shadow-black/50" />
         </Link>
         <div className="min-w-0 flex-1">
@@ -95,18 +101,7 @@ function TrackView({ d }: { d: TrackDetail }) {
             {t.title}
           </h1>
           <div className="mt-2 text-sm">
-            {t.artists.map((a, i) => (
-              <span key={`${a.id}-${i}`}>
-                {i > 0 && ", "}
-                {a.id ? (
-                  <Link to={`/artists/${a.id}`} dir="auto" className="font-semibold hover:underline">
-                    {a.name}
-                  </Link>
-                ) : (
-                  <span dir="auto">{a.name}</span>
-                )}
-              </span>
-            ))}
+            <ArtistLinks artists={t.artists} fallback={t.artist_credit} linkClassName="font-semibold hover:underline" />
             <span className="text-muted">
               {" · "}
               <Link to={`/albums/${t.album_id}`} dir="auto" className="hover:underline">

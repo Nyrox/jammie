@@ -18,9 +18,9 @@ import { AlbumCard, ArtistCard, CardGrid } from "@/components/library/Cards";
 import { TrackList } from "@/components/library/TrackList";
 import { ProviderBadge } from "@/components/library/Badges";
 import { PlaylistCard } from "./Playlists";
-import { RemoteAlbumCard, RemoteArtistCard, RemoteTrackRow } from "@/components/remote/RemoteItems";
+import { RemoteAlbumCard, RemoteArtistCard, RemoteTrackRow, remoteArtistPath } from "@/components/remote/RemoteItems";
 import { acquire, acquireUrl } from "@/components/remote/acquire";
-import { Button } from "@/components/ui/Button";
+import { Button, LinkButton } from "@/components/ui/Button";
 import { Chip, Cover, Empty, ErrorState, Loading, Section, Tabs } from "@/components/ui/Misc";
 
 type Tab = "library" | "remote";
@@ -96,19 +96,42 @@ export function SearchPage() {
 }
 
 function SearchHome({ onPick }: { onPick: (q: string) => void }) {
-  const recent = recentSearches();
+  const [recent, setRecent] = useState(recentSearches);
+  const forget = (r: string | null) => {
+    const next = r === null ? [] : recent.filter((x) => x !== r);
+    localStorage.setItem(RECENT, JSON.stringify(next));
+    setRecent(next);
+  };
   return (
     <div className="grid gap-8 lg:grid-cols-2">
       <div>
-        <h2 className="mb-3 text-lg font-bold">Recent searches</h2>
+        <div className="mb-3 flex items-center gap-3">
+          <h2 className="flex-1 text-lg font-bold">Recent searches</h2>
+          {recent.length > 0 && (
+            <Button size="sm" variant="ghost" onClick={() => forget(null)}>
+              Clear
+            </Button>
+          )}
+        </div>
         {recent.length === 0 ? (
           <p className="text-sm text-muted">Nothing yet. Press / anywhere to search.</p>
         ) : (
           <div className="flex flex-wrap gap-2">
             {recent.map((r) => (
-              <Chip key={r} onClick={() => onPick(r)}>
-                {r}
-              </Chip>
+              <span key={r} className="group inline-flex max-w-full items-center rounded-full border border-line bg-white/5 text-xs text-white/85 transition hover:bg-white/10">
+                <button type="button" dir="auto" className="truncate rounded-l-full py-1.5 pr-1 pl-3 hover:text-white" onClick={() => onPick(r)}>
+                  {r}
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Remove “${r}” from recent searches`}
+                  title="Remove"
+                  className="mr-1 flex size-5 items-center justify-center rounded-full text-white/40 hover:bg-white/10 hover:text-white"
+                  onClick={() => forget(r)}
+                >
+                  <X className="size-3" />
+                </button>
+              </span>
             ))}
           </div>
         )}
@@ -129,11 +152,13 @@ function SearchHome({ onPick }: { onPick: (q: string) => void }) {
             </li>
           ))}
           <li className="flex gap-3">
-            <span className="w-40 shrink-0 font-mono text-xs text-accent">-genre:metal</span>
+            <button type="button" className="w-40 shrink-0 text-left font-mono text-xs text-accent hover:underline" onClick={() => onPick("-genre:metal")}>
+              -genre:metal
+            </button>
             <span className="text-muted">Prefix with - to exclude</span>
           </li>
           <li className="flex gap-3">
-            <span className="w-40 shrink-0 font-mono text-xs text-accent">"exact phrase"</span>
+            <span className="w-40 shrink-0 font-mono text-xs text-white/60">"exact phrase"</span>
             <span className="text-muted">Quoted phrase</span>
           </li>
         </ul>
@@ -152,7 +177,11 @@ function LocalResults({ q, setQ }: { q: string; setQ: (v: string) => void }) {
     <div className={cn(r.isFetching && "opacity-70 transition-opacity")}>
       <QueryChips d={d} q={q} setQ={setQ} />
       {nothing ? (
-        <Empty icon={<SearchIcon className="size-10" />} title="No matches in your library" action={<Link to={`/search?tab=remote&q=${encodeURIComponent(q)}`}><Button icon={<Globe className="size-4" />}>Search online</Button></Link>}>
+        <Empty icon={<SearchIcon className="size-10" />} title="No matches in your library" action={
+            <LinkButton to={`/search?tab=remote&q=${encodeURIComponent(q)}`} icon={<Globe className="size-4" />}>
+              Search online
+            </LinkButton>
+          }>
           Try fewer words, or look for it on YouTube, SoundCloud, Bandcamp and Spotify.
         </Empty>
       ) : (
@@ -391,7 +420,14 @@ function RemoteResults({ q }: { q: string }) {
                     {g.all
                       .filter((x) => x !== g.primary)
                       .map((x) => (
-                        <a key={`${x.provider}:${x.id}`} href={x.url} target="_blank" rel="noreferrer noopener" className="opacity-60 hover:opacity-100">
+                        <a
+                          key={`${x.provider}:${x.id}`}
+                          href={x.url}
+                          target="_blank"
+                          rel="noreferrer noopener"
+                          title={`Open on ${providerLabel(x.provider)}`}
+                          className="rounded opacity-60 hover:opacity-100 focus-visible:opacity-100"
+                        >
                           <ProviderBadge provider={x.provider} />
                         </a>
                       ))}
@@ -411,7 +447,13 @@ function RemoteResults({ q }: { q: string }) {
                 a={g.primary}
                 subtitle={
                   <>
-                    <span dir="auto">{g.primary.artist}</span>
+                    {g.primary.artist_id ? (
+                      <Link to={remoteArtistPath({ provider: g.primary.provider, id: g.primary.artist_id })} dir="auto" className="hover:text-white hover:underline">
+                        {g.primary.artist}
+                      </Link>
+                    ) : (
+                      <span dir="auto">{g.primary.artist}</span>
+                    )}
                     {g.primary.year ? ` · ${g.primary.year}` : ""}
                     {g.all.length > 1 ? ` · ${g.all.length} sources` : ""}
                   </>
@@ -495,9 +537,9 @@ function UrlPreviewBody({ p, url }: { p: ParsedUrlPreview; url: string }) {
               </Button>
             )}
             {libraryPath && (
-              <Link to={libraryPath}>
-                <Button variant="ghost">Open in library</Button>
-              </Link>
+              <LinkButton to={libraryPath} variant="ghost">
+                Open in library
+              </LinkButton>
             )}
           </div>
         </div>
