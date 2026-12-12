@@ -14,6 +14,8 @@ dto_enum! {
         Discovery,
         /// Favour non-singles, low play counts from familiar artists.
         DeepCuts,
+        /// Genre fit above everything (default for genre seeds and genre mixes).
+        Genre,
     }
 }
 
@@ -26,7 +28,8 @@ dto! {
     /// Feature weights (0..=2, 1 = default emphasis). Every score is a sum of
     /// `weight × feature value`; see docs/RECOMMENDATIONS.md.
     pub struct RadioWeights {
-        /// Genre-vector similarity to the seed profile.
+        /// Genre similarity to the seed profile; for genre seeds, how firmly the track
+        /// belongs to the seed genre.
         pub genre: f32,
         /// Track is by a seed artist.
         pub same_artist: f32,

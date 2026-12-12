@@ -6,7 +6,8 @@
  */
 export type RadioWeights = { 
 /**
- * Genre-vector similarity to the seed profile.
+ * Genre similarity to the seed profile; for genre seeds, how firmly the track
+ * belongs to the seed genre.
  */
 genre: number, 
 /**

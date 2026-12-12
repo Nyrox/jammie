@@ -1,11 +1,16 @@
 //! Home-screen mixes: pre-built radio requests derived from recent listening. A mix is just a
 //! `RadioRequest` with a title, so playing it goes through the same explainable engine.
 
+use std::collections::HashMap;
+
 use jammie_api::*;
 use jammie_core::db::util::Params;
 use jammie_core::{Result, time};
 use rusqlite::{Connection, OptionalExtension, params};
 
+use super::genre_vec::{self, Lookup};
+use super::radio;
+use crate::search::query::GenreIndex;
 use crate::util;
 
 fn covers_for_artists(c: &Connection, artists: &[String], seed: i64) -> Result<(Vec<String>, Option<String>)> {
@@ -34,17 +39,26 @@ fn covers_for_artists(c: &Connection, artists: &[String], seed: i64) -> Result<(
     Ok((covers, color))
 }
 
-fn covers_for_genre(c: &Connection, genre: &str, seed: i64) -> Result<(Vec<String>, Option<String>)> {
-    let mut st = c.prepare(
-        "SELECT a.cover_hash, a.cover_color, a.id FROM albums a JOIN effective_genres eg ON eg.entity_type = 'album' AND eg.entity_id = a.id
-         WHERE eg.genre_id = ?1 AND a.cover_hash IS NOT NULL ORDER BY eg.weight DESC LIMIT 40",
-    )?;
-    let mut rows: Vec<(String, Option<String>, String)> = st.query_map([genre], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<Result<_, _>>()?;
+fn covers_for_albums(c: &Connection, albums: &[String], seed: i64) -> Result<(Vec<String>, Option<String>)> {
+    let mut rows: Vec<(String, Option<String>, String)> = vec![];
+    for chunk in albums.chunks(900) {
+        let mut ps = Params::new();
+        let list = ps.push_list(chunk.iter().cloned());
+        let mut st = c.prepare(&format!("SELECT cover_hash, cover_color, id FROM albums WHERE id IN ({list}) AND cover_hash IS NOT NULL"))?;
+        for r in st.query_map(&ps.as_params()[..], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))? {
+            rows.push(r?);
+        }
+    }
     rows.sort_by(|a, b| util::hash_mix(seed, &a.2).cmp(&util::hash_mix(seed, &b.2)));
     let color = rows.first().and_then(|r| r.1.clone());
-    let mut covers = vec![];
-    for (h, _, _) in rows.into_iter().take(4) {
-        covers.push(h);
+    let mut covers: Vec<String> = vec![];
+    for (h, _, _) in rows {
+        if !covers.contains(&h) {
+            covers.push(h);
+        }
+        if covers.len() == 4 {
+            break;
+        }
     }
     Ok((covers, color))
 }
@@ -74,7 +88,7 @@ fn request(seeds: Vec<Seed>, preset: RadioPreset, seed: i64) -> RadioRequest {
         size: Some(60),
         preset: Some(preset),
         random_seed: Some(seed),
-        variety: Some(0.4),
+        variety: Some(if preset == RadioPreset::Genre { 0.3 } else { 0.4 }),
         ..Default::default()
     }
 }
@@ -101,36 +115,124 @@ fn top_artists(c: &Connection, since: i64, limit: usize) -> Result<Vec<String>> 
     Ok(v)
 }
 
-/// Top genres by recent listening, falling back to library composition.
-fn top_genres(c: &Connection, since: i64, limit: usize) -> Result<Vec<(String, String)>> {
-    let mut st = c.prepare(
-        "SELECT g.id, g.name FROM plays p JOIN effective_genres eg ON eg.entity_type = 'album' AND eg.entity_id = p.album_id
-         JOIN genres g ON g.id = eg.genre_id WHERE p.started_at >= ?1
-         GROUP BY g.id ORDER BY SUM(eg.weight) DESC LIMIT ?2",
-    )?;
-    let mut v: Vec<(String, String)> = st.query_map(params![since, limit as i64], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
-    if v.len() < limit {
+/// A genre mix needs at least this many library tracks that firmly fit the genre.
+const MIN_GENRE_MIX_TRACKS: i64 = 25;
+/// Prefer a sub-genre over its parent when it holds at least this share of the parent's listening.
+const PREFER_SUBGENRE_SHARE: f32 = 0.4;
+
+/// A genre chosen for a mix, with the albums that firmly fit it (covers, subtitle).
+struct GenrePick {
+    id: String,
+    name: String,
+    albums: Vec<String>,
+}
+
+/// Genres for mixes: what you listen to (last 60 days, plus a little library composition so
+/// a quiet period still works), using each album's most precise genres (your edits, then
+/// RateYourMusic; see `genre_vec`). Specific genres win: umbrella genres ("Rock",
+/// "Electronic") never become mixes, a sub-genre with enough of its parent's listening replaces
+/// the parent, and two picks are never ancestor and descendant.
+fn top_genres(c: &Connection, since: i64, limit: usize) -> Result<Vec<GenrePick>> {
+    let gi = GenreIndex::load(c)?;
+    // album → (listening weight, tracks, first main artist)
+    let mut albums: HashMap<String, (f32, i64, Option<String>)> = HashMap::new();
+    {
         let mut st = c.prepare(
-            "SELECT g.id, g.name FROM effective_genres eg JOIN genres g ON g.id = eg.genre_id WHERE eg.entity_type = 'album'
-             GROUP BY g.id HAVING COUNT(*) >= 3 ORDER BY SUM(eg.weight) DESC LIMIT ?1",
+            "SELECT a.id, COUNT(t.id), (SELECT artist_id FROM album_artists WHERE album_id = a.id AND role = 'main' ORDER BY position LIMIT 1)
+             FROM albums a JOIN tracks t ON t.album_id = a.id GROUP BY a.id",
         )?;
-        for r in st.query_map([limit as i64 * 2], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {
-            let r = r?;
-            if !v.iter().any(|x| x.0 == r.0) && v.len() < limit {
-                v.push(r);
+        for r in st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, Option<String>>(2)?)))? {
+            let (id, n, artist) = r?;
+            albums.insert(id, (0.02 * n as f32, n, artist));
+        }
+        let mut st = c.prepare("SELECT album_id, SUM(completed) + 0.3 * COUNT(*) FROM plays WHERE started_at >= ?1 AND album_id IS NOT NULL GROUP BY album_id")?;
+        for r in st.query_map([since], |r| Ok((r.get::<_, String>(0)?, r.get::<_, f64>(1)? as f32)))? {
+            let (id, w) = r?;
+            if let Some(a) = albums.get_mut(&id) {
+                a.0 += w;
             }
         }
     }
-    Ok(v)
+    let ids: Vec<String> = albums.keys().cloned().collect();
+    let artists: Vec<String> = albums.values().filter_map(|a| a.2.clone()).collect();
+    let lookup = Lookup::load(c, &gi, &[], &ids, &artists)?;
+
+    // Credit each album's genres, and its genres' ancestors when the album firmly fits them too.
+    let mut score: HashMap<String, f32> = HashMap::new();
+    let mut tracks: HashMap<String, i64> = HashMap::new();
+    let mut fitting: HashMap<String, Vec<(f32, String)>> = HashMap::new();
+    for (id, (listen, n, artist)) in &albums {
+        let Some(v) = lookup.resolve(None, Some(id), artist.as_deref()) else { continue };
+        let mut credit: HashMap<String, f32> = HashMap::new();
+        for (g, w) in &v.genres {
+            let e = credit.entry(g.clone()).or_insert(0.0);
+            *e = e.max(*w);
+            for (d, anc) in gi.ancestors(g).into_iter().enumerate() {
+                let e = credit.entry(anc).or_insert(0.0);
+                *e = e.max(w * genre_vec::SUBGENRE_DECAY.powi(d as i32 + 1));
+            }
+        }
+        for (g, w) in credit {
+            if w < radio::GENRE_FIT_MIN {
+                continue;
+            }
+            *score.entry(g.clone()).or_default() += listen * w;
+            *tracks.entry(g.clone()).or_default() += n;
+            fitting.entry(g).or_default().push((listen * w, id.clone()));
+        }
+    }
+
+    let eligible = |g: &str| !gi.is_umbrella(g) && tracks.get(g).copied().unwrap_or(0) >= MIN_GENRE_MIX_TRACKS && gi.name(g).is_some();
+    let related = |a: &str, b: &str| a == b || gi.ancestors(a).iter().any(|x| x == b) || gi.ancestors(b).iter().any(|x| x == a);
+    let mut ranked: Vec<(&String, &f32)> = score.iter().collect();
+    ranked.sort_by(|a, b| b.1.total_cmp(a.1).then_with(|| a.0.cmp(b.0)));
+
+    let mut picked: Vec<String> = vec![];
+    for (g, sc) in &ranked {
+        if picked.len() >= limit {
+            break;
+        }
+        // Walk down to the most specific sub-genre that still carries enough of the listening.
+        let mut cur = (*g).clone();
+        loop {
+            let best = ranked
+                .iter()
+                .filter(|(d, s)| **s >= PREFER_SUBGENRE_SHARE * **sc && gi.parent(d) == Some(cur.as_str()) && eligible(d))
+                .max_by(|a, b| a.1.total_cmp(b.1));
+            match best {
+                Some((d, _)) => cur = (*d).clone(),
+                None => break,
+            }
+        }
+        if eligible(&cur) && !picked.iter().any(|p| related(p, &cur)) {
+            picked.push(cur);
+        }
+    }
+
+    Ok(picked
+        .into_iter()
+        .map(|id| {
+            let mut albums = fitting.remove(&id).unwrap_or_default();
+            albums.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+            GenrePick { name: gi.name(&id).unwrap_or(&id).to_string(), id, albums: albums.into_iter().take(40).map(|a| a.1).collect() }
+        })
+        .collect())
 }
 
-fn genre_artists(c: &Connection, genre: &str) -> Result<Vec<String>> {
-    let mut st = c.prepare(
-        "SELECT a.name FROM effective_genres eg JOIN artists a ON a.id = eg.entity_id
-         LEFT JOIN (SELECT ta.artist_id, SUM(COALESCE(ts.play_count, 0)) AS plays FROM track_artists ta JOIN track_stats ts ON ts.track_id = ta.track_id GROUP BY ta.artist_id) p ON p.artist_id = a.id
-         WHERE eg.entity_type = 'artist' AND eg.genre_id = ?1 ORDER BY COALESCE(p.plays, 0) DESC, eg.weight DESC LIMIT 3",
-    )?;
-    Ok(st.query_map([genre], |r| r.get(0))?.collect::<Result<_, _>>()?)
+/// The most played main artists of the albums that fit a genre.
+fn genre_artists(c: &Connection, albums: &[String]) -> Result<Vec<String>> {
+    if albums.is_empty() {
+        return Ok(vec![]);
+    }
+    let mut ps = Params::new();
+    let list = ps.push_list(albums.iter().cloned());
+    let mut st = c.prepare(&format!(
+        "SELECT ar.name FROM album_artists aa JOIN artists ar ON ar.id = aa.artist_id
+         JOIN tracks t ON t.album_id = aa.album_id LEFT JOIN track_stats ts ON ts.track_id = t.id
+         WHERE aa.album_id IN ({list}) AND aa.role = 'main'
+         GROUP BY ar.id ORDER BY SUM(COALESCE(ts.play_count, 0) + COALESCE(ts.imported_plays, 0)) DESC, COUNT(*) DESC LIMIT 3"
+    ))?;
+    Ok(st.query_map(&ps.as_params()[..], |r| r.get(0))?.collect::<Result<_, _>>()?)
 }
 
 pub fn list(c: &Connection) -> Result<Vec<MixSummary>> {
@@ -142,15 +244,15 @@ pub fn list(c: &Connection) -> Result<Vec<MixSummary>> {
     let since = time::now_ms() - 60 * time::DAY;
     let mut out = Vec::new();
 
-    let genres = top_genres(c, since, 4)?;
-    for (id, name) in genres.iter().take(3) {
-        let (covers, color) = covers_for_genre(c, id, seed)?;
-        let who = genre_artists(c, id)?;
+    for g in top_genres(c, since, 3)? {
+        let (covers, color) = covers_for_albums(c, &g.albums, seed)?;
+        let who = genre_artists(c, &g.albums)?;
+        let GenrePick { id, name, .. } = g;
         out.push(MixSummary {
             id: format!("genre:{id}"),
             title: format!("{name} mix"),
             subtitle: if who.is_empty() { format!("A mix of {name}") } else { format!("With {}", list_names(&who)) },
-            request: request(vec![Seed { kind: SeedKind::Genre, id: id.clone() }], RadioPreset::Balanced, seed),
+            request: request(vec![Seed { kind: SeedKind::Genre, id: id.clone() }], RadioPreset::Genre, seed),
             covers,
             color,
         });

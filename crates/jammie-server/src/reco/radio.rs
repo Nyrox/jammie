@@ -9,6 +9,7 @@ use jammie_core::db::util::Params;
 use jammie_core::{Result, time};
 use rusqlite::Connection;
 
+use super::genre_vec::{self, Lookup};
 use super::profile::{self, Profile};
 use crate::library::summary;
 use crate::search::query::GenreIndex;
@@ -17,6 +18,12 @@ use crate::util;
 pub const DEFAULT_SIZE: u32 = 50;
 pub const MAX_SIZE: u32 = 500;
 const MAX_CANDIDATES: usize = 4000;
+/// For genre seeds: the minimum `genre_vec::fit`. A seed genre that is only a minor tag on a
+/// track (a crowd tag, an artist's side-genre) does not make it part of that genre.
+pub const GENRE_FIT_MIN: f32 = 0.45;
+/// For other radios: tracks whose genres barely touch the profile's are left out, unless
+/// they are by a seed artist.
+pub const GENRE_COSINE_MIN: f32 = 0.15;
 
 /// Feature values for one library track (all in -1..1, mostly 0..1).
 #[derive(Debug, Default)]
@@ -191,27 +198,43 @@ fn gather(c: &Connection, p: &Profile, co: &HashMap<String, i64>, seed: i64) -> 
             &ps,
         )?, &mut set);
     }
-    // Genre neighbourhood: required genres for genre seeds, else the strongest profile genres.
-    let genre_ids: Vec<String> = match &p.required_genres {
-        Some(req) => req.iter().cloned().collect(),
-        None => {
-            let mut g: Vec<(&String, &f32)> = p.genres.iter().collect();
-            g.sort_by(|a, b| b.1.total_cmp(a.1));
-            g.into_iter().filter(|(_, w)| **w >= 0.3).take(10).map(|(id, _)| id.clone()).collect()
-        }
-    };
-    if !genre_ids.is_empty() {
+    // Genre neighbourhood. Genre seeds: every track whose track, album or main artist carries a
+    // seed genre, strongest first (fit is checked precisely later). Otherwise the strongest
+    // profile genres.
+    if let Some(req) = &p.required_genres {
         let mut ps = Params::new();
-        let list = ps.push_list(genre_ids.iter().cloned());
+        let list = ps.push_list(req.keys().cloned());
         push(ids_query(
             c,
             &format!(
-                "SELECT t.id FROM tracks t WHERE t.album_id IN (SELECT entity_id FROM effective_genres WHERE entity_type = 'album' AND genre_id IN ({list}))
-                    OR t.id IN (SELECT entity_id FROM effective_genres WHERE entity_type = 'track' AND genre_id IN ({list}))
-                 ORDER BY {order} LIMIT 2000"
+                "WITH g AS (SELECT entity_type AS et, entity_id AS id, MAX(weight) AS w FROM effective_genres WHERE genre_id IN ({list}) GROUP BY entity_type, entity_id),
+                      ar AS (SELECT ta.track_id, MAX(g.w) AS w FROM track_artists ta JOIN g ON g.et = 'artist' AND g.id = ta.artist_id WHERE ta.role = 'main' GROUP BY ta.track_id)
+                 SELECT t.id FROM tracks t
+                 LEFT JOIN g ga ON ga.et = 'album' AND ga.id = t.album_id
+                 LEFT JOIN g gt ON gt.et = 'track' AND gt.id = t.id
+                 LEFT JOIN ar ON ar.track_id = t.id
+                 WHERE ga.w IS NOT NULL OR gt.w IS NOT NULL OR ar.w IS NOT NULL
+                 ORDER BY MAX(COALESCE(ga.w, 0), COALESCE(gt.w, 0), COALESCE(ar.w, 0)) >= {GENRE_FIT_MIN} DESC, {order} LIMIT {MAX_CANDIDATES}"
             ),
             &ps,
         )?, &mut set);
+    } else {
+        let mut g: Vec<(&String, &f32)> = p.genres.iter().collect();
+        g.sort_by(|a, b| b.1.total_cmp(a.1));
+        let genre_ids: Vec<String> = g.into_iter().filter(|(_, w)| **w >= 0.3).take(10).map(|(id, _)| id.clone()).collect();
+        if !genre_ids.is_empty() {
+            let mut ps = Params::new();
+            let list = ps.push_list(genre_ids.iter().cloned());
+            push(ids_query(
+                c,
+                &format!(
+                    "SELECT t.id FROM tracks t WHERE t.album_id IN (SELECT entity_id FROM effective_genres WHERE entity_type = 'album' AND genre_id IN ({list}))
+                        OR t.id IN (SELECT entity_id FROM effective_genres WHERE entity_type = 'track' AND genre_id IN ({list}))
+                     ORDER BY {order} LIMIT 2000"
+                ),
+                &ps,
+            )?, &mut set);
+        }
     }
     if !p.tags.is_empty() {
         let mut ps = Params::new();
@@ -228,7 +251,7 @@ fn gather(c: &Connection, p: &Profile, co: &HashMap<String, i64>, seed: i64) -> 
         )?, &mut set);
     }
     push(co.keys().cloned().collect(), &mut set);
-    if set.len() < 100 {
+    if set.len() < 100 && p.required_genres.is_none() {
         // Thin profile (fresh library, no metadata yet): widen with the rest of the library.
         let ps = Params::new();
         push(ids_query(c, &format!("SELECT t.id FROM tracks t ORDER BY {order} LIMIT 600"), &ps)?, &mut set);
@@ -277,28 +300,6 @@ fn load_cands(c: &Connection, ids: &[String]) -> Result<Vec<Cand>> {
         for cand in out.iter_mut() {
             if let Some(a) = arts.remove(&cand.id) {
                 cand.artists = a;
-            }
-        }
-    }
-    Ok(out)
-}
-
-/// entity id → genre vector (expanded with ancestors).
-fn genre_vectors(c: &Connection, et: &str, ids: &[String], gi: &GenreIndex) -> Result<HashMap<String, HashMap<String, f32>>> {
-    let mut out: HashMap<String, HashMap<String, f32>> = HashMap::new();
-    for chunk in ids.chunks(900) {
-        let mut ps = Params::new();
-        let list = ps.push_list(chunk.iter().cloned());
-        let mut st = c.prepare(&format!("SELECT entity_id, genre_id, weight FROM effective_genres WHERE entity_type = '{et}' AND entity_id IN ({list})"))?;
-        for r in st.query_map(&ps.as_params()[..], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, f64>(2)? as f32)))? {
-            let (id, g, w) = r?;
-            let v = out.entry(id).or_default();
-            let e = v.entry(g.clone()).or_insert(0.0);
-            *e = e.max(w);
-            for (d, anc) in gi.ancestors(&g).into_iter().enumerate() {
-                let aw = w * 0.5f32.powi(d as i32 + 1);
-                let e = v.entry(anc).or_insert(0.0);
-                *e = e.max(aw);
             }
         }
     }
@@ -373,9 +374,14 @@ fn stars(r: i64) -> String {
     format!("{}{}", "★".repeat(full as usize), if half { "½" } else { "" })
 }
 
+/// The preset in effect: the requested one, else `Genre` when any seed is a genre, else `Balanced`.
+pub fn preset_for(req: &RadioRequest) -> RadioPreset {
+    req.preset.unwrap_or_else(|| if req.seeds.iter().any(|s| s.kind == SeedKind::Genre) { RadioPreset::Genre } else { RadioPreset::Balanced })
+}
+
 /// Resolve the effective weights for a request.
 pub fn weights_for(req: &RadioRequest) -> RadioWeights {
-    let mut w = req.weights.clone().unwrap_or_else(|| super::preset_weights(req.preset.unwrap_or(RadioPreset::Balanced)));
+    let mut w = req.weights.clone().unwrap_or_else(|| super::preset_weights(preset_for(req)));
     for v in [
         &mut w.genre,
         &mut w.same_artist,
@@ -406,6 +412,7 @@ pub fn title_for(labels: &[String], preset: Option<RadioPreset>) -> String {
         Some(RadioPreset::Discovery) => format!("{base}: discovery"),
         Some(RadioPreset::DeepCuts) => format!("{base}: deep cuts"),
         Some(RadioPreset::Familiar) => format!("{base}: familiar"),
+        Some(RadioPreset::Genre) if labels.len() == 1 => format!("{base} mix"),
         _ => format!("{base} radio"),
     }
 }
@@ -427,14 +434,11 @@ pub fn local(c: &Connection, req: &RadioRequest) -> Result<LocalRadio> {
     let ids = gather(c, &p, &co, random_seed)?;
     let candidates = ids.len() as i32;
     let cands = load_cands(c, &ids)?;
-    let track_genres = genre_vectors(c, "track", &ids, &gi)?;
-    let album_ids: Vec<String> = {
-        let mut v: Vec<String> = cands.iter().map(|c| c.album_id.clone()).collect();
-        v.sort();
-        v.dedup();
-        v
+    let genres = {
+        let album_ids: Vec<String> = cands.iter().map(|c| c.album_id.clone()).collect();
+        let artist_ids: Vec<String> = cands.iter().filter_map(|c| c.artists.first().cloned()).collect();
+        Lookup::load(c, &gi, &ids, &album_ids, &artist_ids)?
     };
-    let album_genres = genre_vectors(c, "album", &album_ids, &gi)?;
     let tags = tag_sets(c, &cands, &p.tags)?;
     let tag_names: HashMap<String, String> = {
         let mut st = c.prepare("SELECT id, name FROM tags")?;
@@ -486,20 +490,31 @@ pub fn local(c: &Connection, req: &RadioRequest) -> Result<LocalRadio> {
             filtered.add("usually skipped");
             continue;
         }
-        let gv = track_genres.get(&cand.id).or_else(|| album_genres.get(&cand.album_id));
-        if let Some(req) = required
-            && !gv.is_some_and(|v| v.keys().any(|g| req.contains(g)))
-        {
-            filtered.add("outside the seed genre");
-            continue;
-        }
+        let gv = genres.resolve(Some(&cand.id), Some(&cand.album_id), cand.artists.first().map(String::as_str));
+        let by_seed_artist = cand.artists.iter().any(|a| p.seed_artists.contains(a));
 
         let mut f = Features::default();
-        if let Some(gv) = gv {
-            let (v, shared) = cosine(gv, &p.genres);
-            if v > 0.0 {
+        if let Some(req) = required {
+            // Genre seeds: the feature is how firmly the track belongs to the seed genre.
+            let Some((fit, g)) = gv.as_ref().and_then(|v| genre_vec::fit(&v.genres, req)) else {
+                filtered.add("outside the seed genre");
+                continue;
+            };
+            if fit < GENRE_FIT_MIN {
+                filtered.add("seed genre is only a minor genre");
+                continue;
+            }
+            let basis = gv.as_ref().map(|v| v.basis.label()).unwrap_or_default();
+            f.genre = (fit, format!("{} ({basis})", gi.name(&g).unwrap_or(&g)));
+        } else if let Some(v) = &gv {
+            let (sim, shared) = cosine(&genre_vec::expand(&v.genres, &gi), &p.genres);
+            if !p.genres.is_empty() && sim < GENRE_COSINE_MIN && !by_seed_artist {
+                filtered.add("different genre from the seeds");
+                continue;
+            }
+            if sim > 0.0 {
                 let names: Vec<&str> = shared.iter().take(3).filter_map(|(g, _)| gi.name(g)).collect();
-                f.genre = (v, if names.is_empty() { String::new() } else { format!("Shares {}", names.join(", ")) });
+                f.genre = (sim, if names.is_empty() { String::new() } else { format!("Shares {}", names.join(", ")) });
             }
         }
         if let Some(a) = cand.artists.iter().find(|a| p.seed_artists.contains(*a)) {

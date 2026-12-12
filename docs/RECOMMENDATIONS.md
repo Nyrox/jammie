@@ -17,6 +17,21 @@ can edit, and per-item reasons that add up to the score. The code is in
 
 Nothing leaves the server except the enrichment lookups themselves (MusicBrainz, Last.fm…).
 
+### Precise genres
+
+The merged `effective_genres` are good for browsing but let weak crowd tags through (a
+Last.fm "electronic" on a metal album). To decide what genre a track *is*, recommendations
+use the most precise source available (`reco/genre_vec.rs`):
+
+1. your own genre edits (track, then album);
+2. RateYourMusic's release genres (primary 1.0, secondary 0.6);
+3. the main artist's own genres (yours, else RateYourMusic's), refined by the album's merged
+   genres at half weight, but only merged genres in a family (same top-level genre) the
+   artist's genres already have;
+4. the merged genres (track, else album).
+
+Genre reasons name the basis, e.g. "Deep House (RateYourMusic)".
+
 ## Radio
 
 `POST /radio` with seeds (artists, albums, tracks, genres, tags, playlists), an optional
@@ -34,21 +49,26 @@ The seeds become a profile, returned as `explain.profile`:
 - **tags**: tags on the seeds;
 - **era**: the seeds' release-year span, padded by 3–4 years.
 
-A genre seed also becomes a hard requirement: candidates must carry that genre or one of
-its sub-genres.
+A genre seed also becomes a hard requirement. A candidate's **genre fit** is its strongest
+precise-genre weight on the seed genre or a sub-genre (× 0.9 per level below the seed); it
+must be at least **0.45**. A seed genre that is only a minor tag on a track does not make
+it part of that genre. Genre seeds default to the **Genre** preset.
 
 ### 2. Candidates
 
 Up to 4,000 library tracks: tracks by seed and similar artists, tracks in the profile's
 strongest genres, tracks sharing tags, and tracks you played in the same listening sessions
 as the seeds. With a thin profile (new library, no metadata yet) the rest of the library is
-added.
+added. Genre seeds instead take every track whose track, album or main artist carries a
+seed genre, strongest first.
 
 ### 3. Filters (counted in `explain.filtered`)
 
 Already queued, another version of a seed song, played within the last
 `avoid_recent_hours` (default 6), rated 1½ stars or lower (unless loved), skipped more often
-than finished (3+ skips), outside the seed genre, score ≤ 0, duplicate song (same
+than finished (3+ skips), outside the seed genre, seed genre is only a minor genre (fit
+< 0.45), different genre from the seeds (non-genre radios: genre similarity < 0.15 and not by
+a seed artist), score ≤ 0, duplicate song (same
 `song_group`, so a song on an album and a compilation counts once), artist limit reached.
 
 ### 4. Features and score
@@ -57,7 +77,7 @@ Each feature is a number (mostly 0..1) with a human-readable label:
 
 | Feature | Value | Example reason |
 |---|---|---|
-| `genre` | cosine similarity between the track's genre vector (own genres, else its album's, with ancestors) and the profile | "Shares shoegaze, dream pop" |
+| `genre` | genre seeds: the genre fit above; otherwise cosine similarity between the track's precise genres (with ancestors) and the profile | "Deep House (RateYourMusic)", "Shares shoegaze, dream pop" |
 | `same_artist` | 1 if a main artist is a seed artist | "By Slowdive" |
 | `similar_artist` | best similarity score among the track's artists | "similar to Slowdive (lastfm 82%)" |
 | `co_listen` | n / (n + 2), n = sessions (same device, ±45 min) shared with seed tracks | "Played alongside the seeds 3×" |
@@ -74,18 +94,23 @@ breakdown.
 
 ### 5. Presets
 
-| Feature | Balanced | Familiar | Discovery | Deep cuts |
-|---|---|---|---|---|
-| genre | 1.0 | 0.8 | 1.0 | 0.9 |
-| same_artist | 0.6 | 1.0 | 0.2 | 0.7 |
-| similar_artist | 0.9 | 0.6 | 1.0 | 0.7 |
-| co_listen | 0.7 | 1.0 | 0.3 | 0.2 |
-| tags | 0.5 | 0.5 | 0.4 | 0.4 |
-| rating | 0.5 | 0.9 | 0.2 | 0.3 |
-| popularity | 0.3 | 0.8 | 0.0 | **−0.6** |
-| freshness | 0.4 | 0.1 | 0.6 | 0.9 |
-| era | 0.3 | 0.3 | 0.2 | 0.3 |
-| novelty | 0.3 | 0.0 | 1.0 | 0.6 |
+| Feature | Balanced | Familiar | Discovery | Deep cuts | Genre |
+|---|---|---|---|---|---|
+| genre | 1.4 | 1.2 | 1.5 | 1.3 | **2.0** |
+| same_artist | 0.6 | 1.0 | 0.2 | 0.7 | 0.0 |
+| similar_artist | 0.9 | 0.6 | 1.0 | 0.7 | 0.2 |
+| co_listen | 0.7 | 1.0 | 0.3 | 0.2 | 0.2 |
+| tags | 0.5 | 0.5 | 0.4 | 0.4 | 0.2 |
+| rating | 0.5 | 0.9 | 0.2 | 0.3 | 0.4 |
+| popularity | 0.3 | 0.8 | 0.0 | **−0.4** | 0.15 |
+| freshness | 0.2 | 0.1 | 0.3 | 0.5 | 0.15 |
+| era | 0.3 | 0.3 | 0.2 | 0.3 | 0.0 |
+| novelty | 0.15 | 0.0 | 0.6 | 0.35 | 0.1 |
+
+Genre carries the most weight in every preset: freshness and novelty break ties between
+tracks that fit, they cannot lift an off-genre track above one that fits. In the Genre preset
+everything except genre adds up to well under the gap between a perfect fit and the minimum
+fit. Genre seeds use it unless another preset is chosen.
 
 Custom weights (−2..2) override the preset. `GET /radio/presets` returns this table.
 
@@ -112,7 +137,12 @@ and carry the reasons `similar_artist` plus "Not in your library (streamed)".
 `GET /recommendations/mixes` builds named radio requests from the last 60 days of
 listening (falling back to library composition):
 
-- **⟨Genre⟩ mix** for your top three genres;
+- **⟨Genre⟩ mix** for your top three *specific* genres (Genre preset, variety 0.3). Genres
+  are counted from each album's precise genres (so RateYourMusic's sub-genres lead when you
+  have them), weighted by plays in the window plus a little library composition. Umbrella
+  genres ("Rock", "Electronic") never become mixes; a sub-genre holding ≥ 40% of its parent's
+  listening replaces the parent; two mixes are never a genre and its ancestor; a genre needs
+  at least 25 library tracks that fit it firmly;
 - **⟨Artist⟩ radio** for your top two artists;
 - **Discovery mix**, **Deep cuts** and **On repeat**: the Discovery, Deep cuts and Familiar
   presets seeded with your top five artists.

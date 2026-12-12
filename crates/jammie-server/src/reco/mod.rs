@@ -4,10 +4,13 @@
 //! ten named features, each scored 0..1 and multiplied by a visible weight. Tracks carry the
 //! contributions that put them in the list.
 
+pub mod genre_vec;
 pub mod mixes;
 pub mod profile;
 pub mod radio;
 pub mod similar;
+#[cfg(test)]
+mod tests;
 
 use std::time::{Duration, Instant};
 
@@ -22,22 +25,25 @@ use crate::state::AppState;
 use crate::util;
 
 /// Named weight presets. Every weight is shown (and editable) in the UI.
+///
+/// Genre carries the most weight everywhere: freshness and novelty are tie-breakers between
+/// tracks that fit, never a way for an off-genre track to outscore one that fits.
 pub fn preset_weights(p: RadioPreset) -> RadioWeights {
     match p {
         RadioPreset::Balanced => RadioWeights {
-            genre: 1.0,
+            genre: 1.4,
             same_artist: 0.6,
             similar_artist: 0.9,
             co_listen: 0.7,
             tags: 0.5,
             rating: 0.5,
             popularity: 0.3,
-            freshness: 0.4,
+            freshness: 0.2,
             era: 0.3,
-            novelty: 0.3,
+            novelty: 0.15,
         },
         RadioPreset::Familiar => RadioWeights {
-            genre: 0.8,
+            genre: 1.2,
             same_artist: 1.0,
             similar_artist: 0.6,
             co_listen: 1.0,
@@ -49,28 +55,40 @@ pub fn preset_weights(p: RadioPreset) -> RadioWeights {
             novelty: 0.0,
         },
         RadioPreset::Discovery => RadioWeights {
-            genre: 1.0,
+            genre: 1.5,
             same_artist: 0.2,
             similar_artist: 1.0,
             co_listen: 0.3,
             tags: 0.4,
             rating: 0.2,
             popularity: 0.0,
-            freshness: 0.6,
+            freshness: 0.3,
             era: 0.2,
-            novelty: 1.0,
+            novelty: 0.6,
         },
         RadioPreset::DeepCuts => RadioWeights {
-            genre: 0.9,
+            genre: 1.3,
             same_artist: 0.7,
             similar_artist: 0.7,
             co_listen: 0.2,
             tags: 0.4,
             rating: 0.3,
-            popularity: -0.6,
-            freshness: 0.9,
+            popularity: -0.4,
+            freshness: 0.5,
             era: 0.3,
-            novelty: 0.6,
+            novelty: 0.35,
+        },
+        RadioPreset::Genre => RadioWeights {
+            genre: 2.0,
+            same_artist: 0.0,
+            similar_artist: 0.2,
+            co_listen: 0.2,
+            tags: 0.2,
+            rating: 0.4,
+            popularity: 0.15,
+            freshness: 0.15,
+            era: 0.0,
+            novelty: 0.1,
         },
     }
 }
@@ -81,6 +99,7 @@ pub fn presets() -> Vec<PresetInfo> {
         (RadioPreset::Familiar, "Favours what you play often, rate highly and listen to together."),
         (RadioPreset::Discovery, "Favours never-played tracks, new additions and similar artists over the seeds themselves."),
         (RadioPreset::DeepCuts, "Penalises your most played tracks; album tracks and forgotten songs from familiar artists."),
+        (RadioPreset::Genre, "Genre first: how firmly a track belongs to the seed genre, by its most precise genres (RateYourMusic first)."),
     ]
     .into_iter()
     .map(|(preset, d)| PresetInfo { preset, weights: preset_weights(preset), description: d.into() })

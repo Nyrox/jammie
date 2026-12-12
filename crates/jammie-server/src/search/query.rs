@@ -349,6 +349,24 @@ impl GenreIndex {
         self.by_id.get(id).and_then(|(_, p)| p.as_deref())
     }
 
+    #[cfg(test)]
+    pub fn for_tests(genres: &[(&str, Option<&str>)]) -> GenreIndex {
+        let mut by_id = HashMap::new();
+        let mut children: HashMap<String, Vec<String>> = HashMap::new();
+        for (id, parent) in genres {
+            if let Some(p) = parent {
+                children.entry(p.to_string()).or_default().push(id.to_string());
+            }
+            by_id.insert(id.to_string(), (id.to_string(), parent.map(str::to_string)));
+        }
+        GenreIndex { by_id, aliases: HashMap::new(), children }
+    }
+
+    /// A top-level genre with sub-genres ("Rock", "Electronic"): too broad to be a mix of its own.
+    pub fn is_umbrella(&self, id: &str) -> bool {
+        self.parent(id).is_none() && self.children.get(id).is_some_and(|k| !k.is_empty())
+    }
+
     pub fn ancestors(&self, id: &str) -> Vec<String> {
         let mut out = Vec::new();
         let mut cur = self.parent(id).map(str::to_string);

@@ -39,6 +39,7 @@ const PRESETS: { value: RadioPreset; label: string; help: string }[] = [
   { value: "familiar", label: "Familiar", help: "Favourites and what you play most" },
   { value: "discovery", label: "Discovery", help: "Similar artists and things you rarely play" },
   { value: "deep_cuts", label: "Deep cuts", help: "Album tracks and forgotten gems" },
+  { value: "genre", label: "Genre first", help: "Only what firmly fits the genre" },
 ];
 const SEEDABLE: SeedKind[] = ["artist", "album", "track", "genre", "tag", "playlist"];
 
@@ -52,6 +53,8 @@ export function RadioPage() {
   const last = useRadio((s) => s.last);
   const [seeds, setSeeds] = useState<SeedChip[]>([]);
   const [preset, setPreset] = useState<RadioPreset>("balanced");
+  // Until a preset is picked by hand, genre seeds get "Genre first" and anything else "Balanced".
+  const [presetPicked, setPresetPicked] = useState(false);
   const [weights, setWeights] = useState<RadioWeights>(DEFAULT_WEIGHTS);
   const [custom, setCustom] = useState(false);
   const [size, setSize] = useState(50);
@@ -72,6 +75,11 @@ export function RadioPage() {
       if (SEEDABLE.includes(kind as SeedKind)) setSeeds([{ kind: kind as SeedKind, id, label: params.get("label") ?? id }]);
     } else if (ui) setSeeds([{ kind: ui.kind, id: ui.id, label: ui.label }]);
   }, [params]);
+
+  const hasGenreSeed = seeds.some((s) => s.kind === "genre");
+  useEffect(() => {
+    if (!presetPicked) setPreset(hasGenreSeed ? "genre" : "balanced");
+  }, [hasGenreSeed, presetPicked]);
 
   useEffect(() => {
     if (custom) return;
@@ -151,6 +159,7 @@ export function RadioPage() {
                   aria-pressed={preset === p.value && !custom}
                   onClick={() => {
                     setPreset(p.value);
+                    setPresetPicked(true);
                     setCustom(false);
                   }}
                   className={cn(
