@@ -389,10 +389,16 @@ pub(crate) const SETTINGS_BACK: &str = "/settings/integrations";
 
 /// `/settings/integrations?{service}=connected` or `…={service}=error&reason={reason}`.
 pub(crate) fn back_to_settings(service: Service, result: std::result::Result<(), &str>) -> Response {
+    back_to_settings_at(None, service, result)
+}
+
+/// [`back_to_settings`] on another origin (`http://localhost:8484`), or this one with `None`.
+pub(crate) fn back_to_settings_at(origin: Option<&str>, service: Service, result: std::result::Result<(), &str>) -> Response {
     let svc = service.as_str();
+    let base = origin.map(|o| o.trim_end_matches('/')).unwrap_or_default();
     match result {
-        Ok(()) => see_other(&format!("{SETTINGS_BACK}?{svc}=connected")),
-        Err(reason) => see_other(&format!("{SETTINGS_BACK}?{svc}=error&reason={reason}")),
+        Ok(()) => see_other(&format!("{base}{SETTINGS_BACK}?{svc}=connected")),
+        Err(reason) => see_other(&format!("{base}{SETTINGS_BACK}?{svc}=error&reason={reason}")),
     }
 }
 

@@ -198,6 +198,11 @@ pub struct Pending {
     pub verifier: Option<String>,
     /// Exactly the `redirect_uri` sent with the authorization request.
     pub redirect_uri: String,
+    /// Origin to send the browser back to when the callback arrives on another one.
+    pub return_to: Option<String>,
+    /// The callback arrives on a loopback address the device's session cookie doesn't reach
+    /// (see [`OauthState::begin_loopback`]): the single-use `state` alone identifies the flow.
+    pub cookieless: bool,
     expires: Instant,
 }
 
@@ -291,9 +296,49 @@ impl OauthState {
     pub fn begin(&self, service: Service, device_id: &str, redirect_uri: &str, verifier: Option<String>) -> String {
         let state = ids::random_token(24);
         let expires = Instant::now() + self.state_ttl;
-        let p = Pending { service, device_id: device_id.to_string(), verifier, redirect_uri: redirect_uri.to_string(), expires };
+        let p = Pending {
+            service,
+            device_id: device_id.to_string(),
+            verifier,
+            redirect_uri: redirect_uri.to_string(),
+            return_to: None,
+            cookieless: false,
+            expires,
+        };
         self.pending.insert(state.clone(), Arc::new(p));
         state
+    }
+
+    /// Like [`begin`](Self::begin) for a callback on `http://127.0.0.1` while the device uses
+    /// Jammie as `http://localhost` (Spotify refuses `localhost` redirect URIs). Browsers keep
+    /// cookies per host, so the callback arrives without the session: [`take_cookieless`]
+    /// accepts it on the strength of the random, single-use, short-lived `state`, and the
+    /// browser is then sent back to `return_to`.
+    ///
+    /// [`take_cookieless`]: Self::take_cookieless
+    pub fn begin_loopback(&self, service: Service, device_id: &str, redirect_uri: &str, verifier: Option<String>, return_to: &str) -> String {
+        let state = ids::random_token(24);
+        let p = Pending {
+            service,
+            device_id: device_id.to_string(),
+            verifier,
+            redirect_uri: redirect_uri.to_string(),
+            return_to: Some(return_to.trim_end_matches('/').to_string()),
+            cookieless: true,
+            expires: Instant::now() + self.state_ttl,
+        };
+        self.pending.insert(state.clone(), Arc::new(p));
+        state
+    }
+
+    /// Consume a `state` started with [`begin_loopback`](Self::begin_loopback), for a callback
+    /// without a session. Single use either way.
+    pub fn take_cookieless(&self, state: &str, service: Service) -> Option<Arc<Pending>> {
+        if state.is_empty() || state.len() > 128 {
+            return None;
+        }
+        let p = self.pending.remove(state)?;
+        (p.service == service && p.cookieless && Instant::now() < p.expires).then_some(p)
     }
 
     /// Consume a `state`: it must exist (not expired), belong to `service` and to the device
@@ -305,7 +350,7 @@ impl OauthState {
         // `remove` is atomic (a state can't be used twice concurrently) but may still return an
         // entry the cache hasn't evicted yet, hence the explicit expiry check.
         let p = self.pending.remove(state)?;
-        (p.service == service && p.device_id == device_id && Instant::now() < p.expires).then_some(p)
+        (p.service == service && (p.device_id == device_id || p.cookieless) && Instant::now() < p.expires).then_some(p)
     }
 }
 

@@ -4,6 +4,11 @@
 //!
 //! Callbacks are top-level browser navigations authenticated by the session cookie. They always
 //! redirect back to `/settings/integrations?{service}=connected|error&reason=…`.
+//!
+//! Spotify refuses `localhost` redirect URIs (only `https` or a loopback IP), so a Jammie used
+//! as `http://localhost:…` registers `http://127.0.0.1:…` instead. The browser's session
+//! cookie belongs to `localhost`, so that callback is identified by its single-use `state`
+//! and then sent back to `localhost`.
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
@@ -15,7 +20,7 @@ use serde::Deserialize;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use crate::api::metadata::{back_to_settings, lastfm_callback_url, origin};
+use crate::api::metadata::{back_to_settings_at, lastfm_callback_url, origin};
 use crate::auth::AuthDevice;
 use crate::error::{ApiErr, ApiResult, Res};
 use crate::oauth::{self, Grant, Service, reason};
@@ -35,11 +40,30 @@ fn callback_url(s: &AppState, headers: &HeaderMap, service: Service) -> String {
     format!("{}/api/v1/integrations/{}/callback", origin(s, headers), service.as_str())
 }
 
+/// Spotify's redirect URI, and the origin to return to when it had to move to the loopback IP.
+fn spotify_redirect(s: &AppState, headers: &HeaderMap) -> (String, Option<String>) {
+    let origin = origin(s, headers);
+    match loopback_for_localhost(&origin) {
+        Some(ip) => (format!("{ip}/api/v1/integrations/spotify/callback"), Some(origin)),
+        None => (callback_url(s, headers, Service::Spotify), None),
+    }
+}
+
+/// `http://localhost[:port]` → `http://127.0.0.1[:port]`; anything else stays as it is.
+fn loopback_for_localhost(origin: &str) -> Option<String> {
+    let mut u = url::Url::parse(origin).ok()?;
+    if u.scheme() != "http" || !u.host_str()?.eq_ignore_ascii_case("localhost") {
+        return None;
+    }
+    u.set_host(Some("127.0.0.1")).ok()?;
+    Some(u.as_str().trim_end_matches('/').to_string())
+}
+
 #[utoipa::path(get, path = "/integrations/redirect-uris", tag = "settings", responses((status = 200, body = RedirectUris)))]
 /// Redirect URIs to register in each service's developer console.
 async fn redirect_uris(State(s): State<AppState>, _d: AuthDevice, headers: HeaderMap) -> ApiResult<RedirectUris> {
     Ok(Json(RedirectUris {
-        spotify: callback_url(&s, &headers, Service::Spotify),
+        spotify: spotify_redirect(&s, &headers).0,
         lastfm: lastfm_callback_url(&s, &headers),
         from_public_url: s.cfg.public_url.as_deref().is_some_and(|u| !u.trim().is_empty()),
     }))
@@ -54,16 +78,29 @@ struct OauthCallback {
     error: Option<String>,
 }
 
-/// Validate a callback: signed in, known `state` for this service and device, no error, a code.
-fn check_callback(s: &AppState, service: Service, auth: Result<AuthDevice, ApiErr>, q: OauthCallback) -> Result<(String, std::sync::Arc<oauth::Pending>), &'static str> {
-    let d = auth.map_err(|_| reason::NOT_SIGNED_IN)?;
-    let pending = q.state.as_deref().and_then(|st| s.integrations.oauth.take(st, service, &d.id)).ok_or(reason::INVALID_STATE)?;
+/// Validate a callback: signed in (or a loopback flow, see the module docs), known `state` for
+/// this service and device, no error, a code.
+fn check_callback(
+    s: &AppState,
+    service: Service,
+    auth: Result<AuthDevice, ApiErr>,
+    q: OauthCallback,
+) -> Result<(String, std::sync::Arc<oauth::Pending>), (&'static str, Option<std::sync::Arc<oauth::Pending>>)> {
+    let state = q.state.as_deref().unwrap_or_default();
+    let pending = match auth {
+        Ok(d) => s.integrations.oauth.take(state, service, &d.id),
+        Err(_) => Some(s.integrations.oauth.take_cookieless(state, service).ok_or((reason::NOT_SIGNED_IN, None))?),
+    }
+    .ok_or((reason::INVALID_STATE, None))?;
+    let fail = |r| Err((r, Some(pending.clone())));
     if let Some(e) = q.error {
         tracing::info!(service = service.as_str(), error = %e, "sign-in not completed");
-        return Err(if e == "access_denied" { reason::ACCESS_DENIED } else { reason::PROVIDER_ERROR });
+        return fail(if e == "access_denied" { reason::ACCESS_DENIED } else { reason::PROVIDER_ERROR });
     }
-    let code = q.code.filter(|c| !c.trim().is_empty()).ok_or(reason::MISSING_CODE)?;
-    Ok((code, pending))
+    match q.code.filter(|c| !c.trim().is_empty()) {
+        Some(code) => Ok((code, pending)),
+        None => fail(reason::MISSING_CODE),
+    }
 }
 
 /// Exchange the code, look up the account name and store the grant.
@@ -99,11 +136,13 @@ async fn finish(s: &AppState, service: Service, code: &str, p: &oauth::Pending) 
 }
 
 async fn callback(s: AppState, service: Service, auth: Result<AuthDevice, ApiErr>, q: OauthCallback) -> Response {
-    let result = match check_callback(&s, service, auth, q) {
-        Ok((code, pending)) => finish(&s, service, &code, &pending).await,
-        Err(r) => Err(r),
+    let (result, pending) = match check_callback(&s, service, auth, q) {
+        Ok((code, pending)) => (finish(&s, service, &code, &pending).await, Some(pending)),
+        Err((r, pending)) => (Err(r), pending),
     };
-    back_to_settings(service, result)
+    // A loopback callback goes back to the address Jammie is used at (else: same origin).
+    let base = pending.and_then(|p| p.return_to.clone());
+    back_to_settings_at(base.as_deref(), service, result)
 }
 
 // ---------------------------------------------------------------- Spotify
@@ -112,9 +151,12 @@ async fn callback(s: AppState, service: Service, auth: Result<AuthDevice, ApiErr
 /// Spotify consent page (Authorization Code + PKCE). Needs only the app's client id.
 async fn spotify_auth_url(State(s): State<AppState>, d: AuthDevice, headers: HeaderMap) -> ApiResult<AuthUrl> {
     let id = s.settings.get().integrations.spotify_client_id.ok_or_else(|| Error::NotConfigured("Spotify client ID".into()))?;
-    let redirect = callback_url(&s, &headers, Service::Spotify);
+    let (redirect, return_to) = spotify_redirect(&s, &headers);
     let pkce = oauth::pkce();
-    let state = s.integrations.oauth.begin(Service::Spotify, &d.id, &redirect, Some(pkce.verifier));
+    let state = match &return_to {
+        Some(back) => s.integrations.oauth.begin_loopback(Service::Spotify, &d.id, &redirect, Some(pkce.verifier), back),
+        None => s.integrations.oauth.begin(Service::Spotify, &d.id, &redirect, Some(pkce.verifier)),
+    };
     let ep = s.integrations.oauth.endpoints();
     Ok(Json(AuthUrl { url: oauth::spotify::authorize_url(&ep, &id, &redirect, &state, &pkce.challenge) }))
 }
@@ -261,8 +303,17 @@ mod tests {
     }
 
     async fn harness() -> Harness {
+        harness_at(None).await
+    }
+
+    /// `public_url`: replaces the test config's `https://music.example.org`.
+    async fn harness_at(public_url: Option<&str>) -> Harness {
         let dir = tempfile::tempdir().unwrap();
-        let s = crate::app::build_state(crate::api::metadata::tests::config(dir.path())).await.expect("state");
+        let mut cfg = crate::api::metadata::tests::config(dir.path());
+        if let Some(u) = public_url {
+            cfg.public_url = Some(u.to_string());
+        }
+        let s = crate::app::build_state(cfg).await.expect("state");
         let mock = Shared::default();
         let base = serve_mock(mock.clone()).await;
         s.integrations.oauth.set_endpoints(Endpoints {
@@ -320,6 +371,42 @@ mod tests {
             let (_, v) = self.call("GET", "/settings", None).await;
             v["integrations"][service]["account"].clone()
         }
+    }
+
+    #[tokio::test]
+    async fn spotify_on_localhost_signs_in_through_the_loopback_ip() {
+        let h = harness_at(Some("http://localhost:8484")).await;
+        h.call("PATCH", "/settings", Some(json!({ "spotify_client_id": "my-app" }))).await;
+        let redirect = "http://127.0.0.1:8484/api/v1/integrations/spotify/callback";
+        let (_, uris) = h.call("GET", "/integrations/redirect-uris", None).await;
+        assert_eq!(uris["spotify"], redirect, "Spotify refuses localhost");
+        assert_eq!(uris["lastfm"], "http://localhost:8484/api/v1/integrations/lastfm/callback");
+
+        // The callback arrives on 127.0.0.1 without the localhost session cookie; the state
+        // identifies it, and the browser goes back to localhost.
+        let cb = |state: &str| format!("code=good-code&state={state}");
+        let q = h.auth_url("spotify").await;
+        assert_eq!(q["redirect_uri"], redirect);
+        assert_eq!(h.callback("spotify", &cb("forged"), None).await, "/settings/integrations?spotify=error&reason=not_signed_in");
+        let q = h.auth_url("spotify").await;
+        assert_eq!(
+            h.callback("spotify", &format!("error=access_denied&state={}", q["state"]), None).await,
+            "http://localhost:8484/settings/integrations?spotify=error&reason=access_denied"
+        );
+        let q = h.auth_url("spotify").await;
+        assert_eq!(h.callback("spotify", &cb(&q["state"]), None).await, "http://localhost:8484/settings/integrations?spotify=connected");
+        assert_eq!(h.account("spotify").await["name"], "Marko");
+        // Single use.
+        assert_eq!(h.callback("spotify", &cb(&q["state"]), None).await, "/settings/integrations?spotify=error&reason=not_signed_in");
+    }
+
+    #[test]
+    fn only_plain_http_localhost_moves_to_the_loopback_ip() {
+        assert_eq!(loopback_for_localhost("http://localhost:8484").as_deref(), Some("http://127.0.0.1:8484"));
+        assert_eq!(loopback_for_localhost("http://LOCALHOST").as_deref(), Some("http://127.0.0.1"));
+        assert_eq!(loopback_for_localhost("https://localhost:8443"), None);
+        assert_eq!(loopback_for_localhost("http://127.0.0.1:8484"), None);
+        assert_eq!(loopback_for_localhost("http://music.lan:8080"), None);
     }
 
     #[tokio::test]
