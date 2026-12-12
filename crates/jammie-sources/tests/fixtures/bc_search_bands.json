@@ -1,0 +1,230 @@
+{
+ "auto": {
+  "results": [
+   {
+    "type": "b",
+    "id": 1257362457,
+    "art_id": null,
+    "img_id": 32714254,
+    "name": "Slowdive",
+    "item_url_root": "https://slowdive.bandcamp.com",
+    "location": "UK",
+    "is_label": false,
+    "tag_names": [
+     "Alternative",
+     "indie",
+     "dream pop",
+     "indie rock",
+     "shoegaze"
+    ],
+    "img": "https://f4.bcbits.com/img/0032714254_23.jpg",
+    "genre_name": "Alternative"
+   },
+   {
+    "type": "b",
+    "id": 2896138810,
+    "art_id": null,
+    "img_id": 26992620,
+    "name": "SLOW LIFE",
+    "item_url_root": "https://slowlife.bandcamp.com",
+    "location": "Berlin, Germany",
+    "is_label": false,
+    "tag_names": [
+     "Electronic"
+    ],
+    "img": "https://f4.bcbits.com/img/0026992620_23.jpg",
+    "genre_name": "Electronic"
+   },
+   {
+    "type": "b",
+    "id": 4059831078,
+    "art_id": null,
+    "img_id": 36697973,
+    "name": "Lowdrive",
+    "item_url_root": "https://lowdrive.bandcamp.com",
+    "location": "Sheffield, UK",
+    "is_label": false,
+    "tag_names": [
+     "Rock",
+     "Hard Rock",
+     "stoner rock",
+     "heavy rock",
+     "classic rock"
+    ],
+    "img": "https://f4.bcbits.com/img/0036697973_23.jpg",
+    "genre_name": "Rock"
+   },
+   {
+    "type": "b",
+    "id": 280363467,
+    "art_id": null,
+    "img_id": 4435305,
+    "name": "Slo:Wave",
+    "item_url_root": "https://slowaverecs.bandcamp.com",
+    "location": "Auckland, New Zealand",
+    "is_label": false,
+    "tag_names": [
+     "Hip-Hop/Rap"
+    ],
+    "img": "https://f4.bcbits.com/img/0004435305_23.jpg",
+    "genre_name": "Hip-Hop/Rap"
+   },
+   {
+    "type": "b",
+    "id": 3994576588,
+    "art_id": null,
+    "img_id": 1903825,
+    "name": "Slowdim",
+    "item_url_root": "https://slowdim.bandcamp.com",
+    "location": "Boston, Massachusetts",
+    "is_label": false,
+    "tag_names": [
+     "alternative",
+     "Pop",
+     "anthemic",
+     "melodic",
+     "dreampop",
+     "indie rock pop"
+    ],
+    "img": "https://f4.bcbits.com/img/0001903825_23.jpg",
+    "genre_name": "Pop"
+   },
+   {
+    "type": "b",
+    "id": 2850689795,
+    "art_id": null,
+    "img_id": 29418046,
+    "name": "Slowlife",
+    "item_url_root": "https://slowlifemusic.bandcamp.com",
+    "location": "Basel, Switzerland",
+    "is_label": false,
+    "tag_names": [
+     "Acoustic",
+     "indie",
+     "lo-fi",
+     "bedroom",
+     "songwriter"
+    ],
+    "img": "https://f4.bcbits.com/img/0029418046_23.jpg",
+    "genre_name": "Acoustic"
+   },
+   {
+    "type": "b",
+    "id": 513298711,
+    "art_id": null,
+    "img_id": 19170623,
+    "name": "Slowride",
+    "item_url_root": "https://slowride.bandcamp.com",
+    "location": "Charlotte, North Carolina",
+    "is_label": false,
+    "tag_names": [
+     "Rock",
+     "Metal",
+     "Doom",
+     "Stoner",
+     "Desert",
+     "Fuzz"
+    ],
+    "img": "https://f4.bcbits.com/img/0019170623_23.jpg",
+    "genre_name": "Rock"
+   },
+   {
+    "type": "b",
+    "id": 2187454795,
+    "art_id": null,
+    "img_id": 45171851,
+    "name": "Monthly Edit Delivery",
+    "item_url_root": "https://slowlife1.bandcamp.com",
+    "location": "Daegu, South Korea",
+    "is_label": false,
+    "tag_names": [
+     "Electronic",
+     "House",
+     "edit",
+     "Disco House",
+     "balearic",
+     "disco"
+    ],
+    "img": "https://f4.bcbits.com/img/0045171851_23.jpg",
+    "genre_name": "Electronic"
+   },
+   {
+    "type": "b",
+    "id": 942623022,
+    "art_id": 2040103747,
+    "img_id": null,
+    "name": "SLOWWAVE",
+    "item_url_root": "https://slowwave.bandcamp.com",
+    "location": "Seattle, Washington",
+    "is_label": false,
+    "tag_names": [
+     "electronic",
+     "Alternative",
+     "indie",
+     "Seattle"
+    ],
+    "img": "https://f4.bcbits.com/img/2040103747_23.jpg",
+    "genre_name": "Alternative"
+   },
+   {
+    "type": "b",
+    "id": 1301354695,
+    "art_id": null,
+    "img_id": 14519103,
+    "name": "Slow Tide",
+    "item_url_root": "https://slowtide89.bandcamp.com",
+    "location": "Michigan",
+    "is_label": false,
+    "tag_names": [
+     "Ambient",
+     "meditation",
+     "field recordings",
+     "nature",
+     "birdsong"
+    ],
+    "img": "https://f4.bcbits.com/img/0014519103_23.jpg",
+    "genre_name": "Ambient"
+   },
+   {
+    "type": "b",
+    "id": 3737046812,
+    "art_id": null,
+    "img_id": 13597535,
+    "name": "Slow Tide",
+    "item_url_root": "https://slowtide.bandcamp.com",
+    "location": "Vancouver, British Columbia",
+    "is_label": false,
+    "tag_names": [
+     "punk",
+     "Punk",
+     "garage",
+     "surf",
+     "psych"
+    ],
+    "img": "https://f4.bcbits.com/img/0013597535_23.jpg",
+    "genre_name": "Punk"
+   },
+   {
+    "type": "b",
+    "id": 3818862171,
+    "art_id": null,
+    "img_id": 44185906,
+    "name": "Slowdaze",
+    "item_url_root": "https://slowdaze.bandcamp.com",
+    "location": "Hull, UK",
+    "is_label": false,
+    "tag_names": [
+     "Alternative",
+     "electronica",
+     "indie pop"
+    ],
+    "img": "https://f4.bcbits.com/img/0044185906_23.jpg",
+    "genre_name": "Alternative"
+   }
+  ],
+  "stat_params_for_tag": "search_item_id=2&search_item_type=%40&search_match_part=%3F&search_page_id=6063966213&search_page_no=0&search_rank=1",
+  "time_ms": 8
+ },
+ "tag": {},
+ "genre": {}
+}

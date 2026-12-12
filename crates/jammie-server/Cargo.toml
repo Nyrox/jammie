@@ -1,0 +1,61 @@
+[package]
+name = "jammie-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "jammie"
+path = "src/main.rs"
+
+[dependencies]
+jammie-core.workspace = true
+jammie-api.workspace = true
+jammie-media.workspace = true
+jammie-metadata.workspace = true
+jammie-sources.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+futures.workspace = true
+async-stream.workspace = true
+async-trait.workspace = true
+bytes.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+rusqlite.workspace = true
+reqwest.workspace = true
+url.workspace = true
+moka.workspace = true
+regex.workspace = true
+once_cell.workspace = true
+sha2.workspace = true
+hex.workspace = true
+base64.workspace = true
+fastrand.workspace = true
+mime_guess.workspace = true
+utoipa.workspace = true
+axum = { version = "0.8", features = ["ws", "multipart", "macros"] }
+axum-extra = { version = "0.12", features = ["cookie", "typed-header"] }
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.7", features = ["fs", "trace", "cors", "compression-gzip", "compression-br", "set-header", "timeout", "catch-panic"] }
+utoipa-axum = "0.3"
+utoipa-scalar = { version = "0.4", features = ["axum"] }
+object_store = { version = "0.14", features = ["aws"] }
+argon2 = "0.6"
+hmac = "0.13"
+rust-embed = { version = "8", features = ["mime-guess"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
+arc-swap = "1"
+dashmap = "6"
+http = "1"
+http-body-util = "0.1"
+clap = { version = "4", features = ["derive", "env"] }
+walkdir = "2"
+sanitize-filename = "0.6"
+
+[dev-dependencies]
+tempfile = "3"

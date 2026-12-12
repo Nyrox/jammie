@@ -1,0 +1,11 @@
+{"status": "ok", "results": [
+  {"id": "0f8b2a5e-3c6e-4b7d-9a2a-6c1f6d2e9b11", "score": 0.981234,
+   "recordings": [{"id": "af87f70f-14e1-452b-ba66-b3e1be7fbdf1", "title": "Only Shallow", "duration": 258,
+     "artists": [{"id": "8ca01f46-53ac-4af2-8516-55a909c0905e", "name": "My Bloody Valentine"}],
+     "releasegroups": [{"id": "cb76227e-3ac0-3002-9a10-615a5b73cc59", "title": "Loveless", "type": "Album",
+        "releases": [{"id": "2fd724cb-63f0-4c50-a7bc-7a156d3d3f5a", "title": "Loveless", "country": "GB", "track_count": 11, "medium_count": 1},
+                     {"id": "68f5b261-dcea-4506-b400-90efc4c60254", "title": "Loveless", "country": "CA", "track_count": 11}]}]}]},
+  {"id": "1a2b3c4d-0000-0000-0000-000000000000", "score": 0.41,
+   "recordings": [{"id": "b9545b47-60d0-4f1b-9205-ec6e90f938f0", "title": "Only Shallow", "duration": "228",
+     "artists": [{"name": "My Bloody Valentine"}], "releases": [{"id": "66480625-1f26-48aa-9b11-8cc0367bdc6e"}]}, {"id": ""}]}
+]}

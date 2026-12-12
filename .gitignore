@@ -1,0 +1,38 @@
+# Rust build output
+/target
+
+# Local server state (database, media, caches) — never commit
+/data
+/cache
+/web/data
+/deploy/import
+*.db
+*.db-wal
+*.db-shm
+
+# Secrets and local config
+.env
+*.env
+!*.env.example
+*cookies*.txt
+.claude/settings.local.json
+
+# Web client
+/web/node_modules
+/web/dist
+*.tsbuildinfo
+
+# Playwright output
+/web/test-results
+/web/playwright-report
+/web/blob-report
+/web/playwright/.cache
+/web/e2e/.tmp
+
+# Editors / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+*.log

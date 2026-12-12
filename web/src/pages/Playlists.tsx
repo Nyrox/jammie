@@ -1,0 +1,247 @@
+import { useState } from "react";
+import { Link, useNavigate } from "react-router";
+import { useQuery } from "@tanstack/react-query";
+import { Import, ListMusic, Pin, Play, Plus, Radio, Sparkles } from "lucide-react";
+import { toast } from "sonner";
+import { api } from "@/api/endpoints";
+import { errorMessage } from "@/api/client";
+import { qk } from "@/api/queryClient";
+import type { PlaylistKind, PlaylistSummary } from "@/api/types";
+import { formatLongDuration, plural } from "@/lib/format";
+import { playPlaylist } from "@/lib/playback";
+import { useOffline } from "@/stores/net";
+import { createPlaylist } from "@/offline/actions";
+import { offlinePlaylists } from "@/offline/library";
+import { useLiveQuery } from "@/components/layout/useLiveQuery";
+import { Mosaic } from "@/components/library/Mixes";
+import { useMenus } from "@/components/menus/menus";
+import { FilterBox } from "@/components/library/ListControls";
+import { Button } from "@/components/ui/Button";
+import { Dialog } from "@/components/ui/Dialog";
+import { Field, Switch, TextArea, TextInput } from "@/components/ui/Inputs";
+import { Empty, ErrorState, Loading, PageHeader, Tabs } from "@/components/ui/Misc";
+
+export function PlaylistsPage() {
+  const offline = useOffline();
+  const q = useQuery({ queryKey: qk.playlists, queryFn: api.playlists.list, enabled: !offline });
+  const off = useLiveQuery(offlinePlaylists, [], offline);
+  const [dialog, setDialog] = useState<null | "new" | "import">(null);
+  const [kind, setKind] = useState<"all" | PlaylistKind>("all");
+  const list = (offline ? off : q.data) ?? [];
+  const shown = list.filter((p) => kind === "all" || p.kind === kind);
+
+  return (
+    <div>
+      <PageHeader
+        title="Playlists"
+        subtitle={plural(list.length, "playlist")}
+        actions={
+          <>
+            <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setDialog("new")}>
+              New playlist
+            </Button>
+            <Button icon={<Import className="size-4" />} disabled={offline} onClick={() => setDialog("import")}>
+              Import from URL
+            </Button>
+          </>
+        }
+      >
+        <Tabs
+          value={kind}
+          onChange={setKind}
+          tabs={[
+            { value: "all", label: "All" },
+            { value: "manual", label: "Playlists" },
+            { value: "smart", label: "Smart" },
+            { value: "radio", label: "Radio" },
+          ]}
+        />
+      </PageHeader>
+      {!offline && q.isPending && <Loading />}
+      {!offline && q.isError && <ErrorState error={q.error} retry={() => void q.refetch()} />}
+      {list.length === 0 && !q.isPending && (
+        <Empty icon={<ListMusic className="size-10" />} title="No playlists yet">
+          Create one, save your queue as a playlist, make a smart playlist from a filter, or import from Spotify, YouTube, SoundCloud or Bandcamp.
+        </Empty>
+      )}
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-x-4 gap-y-6">
+        {shown.map((p) => (
+          <PlaylistCard key={p.id} p={p} />
+        ))}
+      </div>
+      {dialog === "new" && <NewPlaylistDialog onClose={() => setDialog(null)} />}
+      {dialog === "import" && <ImportPlaylistDialog onClose={() => setDialog(null)} />}
+    </div>
+  );
+}
+
+export function PlaylistCard({ p }: { p: PlaylistSummary }) {
+  const menus = useMenus();
+  return (
+    <div className="group relative min-w-0" onContextMenu={(e) => menus.playlist(e, p)}>
+      <Link to={`/playlists/${p.id}`} className="block">
+        <div className="relative shadow-lg shadow-black/30">
+          <Mosaic covers={p.cover ? [p.cover] : p.covers} alt={p.name} seed={p.id} className="w-full transition group-hover:brightness-75" />
+          <span className="absolute top-1.5 left-1.5 flex gap-1">
+            {p.kind === "smart" && (
+              <span className="rounded-full bg-black/60 p-1" title="Smart playlist">
+                <Sparkles className="size-3.5" />
+              </span>
+            )}
+            {p.kind === "radio" && (
+              <span className="rounded-full bg-black/60 p-1" title="Radio playlist">
+                <Radio className="size-3.5" />
+              </span>
+            )}
+            {p.pinned && (
+              <span className="rounded-full bg-black/60 p-1" title="Pinned to sidebar">
+                <Pin className="size-3.5" />
+              </span>
+            )}
+          </span>
+        </div>
+      </Link>
+      <button
+        type="button"
+        aria-label={`Play ${p.name}`}
+        onClick={() => void playPlaylist(p.id)}
+        className="absolute right-2 bottom-14 flex size-11 items-center justify-center rounded-full bg-accent text-accent-fg opacity-0 shadow-xl transition group-hover:opacity-100 focus-visible:opacity-100"
+      >
+        <Play className="ml-0.5 size-5 fill-current" />
+      </button>
+      <Link to={`/playlists/${p.id}`} dir="auto" className="mt-2 block truncate text-sm font-semibold hover:underline">
+        {p.name}
+      </Link>
+      <div className="truncate text-xs text-muted">
+        {plural(p.track_count, "track")} · {formatLongDuration(p.duration_ms)}
+      </div>
+    </div>
+  );
+}
+
+function NewPlaylistDialog({ onClose }: { onClose: () => void }) {
+  const navigate = useNavigate();
+  const offline = useOffline();
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [smart, setSmart] = useState(false);
+  const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState("100");
+  const [busy, setBusy] = useState(false);
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="New playlist"
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            loading={busy}
+            disabled={!name.trim() || (smart && !query.trim())}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                const id = await createPlaylist({
+                  name: name.trim(),
+                  ...(description.trim() ? { description: description.trim() } : {}),
+                  kind: smart ? "smart" : "manual",
+                  ...(smart ? { smart_query: query.trim(), smart_limit: Number(limit) || 100 } : {}),
+                  track_ids: [],
+                });
+                onClose();
+                navigate(`/playlists/${id}`);
+              } catch (e) {
+                toast.error(errorMessage(e));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Create
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <Field label="Name">
+          <TextInput value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+        </Field>
+        <Field label="Description">
+          <TextArea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />
+        </Field>
+        <Switch
+          checked={smart}
+          onChange={setSmart}
+          disabled={offline}
+          label="Smart playlist"
+          description="Tracks are picked by a filter and update automatically as your library changes."
+        />
+        {smart && (
+          <>
+            <Field label="Filter">
+              <FilterBox value={query} onChange={setQuery} placeholder="e.g. genre:shoegaze rating:>=7 added:<90d" />
+            </Field>
+            <Field label="Limit">
+              <TextInput inputMode="numeric" value={limit} onChange={(e) => setLimit(e.target.value)} className="w-32" />
+            </Field>
+          </>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+function ImportPlaylistDialog({ onClose }: { onClose: () => void }) {
+  const [url, setUrl] = useState("");
+  const [name, setName] = useState("");
+  const [download, setDownload] = useState(false);
+  const [busy, setBusy] = useState(false);
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="Import playlist"
+      description="Paste a Spotify, YouTube, SoundCloud or Bandcamp playlist URL. Tracks are matched to your library; the rest stay playable as streams."
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            loading={busy}
+            disabled={!url.trim()}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await api.playlists.import({ url: url.trim(), ...(name.trim() ? { name: name.trim() } : {}), download_missing: download });
+                toast.success("Importing playlist", { description: "It appears when matching finishes — see Activity." });
+                onClose();
+              } catch (e) {
+                toast.error(errorMessage(e));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Import
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <Field label="Playlist URL">
+          <TextInput value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://open.spotify.com/playlist/…" autoFocus />
+        </Field>
+        <Field label="Name (optional)">
+          <TextInput value={name} onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <Switch checked={download} onChange={setDownload} label="Download missing tracks" description="Queue downloads for tracks not in your library." />
+      </div>
+    </Dialog>
+  );
+}

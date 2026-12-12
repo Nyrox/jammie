@@ -1,0 +1,100 @@
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+import type { ReactNode } from "react";
+import type { AlbumSummary, ArtistSummary, EntityType, RemoteTrack, TrackSummary } from "@/api/types";
+
+export interface MenuItem {
+  key?: string;
+  label?: string;
+  icon?: ReactNode;
+  hint?: string;
+  danger?: boolean;
+  disabled?: boolean;
+  separator?: boolean;
+  checked?: boolean;
+  onSelect?: () => void;
+}
+
+export interface MenuState {
+  x: number;
+  y: number;
+  items: MenuItem[];
+  title?: string;
+}
+
+/** Targets for "Add to playlist". */
+export interface PlaylistTarget {
+  tracks: TrackSummary[];
+  remote: RemoteTrack[];
+}
+
+export interface TagTarget {
+  entity: Extract<EntityType, "artist" | "album" | "track">;
+  id: string;
+  label: string;
+  tags: string[];
+}
+
+export type EditTarget =
+  | { kind: "album"; id: string }
+  | { kind: "track"; id: string }
+  | { kind: "artist"; id: string }
+  | { kind: "tracks"; tracks: TrackSummary[] };
+
+interface UiStore {
+  queueOpen: boolean;
+  nowPlayingOpen: boolean;
+  mobileNavOpen: boolean;
+  devicesOpen: boolean;
+  menu: MenuState | null;
+  addToPlaylist: PlaylistTarget | null;
+  tagEditor: TagTarget | null;
+  edit: EditTarget | null;
+  radioSeed: { kind: "artist" | "album" | "track" | "genre" | "tag" | "playlist"; id: string; label: string } | null;
+  albumView: "grid" | "list";
+  setQueueOpen(v: boolean): void;
+  toggleQueue(): void;
+  setNowPlaying(v: boolean): void;
+  setMobileNav(v: boolean): void;
+  setDevicesOpen(v: boolean): void;
+  openMenu(m: MenuState): void;
+  closeMenu(): void;
+  openAddToPlaylist(t: PlaylistTarget | null): void;
+  openTagEditor(t: TagTarget | null): void;
+  openEdit(t: EditTarget | null): void;
+  setAlbumView(v: "grid" | "list"): void;
+}
+
+export const useUi = create<UiStore>()(
+  persist(
+    (set, get) => ({
+      queueOpen: false,
+      nowPlayingOpen: false,
+      mobileNavOpen: false,
+      devicesOpen: false,
+      menu: null,
+      addToPlaylist: null,
+      tagEditor: null,
+      edit: null,
+      radioSeed: null,
+      albumView: "grid",
+      setQueueOpen: (v) => set({ queueOpen: v }),
+      toggleQueue: () => set({ queueOpen: !get().queueOpen }),
+      setNowPlaying: (v) => set({ nowPlayingOpen: v }),
+      setMobileNav: (v) => set({ mobileNavOpen: v }),
+      setDevicesOpen: (v) => set({ devicesOpen: v }),
+      openMenu: (m) => set({ menu: m }),
+      closeMenu: () => set({ menu: null }),
+      openAddToPlaylist: (t) => set({ addToPlaylist: t }),
+      openTagEditor: (t) => set({ tagEditor: t }),
+      openEdit: (t) => set({ edit: t }),
+      setAlbumView: (v) => set({ albumView: v }),
+    }),
+    {
+      name: "jammie-ui",
+      partialize: (s) => ({ queueOpen: s.queueOpen, albumView: s.albumView }),
+    },
+  ),
+);
+
+export type AnySummary = TrackSummary | AlbumSummary | ArtistSummary;

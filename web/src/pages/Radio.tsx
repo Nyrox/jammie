@@ -1,0 +1,386 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router";
+import { useQuery } from "@tanstack/react-query";
+import { ChevronDown, ChevronRight, ListPlus, Play, Plus, Radio as RadioIcon, RotateCcw, Save, Search, Sparkles, X } from "lucide-react";
+import { toast } from "sonner";
+import { api } from "@/api/endpoints";
+import { errorMessage } from "@/api/client";
+import { qk } from "@/api/queryClient";
+import type { RadioPreset, RadioRequest, RadioResponse, RadioTrack, RadioWeights, Seed, SeedKind, Suggestion } from "@/api/types";
+import { formatDuration } from "@/lib/format";
+import { playRadioResponse } from "@/lib/playback";
+import { cn } from "@/lib/utils";
+import { useRadio } from "@/stores/radio";
+import { useUi } from "@/stores/ui";
+import { createPlaylist } from "@/offline/actions";
+import { ExplainPanel, FEATURE_LABELS, ReasonList, ScoreBar } from "@/components/library/Reasons";
+import { ProviderBadge } from "@/components/library/Badges";
+import { Button, IconButton } from "@/components/ui/Button";
+import { Field, Select, Slider, Switch, TextInput } from "@/components/ui/Inputs";
+import { ArtistImage, Chip, Cover, Empty, PageHeader } from "@/components/ui/Misc";
+
+const DEFAULT_WEIGHTS: RadioWeights = {
+  genre: 1,
+  same_artist: 1,
+  similar_artist: 1,
+  co_listen: 1,
+  tags: 1,
+  rating: 1,
+  popularity: 1,
+  freshness: 1,
+  era: 1,
+  novelty: 1,
+};
+const PRESETS: { value: RadioPreset; label: string; help: string }[] = [
+  { value: "balanced", label: "Balanced", help: "A bit of everything" },
+  { value: "familiar", label: "Familiar", help: "Favourites and what you play most" },
+  { value: "discovery", label: "Discovery", help: "Similar artists and things you rarely play" },
+  { value: "deep_cuts", label: "Deep cuts", help: "Album tracks and forgotten gems" },
+];
+const SEEDABLE: SeedKind[] = ["artist", "album", "track", "genre", "tag", "playlist"];
+
+interface SeedChip extends Seed {
+  label: string;
+  image?: string | null;
+}
+
+export function RadioPage() {
+  const [params] = useSearchParams();
+  const last = useRadio((s) => s.last);
+  const [seeds, setSeeds] = useState<SeedChip[]>([]);
+  const [preset, setPreset] = useState<RadioPreset>("balanced");
+  const [weights, setWeights] = useState<RadioWeights>(DEFAULT_WEIGHTS);
+  const [custom, setCustom] = useState(false);
+  const [size, setSize] = useState(50);
+  const [includeRemote, setIncludeRemote] = useState(false);
+  const [variety, setVariety] = useState(0.3);
+  const [avoidHours, setAvoidHours] = useState(6);
+  const [maxPerArtist, setMaxPerArtist] = useState(3);
+  const [result, setResult] = useState<{ res: RadioResponse; req: RadioRequest } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const presets = useQuery({ queryKey: qk.presets, queryFn: api.radio.presets, staleTime: Infinity });
+
+  // Seeds from the URL (?seed=artist:ID&label=Name) or a context menu.
+  useEffect(() => {
+    const seed = params.get("seed");
+    const ui = useUi.getState().radioSeed;
+    if (seed && seed.includes(":")) {
+      const [kind, id] = seed.split(":");
+      if (SEEDABLE.includes(kind as SeedKind)) setSeeds([{ kind: kind as SeedKind, id, label: params.get("label") ?? id }]);
+    } else if (ui) setSeeds([{ kind: ui.kind, id: ui.id, label: ui.label }]);
+  }, [params]);
+
+  useEffect(() => {
+    if (custom) return;
+    const w = presets.data?.find((p) => p.preset === preset)?.weights;
+    if (w) setWeights(w);
+  }, [preset, presets.data, custom]);
+
+  const generate = async () => {
+    setBusy(true);
+    const req: RadioRequest = {
+      seeds: seeds.map(({ kind, id }) => ({ kind, id })),
+      size,
+      preset,
+      ...(custom ? { weights } : {}),
+      include_remote: includeRemote,
+      exclude_track_ids: [],
+      avoid_recent_hours: avoidHours,
+      max_per_artist: maxPerArtist,
+      variety,
+    };
+    try {
+      const res = await api.radio.generate(req);
+      setResult({ res, req });
+      useRadio.getState().setLast(res, req.seeds);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const save = async () => {
+    if (!result) return;
+    try {
+      await createPlaylist({
+        name: result.res.title,
+        kind: "radio",
+        radio: result.req,
+        track_ids: result.res.tracks.flatMap((t) => (t.track ? [t.track.id] : [])),
+      });
+      toast.success("Saved as a radio playlist", { description: "Regenerate it any time for fresh picks." });
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  };
+
+  const shown = result?.res ?? last;
+
+  return (
+    <div>
+      <PageHeader
+        title="Radio"
+        subtitle="Pick seeds, tune the weights, and see exactly why every track was chosen."
+      />
+      <div className="grid gap-8 xl:grid-cols-[400px_1fr]">
+        <div className="space-y-6">
+          <div>
+            <h2 className="mb-2 text-sm font-semibold text-muted uppercase">Seeds</h2>
+            <SeedPicker onAdd={(s) => setSeeds((cur) => (cur.some((x) => x.kind === s.kind && x.id === s.id) ? cur : [...cur, s]))} />
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {seeds.map((s) => (
+                <Chip key={`${s.kind}:${s.id}`} onRemove={() => setSeeds((cur) => cur.filter((x) => x !== s))}>
+                  <span className="text-faint">{s.kind}</span> {s.label}
+                </Chip>
+              ))}
+              {seeds.length === 0 && <p className="text-xs text-muted">No seeds: a radio from your overall listening profile.</p>}
+            </div>
+          </div>
+
+          <div>
+            <h2 className="mb-2 text-sm font-semibold text-muted uppercase">Mood</h2>
+            <div className="grid grid-cols-2 gap-2">
+              {PRESETS.map((p) => (
+                <button
+                  key={p.value}
+                  type="button"
+                  aria-pressed={preset === p.value && !custom}
+                  onClick={() => {
+                    setPreset(p.value);
+                    setCustom(false);
+                  }}
+                  className={cn(
+                    "rounded-xl border p-3 text-left transition",
+                    preset === p.value && !custom ? "border-accent bg-accent-soft" : "border-line hover:bg-white/5",
+                  )}
+                >
+                  <div className="text-sm font-semibold">{p.label}</div>
+                  <div className="text-xs text-muted">{p.help}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <div className="mb-2 flex items-center gap-2">
+              <h2 className="flex-1 text-sm font-semibold text-muted uppercase">Weights {custom && <span className="text-accent normal-case">(custom)</span>}</h2>
+              {custom && (
+                <IconButton size="sm" label="Reset to preset" onClick={() => setCustom(false)}>
+                  <RotateCcw className="size-3.5" />
+                </IconButton>
+              )}
+            </div>
+            <div className="space-y-2">
+              {(Object.keys(FEATURE_LABELS) as (keyof RadioWeights)[]).map((k) => (
+                <div key={k} className="grid grid-cols-[120px_1fr_36px] items-center gap-3" title={FEATURE_LABELS[k].help}>
+                  <span className="truncate text-xs">{FEATURE_LABELS[k].label}</span>
+                  <Slider
+                    label={FEATURE_LABELS[k].label}
+                    min={0}
+                    max={2}
+                    step={0.05}
+                    value={weights[k]}
+                    onChange={(v) => {
+                      setCustom(true);
+                      setWeights({ ...weights, [k]: v });
+                    }}
+                  />
+                  <span className="text-right font-mono text-xs text-muted">{weights[k].toFixed(2)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Tracks">
+              <Select value={size} onChange={(e) => setSize(Number(e.target.value))}>
+                {[25, 50, 100, 200].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Max per artist">
+              <Select value={maxPerArtist} onChange={(e) => setMaxPerArtist(Number(e.target.value))}>
+                {[1, 2, 3, 5, 10, 100].map((n) => (
+                  <option key={n} value={n}>
+                    {n === 100 ? "No limit" : n}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Skip played within">
+              <Select value={avoidHours} onChange={(e) => setAvoidHours(Number(e.target.value))}>
+                {[0, 1, 6, 24, 72, 168].map((n) => (
+                  <option key={n} value={n}>
+                    {n === 0 ? "Don't skip" : n < 24 ? `${n} h` : `${n / 24} d`}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label={`Variety ${Math.round(variety * 100)}%`}>
+              <Slider label="Variety" value={variety} min={0} max={1} step={0.05} onChange={setVariety} className="mt-3" />
+            </Field>
+          </div>
+          <Switch checked={includeRemote} onChange={setIncludeRemote} label="Include music you don't have" description="Adds tracks by similar artists, streamed from YouTube/SoundCloud/Bandcamp." />
+          <Button variant="primary" size="lg" className="w-full" icon={<Sparkles className="size-4" />} loading={busy} onClick={() => void generate()}>
+            Generate radio
+          </Button>
+        </div>
+
+        <div className="min-w-0">
+          {!shown ? (
+            <Empty icon={<RadioIcon className="size-10" />} title="No radio yet">
+              Every track comes with a score breakdown: genre match, similar artists, co-listening, your ratings, freshness and more.
+            </Empty>
+          ) : (
+            <RadioResult res={shown} onSave={result ? () => void save() : undefined} />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SeedPicker({ onAdd }: { onAdd: (s: SeedChip) => void }) {
+  const [q, setQ] = useState("");
+  const [deb, setDeb] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setDeb(q.trim()), 200);
+    return () => clearTimeout(t);
+  }, [q]);
+  const r = useQuery({ queryKey: qk.suggest(deb), queryFn: ({ signal }) => api.search.suggest(deb, 10, signal), enabled: deb.length > 1 });
+  const items = (r.data ?? []).filter((s): s is Suggestion & { kind: SeedKind } => SEEDABLE.includes(s.kind as SeedKind));
+  return (
+    <div className="relative">
+      <TextInput icon={<Search className="size-4" />} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Add artists, albums, songs, genres, tags…" aria-label="Add seed" />
+      {items.length > 0 && q && (
+        <ul className="absolute top-11 right-0 left-0 z-20 max-h-80 overflow-y-auto rounded-xl border border-line bg-surface-2 py-1 shadow-2xl">
+          {items.map((s) => (
+            <li key={`${s.kind}:${s.id}`}>
+              <button
+                type="button"
+                className="flex w-full items-center gap-3 px-3 py-1.5 text-left hover:bg-white/8"
+                onClick={() => {
+                  onAdd({ kind: s.kind, id: s.id, label: s.label, image: s.image });
+                  setQ("");
+                }}
+              >
+                {s.kind === "artist" ? (
+                  <ArtistImage hash={s.image} name={s.label} size={64} className="size-8" />
+                ) : (
+                  <Cover hash={s.image} alt="" seed={s.label} size={64} className="size-8" rounded="rounded" />
+                )}
+                <span className="min-w-0 flex-1">
+                  <span dir="auto" className="block truncate text-sm">
+                    {s.label}
+                  </span>
+                  <span className="block truncate text-xs text-muted">
+                    {s.kind}
+                    {s.sublabel ? ` · ${s.sublabel}` : ""}
+                  </span>
+                </span>
+                <Plus className="size-4 text-muted" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function RadioResult({ res, onSave }: { res: RadioResponse; onSave?: () => void }) {
+  const seeds = useRadio((s) => s.seeds);
+  const [showExplain, setShowExplain] = useState(false);
+  const max = useMemo(() => Math.max(0.0001, ...res.tracks.map((t) => t.score)), [res]);
+  const playable = res.tracks.filter((t) => t.track || t.remote?.streamable);
+  return (
+    <div>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <h2 dir="auto" className="mr-auto text-2xl font-extrabold">
+          {res.title}
+        </h2>
+        <Button variant="primary" icon={<Play className="size-4 fill-current" />} disabled={!playable.length} onClick={() => playRadioResponse(res.tracks, seeds)}>
+          Play
+        </Button>
+        <Button icon={<ListPlus className="size-4" />} onClick={() => playRadioResponse(res.tracks, seeds, 0, "end")}>
+          Queue
+        </Button>
+        {onSave && (
+          <Button icon={<Save className="size-4" />} onClick={onSave}>
+            Save
+          </Button>
+        )}
+      </div>
+      <button type="button" className="mb-3 inline-flex items-center gap-1 text-sm text-muted hover:text-white" onClick={() => setShowExplain(!showExplain)} aria-expanded={showExplain}>
+        {showExplain ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />} How the engine read your seeds · {res.explain.candidates} candidates · {res.explain.took_ms} ms
+      </button>
+      {showExplain && (
+        <div className="mb-6 rounded-xl border border-line bg-surface p-4">
+          <ExplainPanel explain={res.explain} />
+        </div>
+      )}
+      <ol className="space-y-0.5">
+        {res.tracks.map((t, i) => (
+          <RadioRow key={i} t={t} i={i} max={max} onPlay={() => playRadioResponse(res.tracks, seeds, playable.indexOf(t))} />
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function RadioRow({ t, i, max, onPlay }: { t: RadioTrack; i: number; max: number; onPlay: () => void }) {
+  const [open, setOpen] = useState(false);
+  const title = t.track?.title ?? t.remote?.title ?? "?";
+  const artist = t.track?.artist_credit ?? t.remote?.artist ?? "";
+  const top = [...t.reasons].sort((a, b) => b.contribution - a.contribution)[0];
+  return (
+    <li className="rounded-lg hover:bg-white/4">
+      <div className="group flex items-center gap-3 px-2 py-1.5 text-sm" onDoubleClick={onPlay}>
+        <span className="w-6 text-right text-xs text-muted tabular-nums">{i + 1}</span>
+        <div className="relative shrink-0">
+          <Cover hash={t.track?.cover} url={t.remote?.artwork_url} alt="" seed={title} size={64} className="size-10" rounded="rounded" />
+          <button type="button" aria-label={`Play ${title}`} onClick={onPlay} className="absolute inset-0 hidden items-center justify-center rounded bg-black/50 group-hover:flex">
+            <Play className="size-4 fill-white" />
+          </button>
+        </div>
+        <div className="min-w-0 flex-[2]">
+          <div className="flex items-center gap-1.5">
+            {t.track ? (
+              <Link to={`/tracks/${t.track.id}`} dir="auto" className="truncate font-medium hover:underline">
+                {title}
+              </Link>
+            ) : (
+              <span dir="auto" className="truncate font-medium">
+                {title}
+              </span>
+            )}
+            {t.remote && <ProviderBadge provider={t.remote.provider} />}
+          </div>
+          <div dir="auto" className="truncate text-xs text-muted">
+            {artist}
+          </div>
+        </div>
+        <div className="hidden min-w-0 flex-[2] md:block">
+          <ScoreBar reasons={t.reasons} max={max} />
+          <div dir="auto" className="mt-1 truncate text-[11px] text-muted">
+            {top?.label}
+          </div>
+        </div>
+        <span className="w-10 text-right font-mono text-xs text-white/80">{t.score.toFixed(2)}</span>
+        <span className="hidden w-12 text-right text-xs text-muted tabular-nums sm:block">{formatDuration(t.track?.duration_ms ?? t.remote?.duration_ms)}</span>
+        <IconButton size="sm" label={open ? "Hide reasons" : "Why this track?"} onClick={() => setOpen(!open)} aria-expanded={open}>
+          {open ? <X className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+        </IconButton>
+      </div>
+      {open && (
+        <div className="px-12 pb-3">
+          <ReasonList reasons={t.reasons} />
+        </div>
+      )}
+    </li>
+  );
+}

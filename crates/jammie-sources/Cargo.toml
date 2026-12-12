@@ -1,0 +1,28 @@
+[package]
+name = "jammie-sources"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "External music sources for Jammie: YouTube Music, SoundCloud, Bandcamp, Spotify (metadata), yt-dlp"
+
+[dependencies]
+jammie-core.workspace = true
+jammie-api.workspace = true
+anyhow.workspace = true
+tokio.workspace = true
+futures.workspace = true
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+reqwest.workspace = true
+url.workspace = true
+regex.workspace = true
+once_cell.workspace = true
+moka.workspace = true
+base64.workspace = true
+html-escape.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[dev-dependencies]
+tempfile = "3"

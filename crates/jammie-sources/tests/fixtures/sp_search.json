@@ -1,0 +1,57 @@
+{
+  "tracks": {
+    "href": "https://api.spotify.com/v1/search?query=x&type=track&offset=0&limit=2",
+    "limit": 2, "next": null, "offset": 0, "previous": null, "total": 2,
+    "items": [
+      {
+        "type": "track", "id": "3IvsK8ZtvL0jA4TnD1ZJdY", "name": "Группа крови",
+        "artists": [{"type": "artist", "id": "1HcO6Ma2zhkrjEu1iGg8L2", "name": "Кино", "external_urls": {"spotify": "https://open.spotify.com/artist/1HcO6Ma2zhkrjEu1iGg8L2"}}],
+        "album": {
+          "type": "album", "album_type": "album", "id": "0iUZ2wjX1GfD4mU1q9C6aV", "name": "Группа крови", "total_tracks": 11,
+          "release_date": "1988-01-05", "release_date_precision": "day",
+          "images": [{"url": "https://i.scdn.co/image/ab67616d0000b273aaaa", "width": 640, "height": 640}, {"url": "https://i.scdn.co/image/ab67616d00001e02aaaa", "width": 300, "height": 300}],
+          "artists": [{"id": "1HcO6Ma2zhkrjEu1iGg8L2", "name": "Кино"}]
+        },
+        "duration_ms": 285000, "explicit": false, "disc_number": 1, "track_number": 1, "popularity": 70,
+        "external_ids": {"isrc": "rua108800001"},
+        "external_urls": {"spotify": "https://open.spotify.com/track/3IvsK8ZtvL0jA4TnD1ZJdY"},
+        "is_local": false
+      },
+      {
+        "type": "track", "id": "5Dcxj9ZVcN3Q8Oa0b8h3Xv", "name": "Ríma",
+        "artists": [{"id": "6UUrUCIZtQeOf8tC0WuzRy", "name": "Sigur Rós"}, {"id": "0aAa", "name": "Steindór Andersen"}],
+        "album": {"id": "1x", "name": "Rímur", "album_type": "single", "total_tracks": 2, "release_date": "2001", "release_date_precision": "year", "images": []},
+        "duration_ms": 402333, "disc_number": 1, "track_number": 2,
+        "external_ids": {}
+      }
+    ]
+  },
+  "albums": {
+    "href": "x", "limit": 2, "next": null, "offset": 0, "previous": null, "total": 2,
+    "items": [
+      {
+        "type": "album", "album_type": "compilation", "id": "7mUj5hXcO4bZf2kB4Cq2Wm", "name": "宇多田ヒカル SINGLE COLLECTION VOL.1",
+        "total_tracks": 15, "release_date": "2004-03-31", "release_date_precision": "day",
+        "artists": [{"id": "7lbSsjYACZHn1MSDXPxNF2", "name": "宇多田ヒカル"}],
+        "images": [{"url": "https://i.scdn.co/image/utada640", "width": 640, "height": 640}],
+        "external_urls": {"spotify": "https://open.spotify.com/album/7mUj5hXcO4bZf2kB4Cq2Wm"}
+      },
+      {
+        "type": "album", "album_type": "single", "id": "2Lp", "name": "Ég anda", "total_tracks": 4,
+        "release_date": "2017-05", "release_date_precision": "month",
+        "artists": [{"id": "6UUrUCIZtQeOf8tC0WuzRy", "name": "Sigur Rós"}], "images": []
+      }
+    ]
+  },
+  "artists": {
+    "href": "x", "limit": 1, "next": null, "offset": 0, "previous": null, "total": 1,
+    "items": [
+      {
+        "type": "artist", "id": "6UUrUCIZtQeOf8tC0WuzRy", "name": "Sigur Rós",
+        "followers": {"href": null, "total": 2000000}, "genres": ["icelandic rock", "post-rock"], "popularity": 60,
+        "images": [{"url": "https://i.scdn.co/image/large", "width": 640, "height": 640}, {"url": "https://i.scdn.co/image/small", "width": 160, "height": 160}],
+        "external_urls": {"spotify": "https://open.spotify.com/artist/6UUrUCIZtQeOf8tC0WuzRy"}
+      }
+    ]
+  }
+}

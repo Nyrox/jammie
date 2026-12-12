@@ -1,0 +1,151 @@
+import { useEffect, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { X } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+export interface DialogProps {
+  open: boolean;
+  onClose: () => void;
+  title?: ReactNode;
+  description?: ReactNode;
+  children?: ReactNode;
+  footer?: ReactNode;
+  size?: "sm" | "md" | "lg" | "xl";
+  className?: string;
+}
+
+const sizes = { sm: "max-w-sm", md: "max-w-lg", lg: "max-w-2xl", xl: "max-w-4xl" };
+
+export function Dialog({ open, onClose, title, description, children, footer, size = "md", className }: DialogProps) {
+  const panel = useRef<HTMLDivElement>(null);
+  const restore = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    restore.current = document.activeElement as HTMLElement | null;
+    const t = setTimeout(() => {
+      const el = panel.current?.querySelector<HTMLElement>(
+        "[autofocus], input:not([type=hidden]), textarea, select, button:not([data-close])",
+      );
+      (el ?? panel.current)?.focus();
+    }, 10);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+      } else if (e.key === "Tab" && panel.current) {
+        const f = panel.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), textarea, select, [tabindex]:not([tabindex="-1"])',
+        );
+        if (f.length === 0) return;
+        const first = f[0];
+        const last = f[f.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener("keydown", onKey, true);
+      restore.current?.focus?.();
+    };
+  }, [open, onClose]);
+
+  if (!open) return null;
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} aria-hidden />
+      <div
+        ref={panel}
+        role="dialog"
+        aria-modal="true"
+        tabIndex={-1}
+        className={cn(
+          "relative flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-2xl border border-line bg-surface shadow-2xl outline-none sm:rounded-2xl",
+          sizes[size],
+          className,
+        )}
+      >
+        {(title || description) && (
+          <div className="flex items-start gap-3 border-b border-line px-5 py-4">
+            <div className="min-w-0 flex-1">
+              {title && <h2 className="truncate text-lg font-semibold">{title}</h2>}
+              {description && <p className="mt-0.5 text-sm text-muted">{description}</p>}
+            </div>
+            <button
+              data-close
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              className="rounded-full p-1.5 text-muted hover:bg-white/10 hover:text-white"
+            >
+              <X className="size-5" />
+            </button>
+          </div>
+        )}
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        {footer && <div className="flex justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** Simple confirm dialog. */
+export function ConfirmDialog({
+  open,
+  title,
+  message,
+  confirmLabel = "Confirm",
+  danger,
+  onConfirm,
+  onClose,
+  children,
+}: {
+  open: boolean;
+  title: string;
+  message?: ReactNode;
+  confirmLabel?: string;
+  danger?: boolean;
+  onConfirm: () => void;
+  onClose: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={title}
+      size="sm"
+      footer={
+        <>
+          <button className="h-9 rounded-lg px-4 text-sm hover:bg-white/8" onClick={onClose} type="button">
+            Cancel
+          </button>
+          <button
+            type="button"
+            className={cn(
+              "h-9 rounded-lg px-4 text-sm font-semibold",
+              danger ? "bg-red-500 text-white hover:bg-red-400" : "bg-accent text-accent-fg",
+            )}
+            onClick={() => {
+              onConfirm();
+              onClose();
+            }}
+          >
+            {confirmLabel}
+          </button>
+        </>
+      }
+    >
+      {message && <div className="text-sm text-white/80">{message}</div>}
+      {children}
+    </Dialog>
+  );
+}

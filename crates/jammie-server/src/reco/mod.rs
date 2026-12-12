@@ -1,0 +1,177 @@
+//! Explainable recommendations: radio, mixes, similar artists. See docs/RECOMMENDATIONS.md.
+//!
+//! Nothing here is a black box: a radio is a seed profile (genres, artists, tags, era) plus
+//! ten named features, each scored 0..1 and multiplied by a visible weight. Tracks carry the
+//! contributions that put them in the list.
+
+pub mod mixes;
+pub mod profile;
+pub mod radio;
+pub mod similar;
+
+use std::time::{Duration, Instant};
+
+use futures::future::join_all;
+use jammie_api::*;
+use jammie_core::text;
+use jammie_sources::SearchKinds;
+use jammie_sources::matcher::{CONFIDENT, TrackQuery, resolve_track};
+
+use crate::error::Res;
+use crate::state::AppState;
+use crate::util;
+
+/// Named weight presets. Every weight is shown (and editable) in the UI.
+pub fn preset_weights(p: RadioPreset) -> RadioWeights {
+    match p {
+        RadioPreset::Balanced => RadioWeights {
+            genre: 1.0,
+            same_artist: 0.6,
+            similar_artist: 0.9,
+            co_listen: 0.7,
+            tags: 0.5,
+            rating: 0.5,
+            popularity: 0.3,
+            freshness: 0.4,
+            era: 0.3,
+            novelty: 0.3,
+        },
+        RadioPreset::Familiar => RadioWeights {
+            genre: 0.8,
+            same_artist: 1.0,
+            similar_artist: 0.6,
+            co_listen: 1.0,
+            tags: 0.5,
+            rating: 0.9,
+            popularity: 0.8,
+            freshness: 0.1,
+            era: 0.3,
+            novelty: 0.0,
+        },
+        RadioPreset::Discovery => RadioWeights {
+            genre: 1.0,
+            same_artist: 0.2,
+            similar_artist: 1.0,
+            co_listen: 0.3,
+            tags: 0.4,
+            rating: 0.2,
+            popularity: 0.0,
+            freshness: 0.6,
+            era: 0.2,
+            novelty: 1.0,
+        },
+        RadioPreset::DeepCuts => RadioWeights {
+            genre: 0.9,
+            same_artist: 0.7,
+            similar_artist: 0.7,
+            co_listen: 0.2,
+            tags: 0.4,
+            rating: 0.3,
+            popularity: -0.6,
+            freshness: 0.9,
+            era: 0.3,
+            novelty: 0.6,
+        },
+    }
+}
+
+pub fn presets() -> Vec<PresetInfo> {
+    [
+        (RadioPreset::Balanced, "Even mix of genre, artist similarity and listening history."),
+        (RadioPreset::Familiar, "Favours what you play often, rate highly and listen to together."),
+        (RadioPreset::Discovery, "Favours never-played tracks, new additions and similar artists over the seeds themselves."),
+        (RadioPreset::DeepCuts, "Penalises your most played tracks; album tracks and forgotten songs from familiar artists."),
+    ]
+    .into_iter()
+    .map(|(preset, d)| PresetInfo { preset, weights: preset_weights(preset), description: d.into() })
+    .collect()
+}
+
+/// Generate a radio: library part from the DB, plus optional remote suggestions from similar
+/// artists you don't have yet (streamed, not downloaded).
+pub async fn generate(s: &AppState, req: RadioRequest) -> Res<RadioResponse> {
+    let started = Instant::now();
+    if req.seeds.len() > 50 {
+        return Err(jammie_core::Error::invalid("at most 50 seeds").into());
+    }
+    let r = req.clone();
+    let local = s.db.read(move |c| radio::local(c, &r)).await?;
+    let mut tracks = local.tracks;
+    let mut filtered = local.filtered;
+
+    if req.include_remote.unwrap_or(false) && !local.remote_artists.is_empty() {
+        let size = req.size.unwrap_or(radio::DEFAULT_SIZE).clamp(1, radio::MAX_SIZE) as usize;
+        let want = (size / 6).clamp(1, 10);
+        match tokio::time::timeout(Duration::from_secs(20), remote_suggestions(s, &local.remote_artists, want, &local.weights, local.random_seed)).await {
+            Ok(remote) => {
+                if !remote.is_empty() {
+                    // Interleave: one remote track every `step` library tracks, keeping the total size.
+                    let step = (tracks.len() / (remote.len() + 1)).max(2);
+                    let mut out = Vec::with_capacity(tracks.len() + remote.len());
+                    let mut rem = remote.into_iter();
+                    for (i, t) in tracks.into_iter().enumerate() {
+                        out.push(t);
+                        if (i + 1) % step == 0
+                            && let Some(r) = rem.next()
+                        {
+                            out.push(r);
+                        }
+                    }
+                    out.extend(rem);
+                    out.truncate(size.max(out.len().min(size + want)));
+                    tracks = out;
+                }
+            }
+            Err(_) => filtered.push(FilterCount { reason: "remote suggestions timed out".into(), count: 1 }),
+        }
+    }
+
+    Ok(RadioResponse {
+        title: local.title,
+        tracks,
+        explain: RadioExplain {
+            profile: local.profile,
+            weights: local.weights,
+            candidates: local.candidates,
+            filtered,
+            took_ms: started.elapsed().as_millis() as i32,
+        },
+    })
+}
+
+async fn remote_suggestions(s: &AppState, artists: &[(String, f32, String)], want: usize, w: &RadioWeights, seed: i64) -> Vec<RadioTrack> {
+    let integ = s.integrations.get(&s.settings);
+    let sources = integ.sources.clone();
+    let lastfm = integ.meta.lastfm.clone();
+    let jobs = artists.iter().take(want + 2).map(|(name, score, why)| {
+        let sources = sources.clone();
+        let lastfm = lastfm.clone();
+        async move {
+            // Pick one of the artist's best-known tracks (Last.fm), else whatever the provider ranks first.
+            let picked: Option<RemoteTrack> = if let Some(lfm) = lastfm.as_ref() {
+                let top = lfm.artist_top_tracks(name, 5).await.ok()?;
+                if top.is_empty() {
+                    return None;
+                }
+                let idx = (util::unit_rand(seed, name) * top.len().min(5) as f64) as usize;
+                let t = &top[idx.min(top.len() - 1)];
+                let q = TrackQuery { title: t.name.clone(), artist: t.artist.clone(), duration_ms: t.duration_ms, ..Default::default() };
+                let found = resolve_track(&sources, &q, &[], 1).await.ok()?;
+                found.into_iter().find(|r| r.score >= CONFIDENT).map(|r| r.track)
+            } else {
+                let key = text::match_key(name);
+                let providers = sources.enabled();
+                let p = sources.priority().into_iter().find(|p| *p != RemoteProvider::Spotify && providers.contains(p))?;
+                let res = sources.search(p, name, SearchKinds::TRACKS, 10).await.ok()?;
+                res.tracks.into_iter().find(|t| t.streamable && text::match_key(&t.artist).contains(&key))
+            };
+            let t = picked?;
+            let sim = Reason { feature: "similar_artist".into(), label: why.clone(), contribution: w.similar_artist * score, value: *score };
+            let nov = Reason { feature: "novelty".into(), label: "Not in your library (streamed)".into(), contribution: w.novelty, value: 1.0 };
+            Some(RadioTrack { track: None, remote: Some(t), score: sim.contribution + nov.contribution, reasons: vec![sim, nov] })
+        }
+    });
+    let mut out: Vec<RadioTrack> = join_all(jobs).await.into_iter().flatten().collect();
+    out.truncate(want);
+    out
+}

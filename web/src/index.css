@@ -1,0 +1,147 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-accent: var(--jm-accent);
+  --color-accent-soft: var(--jm-accent-soft);
+  --color-accent-fg: var(--jm-accent-fg);
+  --color-bg: #0b0b10;
+  --color-surface: #13121a;
+  --color-surface-2: #1b1a24;
+  --color-surface-3: #24222f;
+  --color-line: #2c2a38;
+  --color-muted: #9a97ab;
+  --color-faint: #6b6880;
+  --font-sans:
+    "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial,
+    "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Noto Sans CJK JP", "Noto Sans JP",
+    "Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK KR", "Malgun Gothic",
+    "Noto Sans Arabic", "Segoe UI Arabic", "Noto Sans Hebrew", "Noto Sans Devanagari", "Nirmala UI",
+    "Noto Sans Thai", "Leelawadee UI", "Noto Sans Georgian", "Noto Sans Armenian", sans-serif,
+    "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
+}
+
+:root {
+  --jm-accent: #a78bfa;
+  --jm-accent-soft: color-mix(in oklab, var(--jm-accent) 22%, transparent);
+  --jm-accent-fg: #0b0b10;
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: #ecebf3;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overscroll-behavior: none;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #3a3848 transparent;
+}
+
+::selection {
+  background: var(--jm-accent-soft);
+}
+
+:focus-visible {
+  outline: 2px solid var(--jm-accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Text that may be in any script. */
+.bidi {
+  unicode-bidi: plaintext;
+}
+
+input[type="range"].jm-range {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  height: 16px;
+  cursor: pointer;
+}
+input[type="range"].jm-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--jm-accent) 0%,
+    var(--jm-accent) var(--fill, 0%),
+    #3a3848 var(--fill, 0%),
+    #3a3848 100%
+  );
+}
+input[type="range"].jm-range::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: #3a3848;
+}
+input[type="range"].jm-range::-moz-range-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--jm-accent);
+}
+input[type="range"].jm-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.5);
+}
+input[type="range"].jm-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+}
+
+@keyframes jm-eq {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+.jm-eq span {
+  display: inline-block;
+  width: 3px;
+  margin: 0 1px;
+  height: 12px;
+  background: var(--jm-accent);
+  transform-origin: bottom;
+  animation: jm-eq 0.9s ease-in-out infinite;
+}
+.jm-eq span:nth-child(2) {
+  animation-delay: -0.3s;
+}
+.jm-eq span:nth-child(3) {
+  animation-delay: -0.6s;
+}
+.jm-eq.paused span {
+  animation-play-state: paused;
+}
+
+.hide-scrollbar {
+  scrollbar-width: none;
+}
+.hide-scrollbar::-webkit-scrollbar {
+  display: none;
+}

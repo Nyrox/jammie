@@ -1,0 +1,129 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router";
+import { Dices, Disc3, LayoutGrid, List } from "lucide-react";
+import { api } from "@/api/endpoints";
+import { qk } from "@/api/queryClient";
+import type { AlbumSort, AlbumSummary } from "@/api/types";
+import { useOffline } from "@/stores/net";
+import { useDownloads } from "@/stores/downloads";
+import { useUi } from "@/stores/ui";
+import { offlineAlbums } from "@/offline/library";
+import { playAlbum } from "@/lib/playback";
+import { albumTypeLabel, formatLongDuration, plural, relativeTime } from "@/lib/format";
+import { useLiveQuery } from "@/components/layout/useLiveQuery";
+import { AlbumCard } from "@/components/library/Cards";
+import { FilterBox, LetterBar, SortControls } from "@/components/library/ListControls";
+import { VirtualGrid, VirtualList } from "@/components/library/VirtualGrid";
+import { useInfiniteList, useListParams } from "@/components/library/useInfiniteList";
+import { ProviderBadges, QualityBadge } from "@/components/library/Badges";
+import { useMenus } from "@/components/menus/menus";
+import { IconButton } from "@/components/ui/Button";
+import { Cover, Empty, ErrorState, Loading, PageHeader, Rating } from "@/components/ui/Misc";
+import { setRating } from "@/offline/actions";
+
+const SORTS: { value: AlbumSort; label: string }[] = [
+  { value: "title", label: "Title" },
+  { value: "artist", label: "Artist" },
+  { value: "year", label: "Year" },
+  { value: "added", label: "Recently added" },
+  { value: "played", label: "Most played" },
+  { value: "last_played", label: "Recently played" },
+  { value: "rating", label: "Rating" },
+  { value: "duration", label: "Duration" },
+  { value: "random", label: "Random" },
+];
+
+export function AlbumsPage() {
+  const offline = useOffline();
+  const p = useListParams<AlbumSort>("artist");
+  const view = useUi((s) => s.albumView);
+  const params = { sort: p.sort, order: p.order, q: p.q || undefined, letter: p.letter ?? undefined, seed: p.sort === "random" ? p.seed : undefined, limit: 120 };
+  const list = useInfiniteList(qk.albums(params), (cursor) => api.albums.list({ ...params, cursor }), !offline);
+  const letterSort = p.sort === "title" || p.sort === "artist";
+  const letters = useQuery({
+    queryKey: qk.albumLetters({ q: p.q, sort: p.sort }),
+    queryFn: () => api.albums.letters({ q: p.q || undefined, sort: p.sort }),
+    enabled: !offline && letterSort,
+    staleTime: 5 * 60_000,
+  });
+  const downloaded = useDownloads((s) => s.downloaded);
+  const offSort = p.sort === "title" || p.sort === "artist" || p.sort === "year" || p.sort === "added" ? p.sort : "added";
+  const offlineItems = useLiveQuery(() => offlineAlbums({ q: p.q, downloadedOnly: downloaded }, offSort), [p.q, downloaded, offSort], offline);
+  const items = offline ? (offlineItems ?? []) : list.items;
+  const total = offline ? items.length : list.total;
+
+  return (
+    <div>
+      <PageHeader
+        title="Albums"
+        subtitle={total != null ? plural(total, "album") : undefined}
+        actions={
+          <>
+            {p.sort === "random" && (
+              <IconButton label="Reshuffle" onClick={p.reshuffle}>
+                <Dices className="size-4" />
+              </IconButton>
+            )}
+            <SortControls options={SORTS} sort={p.sort} order={p.order} onChange={p.setSort} />
+            <IconButton label={view === "grid" ? "List view" : "Grid view"} onClick={() => useUi.getState().setAlbumView(view === "grid" ? "list" : "grid")}>
+              {view === "grid" ? <List className="size-4" /> : <LayoutGrid className="size-4" />}
+            </IconButton>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3">
+          <FilterBox value={p.q} onChange={p.setQ} placeholder="Filter albums… e.g. year:1990..1999 type:ep is:lossless" />
+          {!offline && letterSort && <LetterBar index={letters.data} value={p.letter} onChange={p.setLetter} />}
+        </div>
+      </PageHeader>
+      {!offline && list.query.isPending ? (
+        <Loading />
+      ) : !offline && list.query.isError ? (
+        <ErrorState error={list.query.error} retry={() => void list.query.refetch()} />
+      ) : items.length === 0 ? (
+        <Empty icon={<Disc3 className="size-10" />} title="No albums">
+          {p.q || p.letter ? "Nothing matches this filter." : offline ? "Nothing downloaded on this device." : "Import some music to get started."}
+        </Empty>
+      ) : view === "grid" ? (
+        <VirtualGrid items={items} getKey={(a) => a.id} onEndReached={list.loadMore} render={(a) => <AlbumCard album={a} />} />
+      ) : (
+        <VirtualList items={items} rowHeight={60} getKey={(a) => a.id} onEndReached={list.loadMore} render={(a) => <AlbumRow a={a} />} />
+      )}
+      {list.query.isFetchingNextPage && <Loading label="Loading more…" className="py-6" />}
+    </div>
+  );
+}
+
+export function AlbumRow({ a }: { a: AlbumSummary }) {
+  const menus = useMenus();
+  return (
+    <div
+      className="group flex h-[56px] items-center gap-3 rounded-md px-2 text-sm hover:bg-white/6"
+      onContextMenu={(e) => menus.album(e, a)}
+      onDoubleClick={() => void playAlbum(a.id)}
+    >
+      <Cover hash={a.cover} alt={a.title} seed={a.id} size={64} className="size-11 shrink-0" rounded="rounded" />
+      <div className="min-w-0 flex-[3]">
+        <Link to={`/albums/${a.id}`} dir="auto" className="block truncate font-medium hover:underline">
+          {a.title}
+        </Link>
+        <div dir="auto" className="truncate text-xs text-muted">
+          {a.artist_credit}
+        </div>
+      </div>
+      <div className="hidden w-20 shrink-0 text-muted md:block">{a.year ?? ""}</div>
+      <div className="hidden w-24 shrink-0 text-xs text-muted lg:block">{albumTypeLabel(a.album_type)}</div>
+      <div className="hidden shrink-0 items-center gap-1 lg:flex">
+        <QualityBadge q={a.quality} compact />
+        <ProviderBadges providers={a.providers} max={2} />
+      </div>
+      <div className="hidden shrink-0 md:block" onClick={(e) => e.stopPropagation()}>
+        <Rating size="sm" value={a.rating} onChange={(v) => void setRating("album", a.id, v)} />
+      </div>
+      <div className="hidden w-24 shrink-0 text-right text-xs text-muted xl:block">{relativeTime(a.added_at)}</div>
+      <div className="w-20 shrink-0 text-right text-xs text-muted tabular-nums">
+        {a.track_count} · {formatLongDuration(a.duration_ms)}
+      </div>
+    </div>
+  );
+}

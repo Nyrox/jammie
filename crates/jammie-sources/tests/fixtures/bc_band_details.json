@@ -1,0 +1,180 @@
+{
+ "id": 1809843359,
+ "name": "Кино",
+ "bio_image_id": 16508867,
+ "bio_image_width": 600,
+ "bio_image_height": 399,
+ "bio": "Soviet rock-group. \nFormed in 1981 in Leningrad (USSR) \n. Viktor Tsoy died in car accident on 15th of August 1990 and the group was disbanded.\nNumber one rock group from Russia",
+ "bandcamp_url": "https://kinogroup.bandcamp.com",
+ "sites": [],
+ "discography": [
+  {
+   "item_id": 3788283044,
+   "item_type": "album",
+   "artist_name": null,
+   "band_name": "Кино",
+   "title": "46",
+   "art_id": 651227276,
+   "release_date": "12 Dec 2025 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 1809843359
+  },
+  {
+   "item_id": 3647305890,
+   "item_type": "album",
+   "artist_name": null,
+   "band_name": "Кино",
+   "title": "45",
+   "art_id": 2792773511,
+   "release_date": "05 May 2024 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 1809843359
+  },
+  {
+   "item_id": 4026494087,
+   "item_type": "album",
+   "artist_name": null,
+   "band_name": "Кино",
+   "title": "Жёлтые Воды. Акустика 1987",
+   "art_id": 102194513,
+   "release_date": "02 Feb 2024 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 1809843359
+  },
+  {
+   "item_id": 81420699,
+   "item_type": "album",
+   "artist_name": null,
+   "band_name": "Кино",
+   "title": "Это не любовь",
+   "art_id": 3746413367,
+   "release_date": "15 Feb 2023 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 1809843359
+  },
+  {
+   "item_id": 2353607886,
+   "item_type": "album",
+   "artist_name": null,
+   "band_name": "Кино",
+   "title": "Последний герой",
+   "art_id": 3472710160,
+   "release_date": "16 Jan 2023 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 1809843359
+  },
+  {
+   "item_id": 2625522571,
+   "item_type": "album",
+   "artist_name": null,
+   "band_name": "Кино",
+   "title": "Ночь",
+   "art_id": 1129876052,
+   "release_date": "12 May 2022 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 1809843359
+  },
+  {
+   "item_id": 626010667,
+   "item_type": "album",
+   "artist_name": null,
+   "band_name": "Кино",
+   "title": "Концерт «Спасём мир»",
+   "art_id": 1482669052,
+   "release_date": "01 Jan 2022 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 1809843359
+  },
+  {
+   "item_id": 3295621649,
+   "item_type": "album",
+   "artist_name": null,
+   "band_name": "Кино",
+   "title": "Кинохроники",
+   "art_id": 1795214519,
+   "release_date": "10 Oct 2021 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 1809843359
+  },
+  {
+   "item_id": 549669932,
+   "item_type": "album",
+   "artist_name": null,
+   "band_name": "Кино",
+   "title": "Кино",
+   "art_id": 3585339111,
+   "release_date": "12 Jan 2021 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 1809843359
+  },
+  {
+   "item_id": 4247538194,
+   "item_type": "album",
+   "artist_name": null,
+   "band_name": "Кино",
+   "title": "Любовь — это не шутка",
+   "art_id": 2282573741,
+   "release_date": "25 Jul 2020 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 1809843359
+  },
+  {
+   "item_id": 1973074594,
+   "item_type": "album",
+   "artist_name": null,
+   "band_name": "Кино",
+   "title": "Звезда По Имени Солнце",
+   "art_id": 3538772258,
+   "release_date": "11 Mar 2020 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 1809843359
+  },
+  {
+   "item_id": 263968925,
+   "item_type": "album",
+   "artist_name": null,
+   "band_name": "Кино",
+   "title": "Группа Крови",
+   "art_id": 600216672,
+   "release_date": "02 Feb 2020 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 1809843359
+  },
+  {
+   "item_id": 1865963445,
+   "item_type": "album",
+   "artist_name": null,
+   "band_name": "Кино",
+   "title": "Maman",
+   "art_id": 1267634881,
+   "release_date": "02 Jun 2019 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 1809843359
+  },
+  {
+   "item_id": 1747282736,
+   "item_type": "album",
+   "artist_name": null,
+   "band_name": "Кино",
+   "title": "Атаман",
+   "art_id": 1734772442,
+   "release_date": "01 Jan 2018 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 1809843359
+  },
+  {
+   "item_id": 757153834,
+   "item_type": "album",
+   "artist_name": null,
+   "band_name": "Кино",
+   "title": "Le Dernier Des Héros",
+   "art_id": 1933046522,
+   "release_date": "02 Feb 1989 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 1809843359
+  }
+ ],
+ "location": "Saint Petersburg, Russia",
+ "header_image_id": null,
+ "artists": []
+}

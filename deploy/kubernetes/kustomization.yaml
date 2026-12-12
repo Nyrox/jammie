@@ -1,0 +1,18 @@
+# kubectl apply -k deploy/kubernetes   (after creating the secret, see secret.example.yaml)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: jammie
+labels:
+  - pairs:
+      app.kubernetes.io/name: jammie
+    includeSelectors: true
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - statefulset.yaml
+  - service.yaml
+  - ingress.yaml
+images:
+  - name: jammie
+    newName: ghcr.io/your-org/jammie # change to where you push the image
+    newTag: latest

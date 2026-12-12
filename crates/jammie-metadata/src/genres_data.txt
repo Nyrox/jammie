@@ -1,0 +1,669 @@
+Rock | rock music, rock & roll music
+  Alternative Rock | alt rock, alt-rock, alternative, alternative rock music
+    Britpop | brit pop
+      Post-Britpop
+    Grunge | seattle sound
+      Post-Grunge
+    Indie Rock | indie, indie rock music, indie guitar
+      Slacker Rock
+      Math Rock | mathrock
+      Lo-Fi Indie | lo-fi rock, lofi indie
+      Garage Rock Revival
+      Post-Punk Revival | new rock revolution
+      Dance-Punk | dance punk, disco punk
+      Indie Surf
+    Shoegaze | shoegazing, shoegazer, nu gaze, nugaze, shoegaze revival
+    Dream Pop | dreampop, dream-pop
+    Noise Pop
+    Emo | emocore, emo rock
+      Midwest Emo | twinkly emo
+      Screamo | skramz
+      Emo Pop
+      Emo Revival
+    Madchester | baggy
+    Neo-Psychedelia | neo psychedelia, neopsychedelia
+    Slowcore | sadcore
+    College Rock
+    Paisley Underground
+    Post-Rock | postrock, post rock
+  Art Rock
+    Progressive Rock | prog, prog rock, progressive
+      Symphonic Prog | symphonic progressive rock
+      Canterbury Scene
+      Neo-Prog | neo prog
+      Krautrock | kosmische musik, kosmische, kraut rock
+      Zeuhl
+      Avant-Prog | avant prog
+      Rock in Opposition | rio
+      Eclectic Prog
+      Heavy Prog
+    Glam Rock | glam
+    Experimental Rock | avant-rock
+      Noise Rock
+      No Wave
+    Chamber Rock
+  Hard Rock
+    Arena Rock | aor, album oriented rock
+    Stoner Rock | stoner
+      Desert Rock | desert sound
+    Sleaze Rock
+  Blues Rock
+    Boogie Rock
+  Folk Rock
+    Celtic Rock
+    British Folk Rock
+  Garage Rock | garage, 60s garage
+    Freakbeat
+    Garage Punk
+  Psychedelic Rock | psychedelic, psych, psych rock, psychedelia
+    Acid Rock
+    Space Rock
+    Heavy Psych
+  Rock & Roll | rock and roll, rock'n'roll, rock n roll, rock n' roll
+    Rockabilly
+      Psychobilly
+    Doo-Wop | doo wop, doowop
+  Pop Rock | pop/rock, pop-rock
+    Power Pop | powerpop
+    Jangle Pop | jangle
+    Soft Rock
+      Yacht Rock
+  Southern Rock
+  Heartland Rock
+  Roots Rock
+  Surf Rock | surf, surf music
+  Beat Music | merseybeat, british invasion, beat
+  Instrumental Rock
+  Jam Band | jam bands, jam rock
+  Comedy Rock
+  Christian Rock
+  Funk Rock
+  J-Rock | japanese rock, jrock
+    Visual Kei | visual-kei
+  Anatolian Rock
+  Rock Opera
+  Latin Rock | rock en espanol, rock en español
+Metal | heavy metal music, metal music
+  Heavy Metal | heavy metal, classic metal, traditional heavy metal
+    NWOBHM | new wave of british heavy metal
+    Power Metal
+      Symphonic Power Metal
+    Speed Metal
+    Glam Metal | hair metal, pop metal
+    US Power Metal
+  Doom Metal | doom
+    Stoner Metal
+    Sludge Metal | sludge
+    Funeral Doom Metal | funeral doom
+    Drone Metal | drone doom
+    Death-Doom Metal | death doom, death/doom
+    Traditional Doom Metal | epic doom metal
+    Gothic Metal | goth metal
+  Thrash Metal | thrash
+    Crossover Thrash | crossover
+  Death Metal | death
+    Melodic Death Metal | melodeath, melodic death
+    Technical Death Metal | tech death, technical death
+    Brutal Death Metal | brutal death
+    Progressive Death Metal
+    Old School Death Metal | osdm
+  Black Metal | black
+    Atmospheric Black Metal
+    Depressive Black Metal | dsbm, depressive suicidal black metal
+    Blackgaze | post-black metal, post black metal
+    Symphonic Black Metal
+    Raw Black Metal
+    Melodic Black Metal
+  Progressive Metal | prog metal
+    Djent
+  Alternative Metal | alt metal, alt-metal
+    Nu Metal | nu-metal, numetal
+    Rap Metal
+  Metalcore
+    Melodic Metalcore
+    Deathcore
+    Mathcore
+    Nu Metalcore
+  Post-Metal | atmospheric sludge metal, post metal
+  Grindcore | grind
+    Goregrind
+    Deathgrind
+    Cybergrind
+  Symphonic Metal
+  Folk Metal
+    Viking Metal
+    Pagan Metal
+    Celtic Metal
+  Industrial Metal
+    Neue Deutsche Härte | ndh, neue deutsche harte
+  Groove Metal
+  Avant-Garde Metal | avantgarde metal
+  Kawaii Metal | idol metal
+Punk | punk rock, punk music
+  Hardcore Punk | hardcore, hc, hardcore punk rock
+    Post-Hardcore | post hardcore
+    Melodic Hardcore
+    Powerviolence | power violence
+    Crust Punk | crust
+    D-Beat | dbeat
+    Youth Crew
+    Metallic Hardcore
+  Pop Punk | pop-punk
+    Skate Punk
+    Easycore
+  Post-Punk | post punk, postpunk
+    Gothic Rock | goth, goth rock, gothic
+      Deathrock
+    Coldwave | cold wave
+  Anarcho-Punk | anarcho punk
+  Oi! | oi, street punk oi
+  Street Punk
+  Ska Punk | ska-punk
+  Folk Punk
+  Horror Punk
+  Riot Grrrl | riot grrl
+  Proto-Punk | protopunk
+  Celtic Punk
+  Art Punk
+  Egg Punk
+Pop | pop music
+  Art Pop | art-pop
+    Chamber Pop
+    Baroque Pop
+  Synth-Pop | synthpop, synth pop, technopop, techno-pop
+    Electropop | electro pop, electro-pop
+    Futurepop
+    Minimal Synth | minimal wave
+  Dance-Pop | dance pop
+    Teen Pop
+    Bubblegum Dance
+  Indie Pop | indie pop music, alternative pop, alt pop, alt-pop
+    Twee Pop | twee
+    C86
+    Bedroom Pop
+    Indietronica | indie electronic, indie electronica
+  Sophisti-Pop
+  Sunshine Pop
+  Bubblegum | bubblegum pop
+  Psychedelic Pop
+  Adult Contemporary | ac, soft pop
+  Traditional Pop | vocal pop, standards, traditional pop music
+  Hyperpop | hyper pop
+    Digicore
+    Glitchcore
+  Hypnagogic Pop
+  New Wave | new wave music
+  Folk Pop | folk-pop
+  Pop Soul | pop-soul
+  J-Pop | japanese pop, jpop, j pop
+    City Pop | citypop
+    Shibuya-kei | shibuya kei
+    Japanese Idol Pop | idol, j-idol, idol pop
+    Anison | anime, anime song, anime music
+    Kayōkyoku | kayokyoku
+  K-Pop | korean pop, kpop, k pop
+  C-Pop | chinese pop
+    Mandopop | mandarin pop
+    Cantopop | cantonese pop
+  Schlager | schlager music
+  Yé-yé | ye-ye, yeye
+  Chanson Pop
+  Turkish Pop
+  Arabic Pop | arab pop
+  Filmi | bollywood, bollywood music, indian film music
+  Europop | euro pop
+  Pop Rap | pop-rap
+  Christmas Pop
+  Novelty
+Electronic | electronica, electronic music, electro music
+  House | house music
+    Deep House
+    Tech House
+    Progressive House | prog house
+    Acid House
+    Chicago House
+    Electro House
+      Big Room House | big room
+      Complextro
+    French House | filter house, french touch
+    Future House
+    Tropical House
+    Microhouse | minimal house
+    Afro House
+    Lo-Fi House | outsider house
+    Bass House
+    Hard House
+    Ambient House
+    Disco House
+    Garage House | new jersey house
+  Techno | techno music
+    Detroit Techno
+    Minimal Techno
+    Acid Techno
+    Hard Techno
+    Dub Techno
+    Industrial Techno
+    Ambient Techno
+    Melodic Techno
+  Trance | trance music
+    Progressive Trance
+    Uplifting Trance | epic trance
+    Psytrance | psychedelic trance, psy-trance, psy trance
+      Goa Trance | goa
+      Dark Psytrance | darkpsy
+    Vocal Trance
+    Hard Trance
+  Drum and Bass | drum & bass, dnb, d&b, drum n bass, drum'n'bass, drumandbass
+    Liquid Funk | liquid drum and bass, liquid dnb, liquid
+    Neurofunk | neuro
+    Jump-Up | jump up
+    Jungle | ragga jungle
+    Halftime
+  Breakbeat | breaks
+    Big Beat
+    Nu Skool Breaks
+    Breakcore
+  UK Garage | ukg, uk garage music
+    2-Step | 2 step, two-step
+    Speed Garage
+    UK Funky
+    Bassline | bassline house
+    Future Garage
+  Dubstep
+    Brostep
+    Riddim Dubstep | riddim
+  Bass Music | uk bass
+    Footwork | juke
+    Wonky
+    Future Bass
+    EDM Trap | trap edm, hybrid trap
+    Jersey Club
+    Deconstructed Club
+  Electro | electro-funk, electrofunk
+    Electroclash
+  Downtempo | chill out, chillout, chill-out, downbeat
+    Trip Hop | trip-hop, triphop
+    Chillwave | glo-fi
+    Nu Jazz | nu-jazz, jazztronica
+    Ambient Pop
+    Balearic | balearic beat
+  Ambient | ambient music
+    Dark Ambient
+    Space Ambient
+    Drone | drone music
+    Tribal Ambient
+    Ambient Dub
+    Lowercase
+  IDM | intelligent dance music, braindance
+    Glitch
+    Glitch Hop
+  Synthwave | retrowave, outrun, synth wave
+    Darksynth
+    Vaporwave
+      Future Funk
+      Mallsoft
+  Progressive Electronic | berlin school
+  EDM | electronic dance music
+  Hardcore Techno | gabber, gabba, hardcore edm
+    Happy Hardcore
+    Hardstyle
+    Frenchcore
+    Speedcore
+  Eurodance | euro dance, euro-dance
+  Italo Disco | italo-disco, italo
+  Hi-NRG | hi nrg, high energy
+  Nu-Disco | nu disco, nudisco
+  Chiptune | 8-bit, 8bit, bitpop, chip music
+  Witch House
+  Leftfield
+  Moombahton
+  Amapiano
+  Electro Swing
+Hip Hop | hip-hop, hiphop, rap, hip hop music, rap music, hip hop/rap
+  Boom Bap | boom-bap
+  East Coast Hip Hop | east coast rap, east coast
+  West Coast Hip Hop | west coast rap, west coast
+    G-Funk | g funk
+    Gangsta Rap | gangsta, gangster rap
+  Southern Hip Hop | dirty south, southern rap
+    Trap | trap music, trap rap
+      Drill | drill music
+        UK Drill
+        Brooklyn Drill
+      Rage
+      Plugg | pluggnb
+    Crunk
+    Memphis Rap
+    Bounce | new orleans bounce
+    Chopped and Screwed | chopped & screwed, screwed
+  Conscious Hip Hop | conscious rap, conscious
+  Jazz Rap | jazz hip hop, jazz-hop, jazzhop
+  Abstract Hip Hop
+  Alternative Hip Hop | alternative rap, alt hip hop, alt-rap
+  Experimental Hip Hop
+  Instrumental Hip Hop | beats, instrumental rap
+  Lo-Fi Hip Hop | lofi hip hop, lo-fi hip-hop, chillhop, lo-fi beats, lofi beats, lofi
+  Cloud Rap
+  Emo Rap
+  Hardcore Hip Hop | hardcore rap
+    Horrorcore
+  Political Hip Hop
+  Grime
+  UK Hip Hop | uk rap, british hip hop, british rap
+  French Hip Hop | rap francais, rap français, french rap
+  German Hip Hop | deutschrap, german rap, deutscher hip hop
+  Japanese Hip Hop | j-rap, japanese rap
+  Korean Hip Hop | k-rap, k-hip hop, korean rap
+  Latin Hip Hop
+  Turntablism
+  Phonk | drift phonk
+  Old School Hip Hop | old school rap, old school
+  Golden Age Hip Hop
+  Christian Hip Hop
+  Nerdcore
+R&B | rnb, r'n'b, rhythm and blues, rhythm & blues, r and b
+  Contemporary R&B | contemporary rnb, modern r&b
+    Alternative R&B | alt r&b, alt-r&b, pbr&b, alternative rnb
+    Neo-Soul | neo soul, neosoul, nu soul
+    New Jack Swing | new jack
+    Quiet Storm
+    Hip Hop Soul
+  Soul | soul music
+    Northern Soul
+    Southern Soul | memphis soul
+    Motown | motown sound
+    Philly Soul | philadelphia soul
+    Psychedelic Soul
+    Blue-Eyed Soul | blue eyed soul
+    Smooth Soul
+    Chicago Soul
+    Deep Soul
+    Retro Soul | soul revival
+  Funk | funk music
+    P-Funk | p funk, parliament funk
+    Disco
+      Post-Disco
+      Boogie
+      Euro-Disco | eurodisco
+    Go-Go | go go
+    Synth Funk
+  Gospel Soul
+Jazz | jazz music
+  Bebop | bop, be-bop
+  Hard Bop | hardbop
+  Cool Jazz | west coast jazz
+  Modal Jazz
+  Free Jazz
+    Avant-Garde Jazz | avant-jazz, avant garde jazz
+  Spiritual Jazz
+  Jazz Fusion | fusion, jazz-rock, jazz rock
+  Smooth Jazz
+  Swing | swing music
+    Big Band
+  Dixieland | trad jazz, new orleans jazz, traditional jazz
+    Ragtime
+  Vocal Jazz | jazz vocals
+  Latin Jazz
+    Afro-Cuban Jazz
+  Soul Jazz
+  Acid Jazz
+  Post-Bop
+  Third Stream
+  Jazz-Funk | jazz funk
+  Gypsy Jazz | jazz manouche, manouche
+  Contemporary Jazz
+  Chamber Jazz
+  Ethio-Jazz | ethiojazz, ethiopian jazz
+  ECM Jazz | ecm style jazz
+  Jazz Pop
+Blues | blues music
+  Delta Blues
+  Chicago Blues
+  Electric Blues
+  Country Blues
+  Texas Blues
+  Jump Blues
+  Desert Blues | tishoumaren, assouf, tuareg rock
+  Soul Blues
+  British Blues
+  Hill Country Blues
+  Piedmont Blues
+  Acoustic Blues
+Country | country music, country & western, country and western
+  Americana
+  Alt-Country | alternative country, alt country, insurgent country
+  Bluegrass
+    Progressive Bluegrass | newgrass
+  Outlaw Country
+  Country Pop
+  Country Rock
+  Honky Tonk | honky-tonk
+  Nashville Sound
+  Bakersfield Sound
+  Western Swing
+  Contemporary Country | modern country
+    Bro-Country | bro country
+  Traditional Country
+  Red Dirt
+  Cowpunk
+  Neotraditional Country | neo-traditional country
+Folk | folk music
+  Contemporary Folk
+    Indie Folk | indie-folk
+    Anti-Folk | antifolk
+    Freak Folk | new weird america
+    Chamber Folk
+    Psychedelic Folk | psych folk, psych-folk, acid folk
+    Folktronica
+    Neofolk | apocalyptic folk
+    Stomp and Holler
+  Singer-Songwriter | singer/songwriter, singer songwriter, songwriter
+  Folk Revival | american folk revival
+  Traditional Folk | traditional, traditional folk music
+    Celtic | celtic music, celtic folk
+    Irish Folk | irish traditional, irish
+    Scottish Folk
+    Nordic Folk
+    Sea Shanties | shanty, sea shanty
+    English Folk
+    Appalachian Folk
+  Chanson | french chanson, chanson francaise, chanson française
+  Fado
+  Flamenco
+    Nuevo Flamenco
+  Rebetiko
+  Klezmer
+  American Primitivism | american primitive guitar, american primitive
+  Progressive Folk
+  Enka
+  Nueva Canción | nueva cancion
+  Canzone d'autore | cantautori
+Latin | latin music, latino
+  Reggaeton | reggaetón, reggaeton music
+  Latin Pop
+  Latin Trap
+  Salsa
+  Cumbia
+    Digital Cumbia | nu-cumbia
+    Cumbia Villera
+  Bachata
+  Merengue
+  Bolero
+  Son Cubano | son
+  Mambo
+  Cha-cha-chá | cha cha cha
+  Tango
+    Nuevo Tango | neotango, electrotango
+  Regional Mexican | musica mexicana, música mexicana, mexican
+    Mariachi
+    Banda
+    Norteño | norteno
+    Corridos | corridos tumbados, corrido
+    Ranchera
+  Brazilian Music | brazilian
+    MPB | musica popular brasileira, música popular brasileira
+    Bossa Nova | bossanova
+    Samba
+    Tropicália | tropicalia
+    Baile Funk | funk carioca, brazilian funk, funk brasileiro
+    Sertanejo
+    Forró | forro
+    Axé | axe
+    Pagode
+  Latin Alternative | latin indie
+  Vallenato
+  Dembow
+Reggae | reggae music
+  Roots Reggae | roots
+  Dub | dub reggae
+  Dancehall
+  Ska
+    2 Tone | two tone, two-tone
+    Third Wave Ska
+  Rocksteady
+  Lovers Rock
+  Ragga | raggamuffin
+  Reggae Fusion
+Caribbean | caribbean music
+  Calypso
+  Soca
+  Zouk
+  Kompa | konpa, compas
+  Mento
+Regional Music | world, world music, worldbeat, world beat, international
+  African Music | african
+    Afrobeat | afro beat, afro-beat
+    Afrobeats | afropop, afro pop, afro-pop, naija
+    Highlife
+    Gqom
+    Kwaito
+    Soukous | congolese rumba, rumba congolaise
+    Mbalax
+    Jùjú | juju
+    Gnawa
+    Raï | rai
+    Mbaqanga
+    Bongo Flava
+    Kuduro
+    Afro-Funk | afrofunk
+  Asian Music
+    Gamelan
+    Dangdut
+    Bhangra
+    Qawwali
+    Gagaku
+    Chinese Traditional | chinese traditional music, guoyue
+    Throat Singing | tuvan throat singing, khoomei
+    Min'yō | minyo
+    Pansori
+    Thai Pop | t-pop
+    V-Pop | vietnamese pop
+    OPM | original pilipino music
+  Middle Eastern Music | middle eastern
+    Arabic Classical | arabic music, tarab
+    Arabesk
+    Turkish Folk | turkish folk music
+    Persian Classical | persian music
+    Mizrahi
+    Khaleeji
+    Dabke
+  European Folk Music
+    Balkan Brass | balkan
+    Polka
+    Turbo-Folk | turbofolk
+    Chalga
+    Manele
+    Sevdalinka
+  Hawaiian | hawaiian music, slack-key guitar
+Classical | classical music, klassik, art music
+  Medieval | medieval music
+  Renaissance | renaissance music
+  Baroque | baroque music
+  Classical Period | viennese classicism, classicism
+  Romantic | romanticism, romantic era, romantic classical
+  Modern Classical | 20th century classical, 20th century, modern composition
+    Minimalism | minimal music, minimalist
+    Post-Minimalism | postminimalism
+    Serialism | twelve-tone, dodecaphony
+    Impressionism | impressionist
+    Neoclassicism
+    Expressionism
+  Contemporary Classical | contemporary composition, new music
+    Holy Minimalism | sacred minimalism
+    Spectralism | spectral music
+  Post-Classical | neo-classical, neoclassical, modern classical piano, neoclassical piano, contemporary piano
+  Opera
+    Operetta
+  Choral | choral music, choir
+  Chamber Music | chamber
+  Orchestral | orchestra, orchestral music, symphonic
+  Art Song | lied, lieder, melodie
+  Solo Piano | piano, classical piano
+  Hindustani Classical | hindustani, hindustani classical music
+  Carnatic Classical | carnatic, carnatic music
+  Sacred Music | church music, liturgical
+    Gregorian Chant | chant, plainchant
+Soundtrack | soundtracks, ost, original soundtrack, original score
+  Film Score | film soundtrack, score, movie soundtrack, film music, movie score
+  Video Game Music | vgm, game soundtrack, video game soundtrack, game music, video game
+  Television Music | tv soundtrack, tv music
+  Musical Theatre | broadway, show tunes, musicals, musical, cast recording
+  Library Music | production music
+  Anime Soundtrack | anime ost
+Experimental | avant-garde, avant garde, experimental music, avantgarde
+  Noise | noise music
+    Harsh Noise
+    Harsh Noise Wall | hnw
+    Power Electronics
+    Japanoise
+  Musique Concrète | musique concrete
+  Electroacoustic | electro-acoustic
+  Sound Collage
+  Plunderphonics
+  Field Recordings | field recording
+  Free Improvisation | free improv, improv, improvisation
+  Sound Art
+  Tape Music
+  Microsound
+  Hauntology
+Industrial | industrial music
+  Post-Industrial
+  Electro-Industrial | electro industrial
+  EBM | electronic body music
+  Industrial Rock
+  Martial Industrial
+  Aggrotech | hellektro
+  Power Noise | rhythmic noise
+  Darkwave | dark wave
+    Ethereal Wave | ethereal, ethereal darkwave
+    Neoclassical Darkwave
+  Dark Electro
+New Age | new age music, newage
+  Space Music
+  Celtic New Age
+  Healing Music | meditation, meditation music, relaxation
+  New Age Piano
+Easy Listening | easy listening music
+  Lounge | lounge music, cocktail
+  Exotica
+  Space Age Pop
+  Elevator Music | muzak
+  Mood Music
+Religious Music | religious, christian, christian music
+  Gospel | gospel music
+    Southern Gospel
+    Contemporary Gospel | urban gospel
+  Contemporary Christian | ccm, christian contemporary, contemporary christian music
+  Worship | praise & worship, praise and worship, worship music
+  Spirituals | negro spirituals
+  Devotional | bhajan, kirtan
+  Nasheed
+Spoken Word | spoken, spoken-word
+  Comedy | stand-up comedy, stand up comedy, standup, humor, humour
+  Audiobook | audio book, audiobooks
+  Poetry | poetry reading
+  Radio Drama | radio play, audio drama
+  Interviews | interview
+  ASMR
+Children's Music | children's, children, kids, kids music, childrens music, nursery rhymes
+Holiday Music | christmas, christmas music, xmas, holiday, seasonal

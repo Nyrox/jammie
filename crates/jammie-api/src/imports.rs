@@ -1,0 +1,81 @@
+dto! {
+    /// Connection details for a Jellyfin server. Either an API key, or username + password.
+    #[derive(Default)]
+    #[serde(default)]
+    #[ts(optional_fields)]
+    pub struct JellyfinConnect {
+        pub url: String,
+        pub api_key: Option<String>,
+        pub username: Option<String>,
+        pub password: Option<String>,
+    }
+
+    pub struct JellyfinLibrary {
+        pub id: String,
+        pub name: String,
+        pub collection_type: Option<String>,
+    }
+
+    pub struct JellyfinUser {
+        pub id: String,
+        pub name: String,
+    }
+
+    pub struct JellyfinServerInfo {
+        pub server_name: String,
+        pub version: String,
+        /// User the credentials belong to (password login) — preselect it.
+        pub user_id: Option<String>,
+        pub users: Vec<JellyfinUser>,
+        pub libraries: Vec<JellyfinLibrary>,
+        pub track_count: Option<i64>,
+    }
+
+    pub struct JellyfinImportRequest {
+        pub connect: JellyfinConnect,
+        /// Whose play counts / favourites / playlists to import.
+        pub user_id: String,
+        pub library_ids: Vec<String>,
+        pub import_play_counts: bool,
+        pub import_favorites: bool,
+        pub import_playlists: bool,
+    }
+
+    /// Import audio files from a directory on the server (must be under `JAMMIE_IMPORT_ROOTS`).
+    #[ts(optional_fields)]
+    pub struct FolderImportRequest {
+        pub path: String,
+        #[serde(default)]
+        pub delete_after_import: bool,
+    }
+
+    pub struct FolderEntry {
+        pub name: String,
+        pub path: String,
+        pub is_dir: bool,
+        pub size_bytes: Option<i64>,
+    }
+
+    pub struct FolderListing {
+        pub path: String,
+        pub parent: Option<String>,
+        pub roots: Vec<String>,
+        pub entries: Vec<FolderEntry>,
+    }
+
+    pub struct UploadResult {
+        pub job_id: String,
+        pub files: i32,
+        pub bytes: i64,
+    }
+
+    /// Write the library as `Artist/Album/NN Title.ext` with tags to a server directory.
+    #[ts(optional_fields)]
+    pub struct ExportRequest {
+        pub path: String,
+        /// Restrict to these album ids (default: everything).
+        pub album_ids: Option<Vec<String>>,
+        #[serde(default)]
+        pub write_tags: bool,
+    }
+}

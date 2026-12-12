@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: jammie
+data:
+  JAMMIE_PUBLIC_URL: https://music.example.com
+  JAMMIE_STORAGE: s3
+  JAMMIE_S3_ENDPOINT: http://minio.minio.svc:9000 # unset for AWS S3
+  JAMMIE_S3_REGION: us-east-1
+  JAMMIE_S3_BUCKET: jammie
+  # Presigned redirects offload media traffic to S3. The bucket then needs CORS for the
+  # public URL (the web player reads audio through Web Audio), so it is off by default.
+  JAMMIE_S3_REDIRECT: "false"
+  JAMMIE_CACHE_MAX_GB: "20"
+  JAMMIE_BACKUP_INTERVAL_HOURS: "6"
+  JAMMIE_BACKUP_KEEP: "14"
+  JAMMIE_LOG_FORMAT: json
+  JAMMIE_LOG: info

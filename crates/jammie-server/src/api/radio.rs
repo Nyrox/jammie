@@ -1,0 +1,63 @@
+use axum::Json;
+use axum::extract::{Path, Query, State};
+use jammie_api::*;
+use serde::Deserialize;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
+
+use crate::api::rd;
+use crate::auth::AuthDevice;
+use crate::error::ApiResult;
+use crate::library;
+use crate::reco;
+use crate::state::AppState;
+
+pub fn routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(radio))
+        .routes(routes!(presets))
+        .routes(routes!(mixes))
+        .routes(routes!(recommended_artists))
+        .routes(routes!(similar_artists))
+}
+
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct LimitQuery {
+    pub limit: Option<u32>,
+}
+
+/// Generate an explainable radio from seeds. Every track lists the weighted features that put it there.
+#[utoipa::path(post, path = "/radio", tag = "radio", request_body = RadioRequest, responses((status = 200, body = RadioResponse)))]
+async fn radio(State(s): State<AppState>, _d: AuthDevice, Json(req): Json<RadioRequest>) -> ApiResult<RadioResponse> {
+    Ok(Json(reco::generate(&s, req).await?))
+}
+
+#[utoipa::path(get, path = "/radio/presets", tag = "radio", responses((status = 200, body = Vec<PresetInfo>)))]
+async fn presets(_d: AuthDevice) -> ApiResult<Vec<PresetInfo>> {
+    Ok(Json(reco::presets()))
+}
+
+#[utoipa::path(get, path = "/recommendations/mixes", tag = "radio", responses((status = 200, body = Vec<MixSummary>)))]
+async fn mixes(State(s): State<AppState>, _d: AuthDevice) -> ApiResult<Vec<MixSummary>> {
+    Ok(Json(rd(&s, reco::mixes::list).await?))
+}
+
+/// Artists you don't have yet, aggregated over your most played artists.
+#[utoipa::path(get, path = "/recommendations/artists", tag = "radio", params(LimitQuery), responses((status = 200, body = Vec<SimilarArtist>)))]
+async fn recommended_artists(State(s): State<AppState>, _d: AuthDevice, Query(q): Query<LimitQuery>) -> ApiResult<Vec<SimilarArtist>> {
+    let limit = crate::util::clamp_limit(q.limit, 40, 200) as usize;
+    Ok(Json(rd(&s, move |c| reco::similar::recommended(c, limit)).await?))
+}
+
+#[utoipa::path(get, path = "/artists/{id}/similar", tag = "library", params(LimitQuery), responses((status = 200, body = SimilarArtists)))]
+async fn similar_artists(State(s): State<AppState>, _d: AuthDevice, Path(id): Path<String>, Query(q): Query<LimitQuery>) -> ApiResult<SimilarArtists> {
+    let limit = crate::util::clamp_limit(q.limit, 24, 100) as usize;
+    Ok(Json(
+        rd(&s, move |c| {
+            library::ensure_exists(c, EntityType::Artist, &id)?;
+            reco::similar::for_artist(c, &id, limit)
+        })
+        .await?,
+    ))
+}

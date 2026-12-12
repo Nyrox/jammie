@@ -1,0 +1,163 @@
+import { describe, expect, it } from "vitest";
+import type { QueueEntry } from "@/api/types";
+import { seededRng } from "@/lib/utils";
+import {
+  addToEnd,
+  advance,
+  back,
+  clearUpcoming,
+  current,
+  cycleRepeat,
+  emptyQueue,
+  move,
+  peekNext,
+  playNext,
+  removeAt,
+  setQueue,
+  toggleShuffle,
+  type QueueState,
+} from "./queue";
+
+const e = (id: string): QueueEntry => ({ uid: `u-${id}`, track_id: id, priority: false });
+const ids = (q: QueueState) => q.items.map((x) => x.track_id);
+const list = (...xs: string[]) => xs.map(e);
+
+describe("queue basics", () => {
+  it("starts at the requested index", () => {
+    const q = setQueue(emptyQueue, list("a", "b", "c"), 1);
+    expect(current(q)?.track_id).toBe("b");
+  });
+
+  it("advances, stops at the end with repeat off", () => {
+    let q = setQueue(emptyQueue, list("a", "b"), 0);
+    let r = advance(q, true);
+    expect(current(r.state)?.track_id).toBe("b");
+    q = r.state;
+    r = advance(q, true);
+    expect(r.ended).toBe(true);
+  });
+
+  it("wraps with repeat all and restarts with repeat one", () => {
+    let q = setQueue(emptyQueue, list("a", "b"), 1);
+    q = cycleRepeat(q); // all
+    expect(q.repeat).toBe("all");
+    let r = advance(q, true);
+    expect(current(r.state)?.track_id).toBe("a");
+    q = cycleRepeat(r.state); // one
+    r = advance(q, true);
+    expect(r.restart).toBe(true);
+    expect(current(r.state)?.track_id).toBe("a");
+    // a manual skip still moves on with repeat one
+    r = advance(q, false);
+    expect(current(r.state)?.track_id).toBe("b");
+  });
+
+  it("goes back and wraps backwards only with repeat all", () => {
+    let q = setQueue(emptyQueue, list("a", "b"), 0);
+    expect(current(back(q))?.track_id).toBe("a");
+    q = { ...q, repeat: "all" };
+    expect(current(back(q))?.track_id).toBe("b");
+  });
+});
+
+describe("play next", () => {
+  it("inserts after current, and later play-next items after earlier ones", () => {
+    let q = setQueue(emptyQueue, list("a", "b", "c"), 0);
+    q = playNext(q, [e("x")]);
+    q = playNext(q, [e("y")]);
+    expect(ids(q)).toEqual(["a", "x", "y", "b", "c"]);
+  });
+
+  it("add to end appends", () => {
+    let q = setQueue(emptyQueue, list("a", "b"), 0);
+    q = addToEnd(q, [e("z")]);
+    q = playNext(q, [e("x")]);
+    expect(ids(q)).toEqual(["a", "x", "b", "z"]);
+  });
+
+  it("priority clears once the entry plays", () => {
+    let q = setQueue(emptyQueue, list("a", "b"), 0);
+    q = playNext(q, [e("x")]);
+    q = advance(q, true).state;
+    expect(current(q)?.priority).toBe(false);
+    q = playNext(q, [e("y")]);
+    expect(ids(q)).toEqual(["a", "x", "y", "b"]);
+  });
+
+  it("on an empty queue becomes the queue", () => {
+    const q = playNext(emptyQueue, [e("x")]);
+    expect(current(q)?.track_id).toBe("x");
+  });
+});
+
+describe("shuffle", () => {
+  it("keeps current and play-next entries in place, restores order when turned off", () => {
+    let q = setQueue(emptyQueue, list("a", "b", "c", "d", "e", "f"), 1);
+    q = playNext(q, [e("x")]);
+    q = toggleShuffle(q, seededRng(7));
+    expect(q.shuffle).toBe(true);
+    expect(ids(q).slice(0, 3)).toEqual(["a", "b", "x"]);
+    expect([...ids(q)].sort()).toEqual(["a", "b", "c", "d", "e", "f", "x"]);
+    q = advance(q, false).state; // now on x
+    q = toggleShuffle(q);
+    expect(q.shuffle).toBe(false);
+    expect(ids(q)).toEqual(["a", "b", "x", "c", "d", "e", "f"]);
+    expect(current(q)?.track_id).toBe("x");
+  });
+
+  it("setQueue with shuffle on plays the chosen track first", () => {
+    const q0 = { ...emptyQueue, shuffle: true };
+    const q = setQueue(q0, list("a", "b", "c", "d"), 2, seededRng(3));
+    expect(current(q)?.track_id).toBe("c");
+    expect(q.index).toBe(0);
+    expect(q.original).toEqual(["u-a", "u-b", "u-c", "u-d"]);
+  });
+
+  it("entries added while shuffled survive unshuffle", () => {
+    let q = setQueue({ ...emptyQueue, shuffle: true }, list("a", "b", "c"), 0, seededRng(1));
+    q = addToEnd(q, [e("z")]);
+    q = toggleShuffle(q);
+    expect(ids(q)).toEqual(["a", "b", "c", "z"]);
+  });
+});
+
+describe("editing", () => {
+  it("removing before current keeps the current entry", () => {
+    let q = setQueue(emptyQueue, list("a", "b", "c"), 2);
+    q = removeAt(q, 0);
+    expect(current(q)?.track_id).toBe("c");
+  });
+
+  it("removing the current entry moves to the following one", () => {
+    let q = setQueue(emptyQueue, list("a", "b", "c"), 1);
+    q = removeAt(q, 1);
+    expect(current(q)?.track_id).toBe("c");
+    q = removeAt(q, 1);
+    expect(current(q)?.track_id).toBe("a");
+    q = removeAt(q, 0);
+    expect(q.index).toBe(-1);
+  });
+
+  it("moving keeps the current entry current", () => {
+    let q = setQueue(emptyQueue, list("a", "b", "c", "d"), 1);
+    q = move(q, 3, 0);
+    expect(ids(q)).toEqual(["d", "a", "b", "c"]);
+    expect(current(q)?.track_id).toBe("b");
+  });
+
+  it("clear upcoming keeps history and current", () => {
+    let q = setQueue(emptyQueue, list("a", "b", "c"), 1);
+    q = clearUpcoming(q);
+    expect(ids(q)).toEqual(["a", "b"]);
+    expect(peekNext(q)).toBeNull();
+  });
+
+  it("peekNext honours repeat", () => {
+    let q = setQueue(emptyQueue, list("a", "b"), 1);
+    expect(peekNext(q)).toBeNull();
+    q = { ...q, repeat: "all" };
+    expect(peekNext(q)?.track_id).toBe("a");
+    q = { ...q, repeat: "one" };
+    expect(peekNext(q)?.track_id).toBe("b");
+  });
+});

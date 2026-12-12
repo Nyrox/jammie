@@ -1,0 +1,16 @@
+{
+  "collection": [
+    {
+      "kind": "playlist", "id": 1111, "title": "Takk...", "set_type": "album", "is_album": true,
+      "permalink_url": "https://soundcloud.com/sigurros/sets/takk", "artwork_url": "https://i1.sndcdn.com/artworks-takk-large.jpg",
+      "release_date": "2005-09-12T00:00:00Z", "track_count": 2,
+      "user": {"kind": "user", "id": 2222, "username": "Sigur Rós", "permalink_url": "https://soundcloud.com/sigurros"},
+      "tracks": [
+        {"kind": "track", "id": 1, "title": "Takk...", "full_duration": 113000, "permalink_url": "https://soundcloud.com/sigurros/takk", "user": {"id": 2222, "username": "Sigur Rós"}},
+        {"kind": "track", "id": 2, "title": "Glósóli", "full_duration": 375000, "permalink_url": "https://soundcloud.com/sigurros/glosoli", "user": {"id": 2222, "username": "Sigur Rós"}},
+        {"kind": "track", "id": 3}
+      ]
+    }
+  ],
+  "total_results": 1
+}

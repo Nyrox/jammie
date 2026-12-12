@@ -1,0 +1,5 @@
+{"pagination":{"page":1,"pages":1,"per_page":15,"items":3,"urls":{}},"results":[
+ {"country":"UK","year":"1991","format":["Vinyl","LP","Album"],"label":["Creation Records"],"type":"release","genre":["Rock"],"style":["Shoegaze","Indie Rock"],"id":84825,"barcode":[],"master_id":6264,"master_url":"https://api.discogs.com/masters/6264","uri":"/release/84825-My-Bloody-Valentine-Loveless","catno":"CRELP 060","title":"My Bloody Valentine - Loveless","thumb":"","cover_image":"https://i.discogs.com/abc.jpeg","resource_url":"https://api.discogs.com/releases/84825"},
+ {"year":"1991","type":"master","genre":["Rock","Electronic"],"style":["Shoegaze","Noise","Dream Pop"],"id":6264,"master_id":6264,"uri":"/master/6264-My-Bloody-Valentine-Loveless","title":"My Bloody Valentine - Loveless","cover_image":"https://i.discogs.com/def.jpeg"},
+ {"year":"2008","type":"release","genre":["Rock"],"style":["Shoegaze"],"id":1,"uri":"/release/1-x","title":"Other Artist - Loveless (Tribute)"}
+]}

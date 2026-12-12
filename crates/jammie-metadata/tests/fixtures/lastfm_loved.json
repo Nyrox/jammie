@@ -1,0 +1,4 @@
+{"lovedtracks":{"track":[
+ {"artist":{"url":"https://www.last.fm/music/%E5%AE%87%E5%A4%9A%E7%94%B0%E3%83%92%E3%82%AB%E3%83%AB","name":"宇多田ヒカル","mbid":""},"date":{"uts":"1700000000","#text":"14 Nov 2023, 22:13"},"mbid":"","url":"https://www.last.fm/music/x/_/y","name":"First Love","image":[],"streamable":{"fulltrack":"0","#text":"0"}},
+ {"artist":{"name":"Björk","mbid":"87c5dedd-371d-4a53-9f7f-80522fb7f3cb"},"date":{"uts":1690000000},"mbid":"abc","name":"Jóga"}
+],"@attr":{"user":"someone","totalPages":"3","page":"1","perPage":"1000","total":"2500"}}}

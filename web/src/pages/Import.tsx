@@ -1,0 +1,502 @@
+import { useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router";
+import { ArrowUp, CheckCircle2, File, Folder, FolderUp, HardDrive, Music, Server, Upload, X } from "lucide-react";
+import { toast } from "sonner";
+import { api, uploadFiles } from "@/api/endpoints";
+import { errorMessage } from "@/api/client";
+import { qk } from "@/api/queryClient";
+import type { JellyfinConnect, JellyfinServerInfo } from "@/api/types";
+import { formatBytes, plural } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { useAuth } from "@/stores/auth";
+import { useOffline } from "@/stores/net";
+import { Button } from "@/components/ui/Button";
+import { Checkbox, Field, Select, Switch, TextInput } from "@/components/ui/Inputs";
+import { Empty, ErrorState, Loading, PageHeader, ProgressBar, Tabs } from "@/components/ui/Misc";
+
+type Tab = "upload" | "folder" | "jellyfin" | "bandcamp" | "export";
+
+export function ImportPage() {
+  const offline = useOffline();
+  const features = useAuth((s) => s.server?.features);
+  const [tab, setTab] = useState<Tab>("upload");
+  if (offline) return <Empty title="Importing needs a connection" />;
+  return (
+    <div>
+      <PageHeader title="Import" subtitle="Bring music in. Duplicates are detected by fingerprint and merged into one track with several sources.">
+        <Tabs<Tab>
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { value: "upload", label: "Upload" },
+            { value: "folder", label: "Server folder" },
+            { value: "jellyfin", label: "Jellyfin" },
+            { value: "bandcamp", label: "Bandcamp purchases" },
+            { value: "export", label: "Export" },
+          ]}
+        />
+      </PageHeader>
+      {tab === "upload" && <UploadPanel />}
+      {tab === "folder" && (features?.folder_import === false ? <Empty title="Folder import is disabled">Set JAMMIE_IMPORT_ROOTS on the server to enable it.</Empty> : <FolderPanel />)}
+      {tab === "jellyfin" && <JellyfinWizard />}
+      {tab === "bandcamp" && <BandcampPanel />}
+      {tab === "export" && <ExportPanel />}
+    </div>
+  );
+}
+
+const AUDIO_EXT = /\.(flac|mp3|m4a|mp4|aac|alac|ogg|oga|opus|wav|wave|aif|aiff|ape|wv|wma|dsf|dff|mka|webm)$/i;
+const SIDE_EXT = /\.(jpe?g|png|webp|cue|lrc|log)$/i;
+
+interface Picked {
+  file: File;
+  path: string;
+}
+
+async function readEntry(entry: FileSystemEntry, prefix = ""): Promise<Picked[]> {
+  if (entry.isFile) {
+    const file = await new Promise<File>((res, rej) => (entry as FileSystemFileEntry).file(res, rej));
+    return [{ file, path: prefix + file.name }];
+  }
+  if (entry.isDirectory) {
+    const reader = (entry as FileSystemDirectoryEntry).createReader();
+    const all: FileSystemEntry[] = [];
+    // readEntries returns batches until empty.
+    for (;;) {
+      const batch = await new Promise<FileSystemEntry[]>((res, rej) => reader.readEntries(res, rej));
+      if (!batch.length) break;
+      all.push(...batch);
+    }
+    const nested = await Promise.all(all.map((e) => readEntry(e, `${prefix}${entry.name}/`)));
+    return nested.flat();
+  }
+  return [];
+}
+
+function UploadPanel() {
+  const [files, setFiles] = useState<Picked[]>([]);
+  const [progress, setProgress] = useState<{ loaded: number; total: number } | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const [drag, setDrag] = useState(false);
+  const abort = useRef<AbortController | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const dirInput = useRef<HTMLInputElement>(null);
+
+  const add = (list: Picked[]) => {
+    const keep = list.filter((f) => AUDIO_EXT.test(f.path) || SIDE_EXT.test(f.path));
+    setFiles((cur) => {
+      const seen = new Set(cur.map((f) => f.path));
+      return [...cur, ...keep.filter((f) => !seen.has(f.path))];
+    });
+    setDone(null);
+  };
+  const audio = files.filter((f) => AUDIO_EXT.test(f.path));
+  const total = files.reduce((s, f) => s + f.file.size, 0);
+
+  const start = async () => {
+    abort.current = new AbortController();
+    setProgress({ loaded: 0, total });
+    try {
+      const r = await uploadFiles(files, (loaded, t) => setProgress({ loaded, total: t }), abort.current.signal);
+      setDone(r.job_id);
+      setFiles([]);
+      toast.success(`Uploaded ${plural(r.files, "file")}`, { description: "Importing — follow it in Activity." });
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === "AbortError")) toast.error(errorMessage(e));
+    } finally {
+      setProgress(null);
+      abort.current = null;
+    }
+  };
+
+  return (
+    <div className="max-w-3xl">
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDrag(true);
+        }}
+        onDragLeave={() => setDrag(false)}
+        onDrop={async (e) => {
+          e.preventDefault();
+          setDrag(false);
+          const items = [...e.dataTransfer.items].map((i) => i.webkitGetAsEntry()).filter((x): x is FileSystemEntry => !!x);
+          if (items.length) add((await Promise.all(items.map((i) => readEntry(i)))).flat());
+          else add([...e.dataTransfer.files].map((f) => ({ file: f, path: f.name })));
+        }}
+        className={cn(
+          "flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed p-10 text-center transition",
+          drag ? "border-accent bg-accent-soft" : "border-line",
+        )}
+      >
+        <Upload className="size-10 text-white/40" />
+        <div className="text-lg font-semibold">Drop music files or folders here</div>
+        <p className="text-sm text-muted">FLAC, MP3, AAC/ALAC, Opus, Vorbis, WAV, AIFF… Cover images and .cue/.lrc files next to them are used too.</p>
+        <div className="flex gap-2">
+          <Button icon={<File className="size-4" />} onClick={() => fileInput.current?.click()}>
+            Choose files
+          </Button>
+          <Button icon={<FolderUp className="size-4" />} onClick={() => dirInput.current?.click()}>
+            Choose folder
+          </Button>
+        </div>
+        <input ref={fileInput} type="file" multiple hidden accept="audio/*,.flac,.opus,.ape,.wv,.cue,.lrc,image/*" onChange={(e) => {
+          add([...(e.target.files ?? [])].map((f) => ({ file: f, path: f.name })));
+          e.target.value = "";
+        }} />
+        <input
+          ref={dirInput}
+          type="file"
+          hidden
+          multiple
+          {...({ webkitdirectory: "" } as Record<string, string>)}
+          onChange={(e) => {
+            add([...(e.target.files ?? [])].map((f) => ({ file: f, path: f.webkitRelativePath || f.name })));
+            e.target.value = "";
+          }}
+        />
+      </div>
+
+      {files.length > 0 && (
+        <div className="mt-4 rounded-xl border border-line bg-surface p-4">
+          <div className="mb-3 flex items-center gap-3">
+            <Music className="size-4 text-muted" />
+            <span className="flex-1 text-sm">
+              {plural(audio.length, "audio file")}
+              {files.length > audio.length ? ` + ${files.length - audio.length} extras` : ""} · {formatBytes(total)}
+            </span>
+            {!progress && (
+              <Button variant="ghost" size="sm" onClick={() => setFiles([])}>
+                Clear
+              </Button>
+            )}
+            {progress ? (
+              <Button size="sm" icon={<X className="size-4" />} onClick={() => abort.current?.abort()}>
+                Cancel
+              </Button>
+            ) : (
+              <Button variant="primary" size="sm" icon={<Upload className="size-4" />} onClick={() => void start()} disabled={!audio.length}>
+                Upload
+              </Button>
+            )}
+          </div>
+          {progress && (
+            <div className="mb-3 flex items-center gap-3">
+              <ProgressBar value={progress.total ? progress.loaded / progress.total : 0} className="flex-1" />
+              <span className="text-xs text-muted tabular-nums">
+                {formatBytes(progress.loaded)} / {formatBytes(progress.total)}
+              </span>
+            </div>
+          )}
+          <ul className="max-h-64 overflow-y-auto text-xs text-muted">
+            {files.slice(0, 500).map((f) => (
+              <li key={f.path} dir="auto" className="truncate py-0.5">
+                {f.path}
+              </li>
+            ))}
+            {files.length > 500 && <li>…and {files.length - 500} more</li>}
+          </ul>
+        </div>
+      )}
+      {done && (
+        <p className="mt-4 flex items-center gap-2 text-sm text-emerald-300">
+          <CheckCircle2 className="size-4" /> Upload complete — the import is running.{" "}
+          <Link to="/activity" className="underline">
+            View progress
+          </Link>
+        </p>
+      )}
+    </div>
+  );
+}
+
+function FolderPanel() {
+  const [path, setPath] = useState<string | undefined>(undefined);
+  const [deleteAfter, setDeleteAfter] = useState(false);
+  const q = useQuery({ queryKey: qk.folders(path ?? ""), queryFn: () => api.imports.folders(path) });
+  const importNow = async (p: string) => {
+    try {
+      await api.imports.folder({ path: p, delete_after_import: deleteAfter });
+      toast.success("Folder import started", { description: p });
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  };
+  return (
+    <div className="max-w-3xl">
+      {q.isPending && <Loading />}
+      {q.isError && <ErrorState error={q.error} retry={() => void q.refetch()} />}
+      {q.data && (
+        <div className="rounded-xl border border-line bg-surface">
+          <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
+            <Server className="size-4 text-muted" />
+            <Select className="w-auto" value={q.data.roots.find((r) => q.data.path.startsWith(r)) ?? ""} onChange={(e) => setPath(e.target.value)} aria-label="Import root">
+              {q.data.roots.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </Select>
+            <span dir="auto" className="min-w-0 flex-1 truncate font-mono text-xs text-muted">
+              {q.data.path}
+            </span>
+            {q.data.parent && (
+              <Button size="sm" variant="ghost" icon={<ArrowUp className="size-4" />} onClick={() => setPath(q.data.parent!)}>
+                Up
+              </Button>
+            )}
+          </div>
+          <ul className="max-h-[50vh] overflow-y-auto p-1">
+            {q.data.entries.length === 0 && <li className="p-4 text-center text-sm text-muted">Empty folder</li>}
+            {q.data.entries.map((e) => (
+              <li key={e.path}>
+                {e.is_dir ? (
+                  <div className="group flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-white/5">
+                    <Folder className="size-4 text-amber-300/80" />
+                    <button type="button" dir="auto" className="min-w-0 flex-1 truncate text-left text-sm" onClick={() => setPath(e.path)}>
+                      {e.name}
+                    </button>
+                    <Button size="sm" variant="ghost" className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100" onClick={() => void importNow(e.path)}>
+                      Import
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 px-2 py-1 text-sm text-muted">
+                    <File className="size-4" />
+                    <span dir="auto" className="min-w-0 flex-1 truncate">
+                      {e.name}
+                    </span>
+                    <span className="text-xs">{formatBytes(e.size_bytes)}</span>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap items-center gap-4 border-t border-line p-3">
+            <Switch checked={deleteAfter} onChange={setDeleteAfter} label="Delete source files after import" description="Files are copied into storage first." />
+            <Button variant="primary" className="ml-auto" icon={<HardDrive className="size-4" />} onClick={() => void importNow(q.data.path)}>
+              Import this folder
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function JellyfinWizard() {
+  const [conn, setConn] = useState<JellyfinConnect>({ url: "" });
+  const [mode, setMode] = useState<"key" | "password">("password");
+  const [info, setInfo] = useState<JellyfinServerInfo | null>(null);
+  const [user, setUser] = useState("");
+  const [libs, setLibs] = useState<Set<string>>(new Set());
+  const [opts, setOpts] = useState({ plays: true, favs: true, playlists: true });
+  const [busy, setBusy] = useState(false);
+  const [started, setStarted] = useState(false);
+
+  const connect = async () => {
+    setBusy(true);
+    try {
+      const body: JellyfinConnect =
+        mode === "key" ? { url: conn.url.trim(), api_key: conn.api_key } : { url: conn.url.trim(), username: conn.username, password: conn.password };
+      const r = await api.imports.jellyfinConnect(body);
+      setConn(body);
+      setInfo(r);
+      setUser(r.user_id ?? r.users[0]?.id ?? "");
+      setLibs(new Set(r.libraries.filter((l) => l.collection_type === "music").map((l) => l.id)));
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const start = async () => {
+    setBusy(true);
+    try {
+      await api.imports.jellyfin({
+        connect: conn,
+        user_id: user,
+        library_ids: [...libs],
+        import_play_counts: opts.plays,
+        import_favorites: opts.favs,
+        import_playlists: opts.playlists,
+      });
+      setStarted(true);
+      toast.success("Jellyfin import started");
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (started)
+    return (
+      <Empty icon={<CheckCircle2 className="size-10 text-emerald-400" />} title="Import running" action={<Link to="/activity"><Button>View progress</Button></Link>}>
+        Files are copied from Jellyfin, matched against MusicBrainz, and your play counts, favourites and playlists come along.
+      </Empty>
+    );
+
+  return (
+    <div className="max-w-xl">
+      <ol className="mb-6 flex items-center gap-2 text-xs text-muted">
+        <li className={cn(!info && "font-semibold text-white")}>1. Connect</li>
+        <li>→</li>
+        <li className={cn(info && "font-semibold text-white")}>2. Choose what to import</li>
+      </ol>
+      {!info ? (
+        <form
+          className="space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void connect();
+          }}
+        >
+          <Field label="Server URL">
+            <TextInput value={conn.url} onChange={(e) => setConn({ ...conn, url: e.target.value })} placeholder="http://jellyfin.local:8096" required />
+          </Field>
+          <Tabs
+            value={mode}
+            onChange={setMode}
+            tabs={[
+              { value: "password", label: "Username & password" },
+              { value: "key", label: "API key" },
+            ]}
+          />
+          {mode === "key" ? (
+            <Field label="API key">
+              <TextInput value={conn.api_key ?? ""} onChange={(e) => setConn({ ...conn, api_key: e.target.value })} required />
+            </Field>
+          ) : (
+            <>
+              <Field label="Username">
+                <TextInput value={conn.username ?? ""} onChange={(e) => setConn({ ...conn, username: e.target.value })} required autoComplete="off" />
+              </Field>
+              <Field label="Password">
+                <TextInput type="password" value={conn.password ?? ""} onChange={(e) => setConn({ ...conn, password: e.target.value })} autoComplete="off" />
+              </Field>
+            </>
+          )}
+          <Button type="submit" variant="primary" loading={busy}>
+            Connect
+          </Button>
+        </form>
+      ) : (
+        <div className="space-y-5">
+          <div className="rounded-xl border border-line bg-surface p-3 text-sm">
+            <div className="font-semibold">{info.server_name}</div>
+            <div className="text-xs text-muted">
+              Jellyfin {info.version}
+              {info.track_count != null ? ` · ${plural(info.track_count, "track")}` : ""}
+            </div>
+          </div>
+          <Field label="Import history and favourites of">
+            <Select value={user} onChange={(e) => setUser(e.target.value)}>
+              {info.users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <div>
+            <div className="mb-1 text-xs font-medium tracking-wide text-muted uppercase">Libraries</div>
+            {info.libraries.map((l) => (
+              <Checkbox
+                key={l.id}
+                checked={libs.has(l.id)}
+                onChange={(v) => {
+                  const n = new Set(libs);
+                  if (v) n.add(l.id);
+                  else n.delete(l.id);
+                  setLibs(n);
+                }}
+                label={`${l.name}${l.collection_type ? ` (${l.collection_type})` : ""}`}
+              />
+            ))}
+          </div>
+          <div>
+            <Switch checked={opts.plays} onChange={(v) => setOpts({ ...opts, plays: v })} label="Play counts & last played" />
+            <Switch checked={opts.favs} onChange={(v) => setOpts({ ...opts, favs: v })} label="Favourites → loved" />
+            <Switch checked={opts.playlists} onChange={(v) => setOpts({ ...opts, playlists: v })} label="Playlists" />
+          </div>
+          <div className="flex gap-2">
+            <Button variant="ghost" onClick={() => setInfo(null)}>
+              Back
+            </Button>
+            <Button variant="primary" loading={busy} disabled={!libs.size || !user} onClick={() => void start()}>
+              Start import
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function BandcampPanel() {
+  const features = useAuth((s) => s.server?.features);
+  const [busy, setBusy] = useState(false);
+  if (!features?.bandcamp_purchases)
+    return (
+      <Empty title="Connect your Bandcamp account first" action={<Link to="/settings#integrations"><Button>Open settings</Button></Link>}>
+        Add your Bandcamp identity cookie under Settings → Integrations to download your purchases in lossless quality.
+      </Empty>
+    );
+  return (
+    <div className="max-w-xl space-y-3">
+      <p className="text-sm text-muted">Downloads every release in your Bandcamp collection as FLAC. Items already in your library are skipped or attached as an extra source.</p>
+      <Button
+        variant="primary"
+        loading={busy}
+        onClick={async () => {
+          setBusy(true);
+          try {
+            await api.imports.bandcampCollection();
+            toast.success("Importing your Bandcamp collection");
+          } catch (e) {
+            toast.error(errorMessage(e));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        Import purchases
+      </Button>
+    </div>
+  );
+}
+
+function ExportPanel() {
+  const [path, setPath] = useState("");
+  const [tags, setTags] = useState(true);
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="max-w-xl space-y-3">
+      <p className="text-sm text-muted">Write the whole library to a folder on the server as Artist/Album/NN Title.ext — your data is never locked in.</p>
+      <Field label="Destination folder (on the server)">
+        <TextInput value={path} onChange={(e) => setPath(e.target.value)} placeholder="/exports/music" />
+      </Field>
+      <Switch checked={tags} onChange={setTags} label="Write tags" description="Embed the corrected metadata and cover art into the exported files." />
+      <Button
+        variant="primary"
+        loading={busy}
+        disabled={!path.trim()}
+        onClick={async () => {
+          setBusy(true);
+          try {
+            await api.imports.exportFolder({ path: path.trim(), write_tags: tags });
+            toast.success("Export started");
+          } catch (e) {
+            toast.error(errorMessage(e));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        Export
+      </Button>
+    </div>
+  );
+}

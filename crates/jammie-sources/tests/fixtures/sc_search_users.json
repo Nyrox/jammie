@@ -1,0 +1,7 @@
+{
+  "collection": [
+    {"kind": "user", "id": 2222, "username": "Sigur Rós", "full_name": "Sigur Rós", "permalink_url": "https://soundcloud.com/sigurros",
+     "avatar_url": "https://i1.sndcdn.com/avatars-sr-large.jpg", "followers_count": 120000, "city": "Reykjavík", "country_code": "IS"}
+  ],
+  "total_results": 1
+}
