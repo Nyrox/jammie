@@ -184,7 +184,8 @@ pub fn album(c: &Connection, id: &str) -> Result<AlbumDetail> {
         comment: row.4,
         mb_release_group_id: row.5,
         mb_release_id: row.6,
-        missing_tracks: serde_json::from_str(&row.7).unwrap_or_default(),
+        // Filtered again here: tracks can join the album after it was identified.
+        missing_tracks: crate::enrich::album::still_missing(serde_json::from_str(&row.7).unwrap_or_default(), &crate::enrich::album::present_tracks(c, id)?),
         discs,
         genres: summary::genre_weights(c, "album", id)?,
         tags: summary::tag_refs(c, "album", id)?,

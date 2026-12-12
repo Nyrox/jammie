@@ -128,6 +128,18 @@ pub async fn serve(cfg: Config) -> anyhow::Result<()> {
     let state = build_state(cfg).await?;
     bootstrap_owner(&state).await?;
 
+    // Playlist items downloaded (or added) since they were imported as remote tracks, and
+    // albums whose missing tracks arrived after identification.
+    let tidy = state
+        .db
+        .write(|tx| Ok((crate::playlists::link_remote_items(tx)?, crate::enrich::album::drop_present_everywhere(tx)?)))
+        .await;
+    match tidy {
+        Ok((items, albums)) if items + albums > 0 => tracing::info!(items, albums, "linked playlist items and updated missing tracks"),
+        Ok(_) => {}
+        Err(e) => tracing::warn!(error = %e, "could not link playlist items or update missing tracks"),
+    }
+
     state.jobs.start(state.clone());
     crate::lastfm::spawn(state.clone());
     crate::search::spawn_indexer(state.clone());

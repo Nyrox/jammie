@@ -236,6 +236,32 @@ fn validate_smart(query: Option<&str>, limit: Option<i32>) -> Result<()> {
     Ok(())
 }
 
+/// Point remote playlist items at the library track they now correspond to (downloaded since, or
+/// added another way), matched like an import does: provider id, then artist + title. Returns the
+/// number of items linked; their playlists are touched so clients refresh them.
+pub fn link_remote_items(tx: &Transaction) -> Result<usize> {
+    let rows: Vec<(String, String, String)> = {
+        let mut st = tx.prepare("SELECT id, playlist_id, remote FROM playlist_items WHERE track_id IS NULL AND remote IS NOT NULL")?;
+        st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<Result<_, _>>()?
+    };
+    let mut touched = HashSet::new();
+    let mut linked = 0;
+    for (item, playlist, json) in rows {
+        let Ok(remote) = serde_json::from_str::<RemoteTrack>(&json) else { continue };
+        let mut one = [remote];
+        crate::api::remote::annotate_tracks(tx, &mut one)?;
+        let [remote] = one;
+        if let Some(track) = remote.library_track_id {
+            linked += tx.execute("UPDATE playlist_items SET track_id = ?2, remote = NULL WHERE id = ?1 AND track_id IS NULL", params![item, track])?;
+            touched.insert(playlist);
+        }
+    }
+    for p in touched {
+        touch(tx, &p)?;
+    }
+    Ok(linked)
+}
+
 /// One item to insert: a library track or a remote track.
 #[derive(Debug, Clone)]
 pub enum NewItem {
@@ -728,4 +754,79 @@ async fn job_import(ctx: crate::jobs::JobCtx) -> Result<Option<serde_json::Value
         }
     }
     Ok(Some(serde_json::to_value(ImportResult { playlist_id, total, in_library, streamable, unmatched, downloads_queued })?))
+}
+
+#[cfg(test)]
+mod link_tests {
+    use super::*;
+
+    fn remote(provider: RemoteProvider, id: &str, artist: &str, title: &str) -> NewItem {
+        NewItem::Remote(RemoteTrack {
+            provider,
+            id: id.into(),
+            url: format!("https://example.org/{id}"),
+            title: title.into(),
+            artist: artist.into(),
+            artists: vec![artist.into()],
+            album: None,
+            album_id: None,
+            duration_ms: Some(200_000),
+            artwork_url: None,
+            isrc: None,
+            track_number: None,
+            disc_number: None,
+            year: None,
+            streamable: true,
+            library_track_id: None,
+        })
+    }
+
+    #[tokio::test]
+    async fn remote_items_link_to_downloaded_tracks() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = crate::app::build_state(crate::api::metadata::tests::config(dir.path())).await.expect("state");
+        let (playlist, track) = s
+            .db
+            .write(|tx| {
+                let now = time::now_ms();
+                let (artist, album, track) = (ids::new_id(), ids::new_id(), ids::new_id());
+                tx.execute(
+                    "INSERT INTO artists (id, name, name_fold, sort_name, sort_key, created_at, updated_at) VALUES (?1, 'Gorillaz', 'gorillaz', 'Gorillaz', 'gorillaz', ?2, ?2)",
+                    params![artist, now],
+                )?;
+                tx.execute(
+                    "INSERT INTO albums (id, title, title_fold, sort_key, artist_credit, added_at, created_at, updated_at)
+                     VALUES (?1, 'Demon Days', 'demon days', 'demon days', 'Gorillaz', ?2, ?2, ?2)",
+                    params![album, now],
+                )?;
+                tx.execute(
+                    "INSERT INTO tracks (id, album_id, title, title_fold, sort_key, artist_credit, song_group, added_at, created_at, updated_at)
+                     VALUES (?1, ?2, 'Feel Good Inc.', 'feel good inc', 'feel good inc', 'Gorillaz', ?1, ?3, ?3, ?3)",
+                    params![track, album, now],
+                )?;
+                tx.execute("INSERT INTO track_artists (track_id, artist_id) VALUES (?1, ?2)", params![track, artist])?;
+                tx.execute(
+                    "INSERT INTO sources (id, track_id, kind, provider, external_id, added_at) VALUES (?1, ?2, 'file', 'youtube', 'HyHNuVaZJ-k', ?3)",
+                    params![ids::new_id(), track, now],
+                )?;
+                let req = CreatePlaylist { name: "Imported".into(), kind: Some(PlaylistKind::Manual), ..Default::default() };
+                let p = create(tx, &req, None)?;
+                let items = vec![
+                    remote(RemoteProvider::Youtube, "HyHNuVaZJ-k", "Gorillaz", "Feel Good Inc. (Official Video)"),
+                    remote(RemoteProvider::Youtube, "not-downloaded", "Someone Else", "Another Song"),
+                ];
+                insert_items(tx, &p, items, None, None)?;
+                Ok((p, track))
+            })
+            .await
+            .unwrap();
+
+        let linked = s.db.write(|tx| link_remote_items(tx)).await.unwrap();
+        assert_eq!(linked, 1, "only the downloaded one");
+        let d = s.db.read(move |c| detail(c, &playlist)).await.unwrap();
+        assert_eq!(d.items[0].track.as_ref().map(|t| t.id.clone()), Some(track));
+        assert!(d.items[0].remote.is_none());
+        assert!(d.items[1].track.is_none() && d.items[1].remote.is_some());
+        assert_eq!(s.db.write(|tx| link_remote_items(tx)).await.unwrap(), 0, "nothing left to link");
+    }
 }

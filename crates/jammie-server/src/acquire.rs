@@ -346,6 +346,16 @@ async fn run_item(ctx: &JobCtx, req: &AcquireRequest, mut album: AlbumContext, e
         links.push(ExternalRef { entity: entity.into(), provider: provider_str(req.provider).into(), external_id: req.id.clone(), url: None, name: None });
     }
     let res = ingest_items(ctx, items, req.provider, req.kind, &album, &links).await?;
+    // Imported playlists list this download as a remote track: point them at the library copy.
+    // Albums identified earlier list this download as missing: take it off.
+    let tidy = s
+        .db
+        .write(|tx| Ok((crate::playlists::link_remote_items(tx)?, crate::enrich::album::drop_present_everywhere(tx)?)))
+        .await;
+    match tidy {
+        Ok((items, albums)) => tracing::debug!(items, albums, "linked playlist items and updated missing tracks"),
+        Err(e) => tracing::warn!(error = %e, "could not link playlist items or update missing tracks"),
+    }
     let what = label.unwrap_or_else(|| kind_str(req.kind).to_string());
     s.events.notify("info", format!("Downloaded {what}: {} new, {} already in the library", res.imported, res.duplicates));
     Ok(res)

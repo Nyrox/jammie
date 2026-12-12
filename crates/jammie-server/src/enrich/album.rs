@@ -507,25 +507,101 @@ pub fn apply_release(c: &Connection, album_id: &str, m: &ReleaseMatch, state: &s
     Ok(applied)
 }
 
-/// Remove tracks the album now has from its `missing_tracks` (same recording or position).
-fn drop_present_from_missing(c: &Connection, album_id: &str) -> Result<()> {
-    let raw: Option<String> = c.query_row("SELECT missing_tracks FROM albums WHERE id = ?1", [album_id], |r| r.get(0))?;
-    let Some(raw) = raw else { return Ok(()) };
-    let missing: Vec<MissingTrack> = serde_json::from_str(&raw).unwrap_or_default();
-    let mut st = c.prepare("SELECT disc_number, track_number, mb_recording_id FROM tracks WHERE album_id = ?1")?;
-    let have: Vec<(i32, Option<i32>, Option<String>)> = st.query_map([album_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<std::result::Result<_, _>>()?;
-    let still: Vec<&MissingTrack> = missing
-        .iter()
-        .filter(|m| {
-            !have.iter().any(|(disc, num, rec)| {
-                (m.mb_recording_id.is_some() && rec.is_some() && m.mb_recording_id == *rec) || (*disc == m.disc_number && *num == Some(m.track_number))
-            })
-        })
-        .collect();
-    if still.len() != missing.len() {
-        c.execute("UPDATE albums SET missing_tracks = ?1 WHERE id = ?2", params![serde_json::to_string(&still)?, album_id])?;
+/// A track the album has, as far as filling its `missing_tracks` goes.
+pub(crate) struct PresentTrack {
+    id: String,
+    disc: i32,
+    number: Option<i32>,
+    recording: Option<String>,
+    title_key: String,
+}
+
+fn title_key(title: &str) -> String {
+    text::match_key(&text::clean_title(title))
+}
+
+pub(crate) fn present_tracks(c: &Connection, album_id: &str) -> Result<Vec<PresentTrack>> {
+    let mut st = c.prepare("SELECT id, disc_number, track_number, mb_recording_id, title FROM tracks WHERE album_id = ?1")?;
+    let rows = st.query_map([album_id], |r| {
+        Ok(PresentTrack { id: r.get(0)?, disc: r.get(1)?, number: r.get(2)?, recording: r.get(3)?, title_key: title_key(&r.get::<_, String>(4)?) })
+    })?;
+    Ok(rows.collect::<std::result::Result<_, _>>()?)
+}
+
+/// For each missing slot, the present track that fills it, if any: the same recording, the same
+/// position, or (tracks that joined the album after identification, without a number) the same
+/// title. Each present track fills at most one slot.
+fn fillers<'a>(missing: &[MissingTrack], have: &'a [PresentTrack]) -> Vec<Option<&'a PresentTrack>> {
+    let mut used: HashSet<&str> = HashSet::new();
+    let mut out: Vec<Option<&PresentTrack>> = vec![None; missing.len()];
+    let passes: [&dyn Fn(&MissingTrack, &PresentTrack) -> bool; 2] = [
+        &|m, t| (m.mb_recording_id.is_some() && m.mb_recording_id == t.recording) || (t.disc == m.disc_number && t.number == Some(m.track_number)),
+        &|m, t| t.number.is_none() && !t.title_key.is_empty() && t.title_key == title_key(&m.title),
+    ];
+    for pass in passes {
+        for (i, m) in missing.iter().enumerate() {
+            if out[i].is_some() {
+                continue;
+            }
+            if let Some(t) = have.iter().find(|t| !used.contains(t.id.as_str()) && pass(m, t)) {
+                used.insert(&t.id);
+                out[i] = Some(t);
+            }
+        }
     }
-    Ok(())
+    out
+}
+
+/// The `missing_tracks` the album still lacks.
+pub(crate) fn still_missing(missing: Vec<MissingTrack>, have: &[PresentTrack]) -> Vec<MissingTrack> {
+    let f = fillers(&missing, have);
+    missing.into_iter().zip(f).filter(|(_, t)| t.is_none()).map(|(m, _)| m).collect()
+}
+
+/// Remove tracks the album now has from its `missing_tracks`. A track that filled a slot by
+/// title takes that slot's disc and track number. Returns whether anything changed.
+pub(crate) fn drop_present_from_missing(c: &Connection, album_id: &str) -> Result<bool> {
+    let raw: Option<String> = c.query_row("SELECT missing_tracks FROM albums WHERE id = ?1", [album_id], |r| r.get(0)).optional()?;
+    let Some(raw) = raw else { return Ok(false) };
+    let missing: Vec<MissingTrack> = serde_json::from_str(&raw).unwrap_or_default();
+    if missing.is_empty() {
+        return Ok(false);
+    }
+    let have = present_tracks(c, album_id)?;
+    let f = fillers(&missing, &have);
+    let now = time::now_ms();
+    let mut still: Vec<&MissingTrack> = Vec::new();
+    for (m, t) in missing.iter().zip(&f) {
+        match t {
+            None => still.push(m),
+            Some(t) if t.number.is_none() => {
+                c.execute(
+                    "UPDATE tracks SET disc_number = ?2, track_number = ?3, updated_at = ?4 WHERE id = ?1 AND track_number IS NULL",
+                    params![t.id, m.disc_number, m.track_number, now],
+                )?;
+            }
+            Some(_) => {}
+        }
+    }
+    if still.len() == missing.len() {
+        return Ok(false);
+    }
+    c.execute("UPDATE albums SET missing_tracks = ?1, updated_at = ?3 WHERE id = ?2", params![serde_json::to_string(&still)?, album_id, now])?;
+    Ok(true)
+}
+
+/// [`drop_present_from_missing`] for every album that lists missing tracks (tracks downloaded or
+/// moved into an album after it was identified). Returns the number of albums changed.
+pub(crate) fn drop_present_everywhere(c: &Connection) -> Result<usize> {
+    let ids: Vec<String> = {
+        let mut st = c.prepare("SELECT id FROM albums WHERE missing_tracks != '[]'")?;
+        st.query_map([], |r| r.get(0))?.collect::<std::result::Result<_, _>>()?
+    };
+    let mut changed = 0;
+    for id in ids {
+        changed += drop_present_from_missing(c, &id)? as usize;
+    }
+    Ok(changed)
 }
 
 /// Cover origins we consider better than nothing but worse than Cover Art Archive
@@ -876,6 +952,37 @@ pub async fn job(ctx: JobCtx) -> Result<Option<Value>> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn missing_tracks_filled_by_recording_position_or_title() {
+        let m = |n: i32, title: &str, rec: Option<&str>| MissingTrack {
+            disc_number: 1,
+            track_number: n,
+            title: title.into(),
+            duration_ms: None,
+            mb_recording_id: rec.map(str::to_string),
+        };
+        let t = |id: &str, num: Option<i32>, rec: Option<&str>, title: &str| PresentTrack {
+            id: id.into(),
+            disc: 1,
+            number: num,
+            recording: rec.map(str::to_string),
+            title_key: title_key(title),
+        };
+        let missing = vec![m(2, "Club classics", None), m(4, "I might say something stupid", None), m(5, "Talk talk", Some("rec5")), m(7, "Everything is romantic", None)];
+        // Downloaded one by one after identification: no number, YouTube-style titles.
+        let have = vec![
+            t("a", None, None, "Club classics (Official Video)"),
+            t("b", None, Some("rec5"), "Talk Talk"),
+            t("c", Some(7), None, "Everything is romantic"),
+            t("d", None, None, "Not on this album"),
+        ];
+        let still = still_missing(missing, &have);
+        assert_eq!(still.iter().map(|m| m.track_number).collect::<Vec<_>>(), vec![4]);
+        // One track fills one slot only.
+        let still = still_missing(vec![m(1, "Song", None), m(9, "Song", None)], &[t("x", None, None, "Song")]);
+        assert_eq!(still.len(), 1);
+    }
+
     use super::*;
     use jammie_metadata::{MbLabelInfo, MbMedium, MbReleaseGroupSummary, MbTag, MbTrack, MbUrl};
 
