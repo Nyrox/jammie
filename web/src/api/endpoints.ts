@@ -62,6 +62,8 @@ export const api = {
     merge: (id: string, b: T.MergeRequest) => http.post<T.ArtistDetail>(`/artists/${enc(id)}/merge`, b),
     tracks: (id: string, q: T.ListQuery) => http.get<T.Page<T.TrackSummary>>(`/artists/${enc(id)}/tracks`, q),
     similar: (id: string) => http.get<T.SimilarArtists>(`/artists/${enc(id)}/similar`),
+    /** The artist's page on each streaming provider (to find what the library is missing). */
+    elsewhere: (id: string) => http.get<T.RemoteArtist[]>(`/artists/${enc(id)}/elsewhere`),
     discography: (id: string) => http.get<T.Discography>(`/artists/${enc(id)}/discography`),
     refreshDiscography: (id: string) => http.post<T.JobRef>(`/artists/${enc(id)}/discography/refresh`),
     dismissEntry: (id: string, entry: string) =>

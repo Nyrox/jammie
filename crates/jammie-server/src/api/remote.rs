@@ -22,6 +22,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(resolve_track))
         .routes(routes!(resolve_album))
         .routes(routes!(parse_url))
+        .routes(routes!(artist_elsewhere))
 }
 
 pub fn provider_str(p: RemoteProvider) -> &'static str {
@@ -254,4 +255,43 @@ async fn parse_url(State(s): State<AppState>, _d: AuthDevice, Json(req): Json<Ac
     })
     .await?;
     Ok(Json(out))
+}
+
+#[utoipa::path(get, path = "/artists/{id}/elsewhere", tag = "remote", responses((status = 200, body = Vec<RemoteArtist>)))]
+/// A library artist's page on each enabled provider, to browse what they have there: the
+/// artist's own links first (MusicBrainz lists official pages), else a search whose result has
+/// exactly the artist's name. Providers that don't know the artist are left out.
+async fn artist_elsewhere(State(s): State<AppState>, _d: AuthDevice, Path(id): Path<String>) -> ApiResult<Vec<RemoteArtist>> {
+    let id2 = id.clone();
+    let (name, links): (String, Vec<String>) = rd(&s, move |c| {
+        let name: String = c
+            .query_row("SELECT name FROM artists WHERE id = ?1", [&id2], |r| r.get(0))
+            .optional()?
+            .ok_or_else(|| Error::not_found("artist"))?;
+        let mut st = c.prepare("SELECT url FROM external_links WHERE entity_type = 'artist' AND entity_id = ?1 AND url IS NOT NULL")?;
+        let links = st.query_map([&id2], |r| r.get(0))?.collect::<std::result::Result<_, _>>()?;
+        Ok((name, links))
+    })
+    .await?;
+    let sources = s.integrations.get(&s.settings).sources.clone();
+    let key = text::artist_key(&name);
+    let lookups = sources.priority().into_iter().map(|p| {
+        let (sources, name, key) = (sources.clone(), name.clone(), key.clone());
+        let linked = links
+            .iter()
+            .filter_map(|u| sources.parse_url(u).filter(|x| x.provider == p && x.kind == jammie_sources::UrlKind::Artist).map(|x| (x.id, u.clone())))
+            .next();
+        async move {
+            if let Some((rid, url)) = linked {
+                return Some(RemoteArtist { provider: p, id: rid, url, name, image_url: None, followers: None, genres: vec![], library_artist_id: None });
+            }
+            let res = tokio::time::timeout(std::time::Duration::from_secs(15), sources.search(p, &name, SearchKinds::ARTISTS, 5)).await.ok()?.ok()?;
+            res.artists.into_iter().find(|a| text::artist_key(&a.name) == key)
+        }
+    });
+    let mut found: Vec<RemoteArtist> = futures::future::join_all(lookups).await.into_iter().flatten().collect();
+    for a in &mut found {
+        a.library_artist_id = Some(id.clone());
+    }
+    Ok(Json(found))
 }

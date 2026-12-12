@@ -45,7 +45,7 @@ import { Button, IconButton } from "@/components/ui/Button";
 import { Switch } from "@/components/ui/Inputs";
 import { ArtistImage, Badge, Cover, Empty, ErrorState, Loading, LoveButton, Rating, Section, Tabs } from "@/components/ui/Misc";
 import { MergeDialog } from "@/components/metadata/MergeDialog";
-import { remoteAlbumPath } from "@/components/remote/RemoteItems";
+import { remoteAlbumPath, remoteArtistPath } from "@/components/remote/RemoteItems";
 import { DiscographySourcesDialog, acquireEntry, confidentSource, rankSources } from "@/components/remote/DiscographySources";
 
 type Tab = "overview" | "discography" | "similar" | "about";
@@ -150,6 +150,7 @@ function ArtistView({ d }: { d: ArtistDetail }) {
             <Rating value={a.rating} onChange={(v) => void setRating("artist", a.id, v)} />
             <LoveButton loved={a.loved} onChange={(v) => void setLoved("artist", a.id, v)} />
           </div>
+          <ElsewhereLinks artistId={a.id} />
         </div>
       </div>
 
@@ -519,6 +520,35 @@ function About({ d }: { d: ArtistDetail }) {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** The artist on YouTube, Bandcamp, SoundCloud and Spotify, opened inside Jammie to browse and get what's missing. */
+function ElsewhereLinks({ artistId }: { artistId: string }) {
+  const offline = useOffline();
+  const q = useQuery({
+    queryKey: ["artist-elsewhere", artistId],
+    queryFn: () => api.artists.elsewhere(artistId),
+    enabled: !offline,
+    staleTime: 60 * 60_000,
+    retry: false,
+  });
+  if (!q.data?.length) return null;
+  return (
+    <div className="mt-3 flex flex-wrap items-center justify-center gap-2 sm:justify-start" aria-label="This artist on other services">
+      <span className="text-xs text-muted">Find more on</span>
+      {q.data.map((r) => (
+        <Link
+          key={`${r.provider}:${r.id}`}
+          to={remoteArtistPath(r)}
+          title={`${r.name} on ${providerLabel(r.provider)}`}
+          className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2 px-2.5 py-1 text-xs hover:border-white/30 hover:bg-white/10"
+        >
+          <ProviderBadge provider={r.provider} />
+          {providerLabel(r.provider)}
+        </Link>
+      ))}
     </div>
   );
 }
