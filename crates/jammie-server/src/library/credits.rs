@@ -325,10 +325,9 @@ pub fn repair_with_joined_artists(c: &Connection) -> Result<Vec<String>> {
             continue;
         }
         let alias_keys: Vec<String> = serde_json::from_str::<Vec<String>>(&aliases).unwrap_or_default().iter().map(|a| text::artist_key(a)).collect();
-        // "Kill Bill" is the credited form of the alias "Kill Bill: The Rapper".
         let is_alias = |p: &str| {
             let k = text::artist_key(p);
-            !k.is_empty() && alias_keys.iter().any(|a| *a == k || (k.chars().count() >= 4 && a.starts_with(&k)))
+            !k.is_empty() && alias_keys.contains(&k)
         };
         let exists_alone = |p: &str| -> Result<bool> {
             Ok(c.query_row(
@@ -340,7 +339,38 @@ pub fn repair_with_joined_artists(c: &Connection) -> Result<Vec<String>> {
         };
         // Who it really is (`lead`), and who else the name mentions.
         let (lead, others): (String, Vec<(String, String)>) = if mbid.is_some() {
-            let Some(i) = parts.iter().position(|(p, _)| is_alias(p)) else { continue };
+            // Its own MusicBrainz name is the whole thing ("Emerson Lake & Palmer"): a real group.
+            if alias_keys.contains(&text::artist_key(&name)) {
+                continue;
+            }
+            // The part its aliases name; else the one part whose companions are credited beside
+            // it ("Kill Bill x Rav" next to Rav is Kill Bill).
+            let by_alias = parts.iter().position(|(p, _)| is_alias(p));
+            let by_companions = || -> Result<Option<usize>> {
+                let mut beside: Vec<Vec<String>> = Vec::new();
+                for (table, key) in [("track_artists", "track_id"), ("album_artists", "album_id")] {
+                    let owners: Vec<String> = {
+                        let mut st = c.prepare(&format!("SELECT DISTINCT {key} FROM {table} WHERE artist_id = ?1"))?;
+                        st.query_map([&artist_id], |r| r.get(0))?.collect::<std::result::Result<_, _>>()?
+                    };
+                    for o in owners {
+                        beside.push(current_credits(c, table, key, &o)?.into_iter().filter(|(id, _)| *id != artist_id).map(|(_, cr)| text::artist_key(&cr.name)).collect());
+                    }
+                }
+                let fits: Vec<usize> = (0..parts.len())
+                    .filter(|&i| {
+                        beside.iter().any(|b| parts.iter().enumerate().filter(|(j, _)| *j != i).all(|(_, (p, _))| b.contains(&text::artist_key(p))))
+                    })
+                    .collect();
+                Ok((fits.len() == 1).then(|| fits[0]))
+            };
+            let i = match by_alias {
+                Some(i) => i,
+                None => match by_companions()? {
+                    Some(i) => i,
+                    None => continue,
+                },
+            };
             let others = parts.iter().enumerate().filter(|(j, (p, _))| *j != i && !is_alias(p)).map(|(_, x)| x.clone()).collect();
             (parts[i].0.clone(), others)
         } else {
@@ -530,7 +560,10 @@ mod tests {
                 // Enriched as Porter Robinson; a real group stays as it is.
                 let porter = artist_aka("Ninajirachi & Porter Robinson", Some("4ae36ade-1798-48c4-b06b-cc68b7d3d83f"), r#"["Porter Robinson"]"#)?;
                 let ninaj = artist("Ninajirachi", Some("6897b46a-9236-4480-9ed7-300f6b85d62f"))?;
-                let elp = artist_aka("Emerson, Lake & Palmer", Some("ad996aef-0000-0000-0000-000000000000"), r#"["ELP"]"#)?;
+                let elp = artist_aka("Emerson, Lake & Palmer", Some("ad996aef-0000-0000-0000-000000000000"), r#"["ELP","Emerson Lake & Palmer"]"#)?;
+                let chase = artist_aka("Chase & Status", Some("82e454e2-0000-0000-0000-000000000000"), r#"["Chase and Status"]"#)?;
+                let killbill = artist_aka("Kill Bill x Rav", Some("7ff25558-3e85-4ffd-9da9-88c9e4af6a2d"), r#"["Kill Bill: The Rapper"]"#)?;
+                let rav = artist("Rav", Some("dd2ae026-4144-4ee3-a7b4-09434a465c34"))?;
                 // No id, every part known: split.
                 let daine = artist("daine", None)?;
                 let both = artist("Ninajirachi & daine", None)?;
@@ -561,18 +594,25 @@ mod tests {
                 let plain_track = track("Old", None, &[(&plain, "main")])?;
                 let wannacry = track("WannaCry", Some("recW"), &[(&ninaj, "main"), (&porter, "main")])?;
                 let elp_track = track("Tarkus", Some("recT"), &[(&elp, "main")])?;
+                let chase_track = track("Blind Faith", Some("recC"), &[(&chase, "main")])?;
+                let kb_track = track("THINGS WILL GET MUCH WORSE", Some("recK"), &[(&killbill, "main"), (&rav, "main")])?;
                 let its_you = track("It's You", None, &[(&both, "main")])?;
                 let _ = (track("d", None, &[(&daine, "main")])?, artist("Ninajirachi solo", None)?);
                 repair_with_joined_artists(c)?;
                 let show = |t: &str| -> Result<String> { Ok(c.query_row("SELECT artist_credit FROM tracks WHERE id = ?1", [t], |r| r.get(0))?) };
                 let more = (show(&wannacry)?, show(&elp_track)?, show(&its_you)?);
+                let groups: Vec<String> = {
+                    let mut st = c.prepare("SELECT name FROM artists WHERE id IN (?1, ?2, ?3) ORDER BY name")?;
+                    st.query_map(params![elp, chase, killbill], |r| r.get(0))?.collect::<std::result::Result<_, _>>()?
+                };
+                let _ = (chase_track, show(&kb_track)?);
                 let charlis: Vec<(String, Option<String>)> = {
                     let mut st = c.prepare("SELECT name, mbid FROM artists WHERE name_fold LIKE 'charli%'")?;
                     st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<std::result::Result<_, _>>()?
                 };
                 let album_credit: String = c.query_row("SELECT artist_credit FROM albums WHERE id = ?1", [&album], |r| r.get(0))?;
                 let joined_left: i64 = c.query_row("SELECT COUNT(*) FROM artists WHERE name IN ('Ninajirachi & Porter Robinson', 'Ninajirachi & daine')", [], |r| r.get(0))?;
-                Ok((charlis, show(&t360)?, show(&girl)?, show(&tagged)?, show(&plain_track)?, album_credit, more, joined_left))
+                Ok((charlis, show(&t360)?, show(&girl)?, show(&tagged)?, show(&plain_track)?, album_credit, more, joined_left, groups))
             })
             .await
             .unwrap();
@@ -586,6 +626,7 @@ mod tests {
         assert_eq!(names.6.1, "x", "real group untouched (its credit is not even rewritten)");
         assert_eq!(names.6.2, "Ninajirachi & daine", "split into the two artists, reading the same");
         assert_eq!(names.7, 0, "no joined artists left");
+        assert_eq!(names.8, vec!["Chase & Status", "Emerson, Lake & Palmer", "Kill Bill"], "real groups stay; Kill Bill by its companion Rav");
     }
 
     #[test]
