@@ -8,7 +8,9 @@ export const queryClient = new QueryClient({
       gcTime: 10 * 60_000,
       refetchOnWindowFocus: false,
       retry: (count, err) => {
-        if (err instanceof ApiRequestError && (err.status === 404 || err.status === 401 || err.status === 400)) return false;
+        // Client errors won't fix themselves; only timeouts and rate limits are worth retrying.
+        if (err instanceof ApiRequestError && err.status >= 400 && err.status < 500 && err.status !== 408 && err.status !== 429)
+          return false;
         return count < 2;
       },
     },

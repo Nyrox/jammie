@@ -24,7 +24,9 @@ pub fn status_for(e: &Error) -> StatusCode {
         Error::NotFound(_) | Error::Db(rusqlite::Error::QueryReturnedNoRows) => StatusCode::NOT_FOUND,
         Error::Invalid(_) | Error::Json(_) => StatusCode::BAD_REQUEST,
         Error::Conflict(_) => StatusCode::CONFLICT,
-        Error::Unauthorized(_) => StatusCode::UNAUTHORIZED,
+        Error::Unauthenticated(_) => StatusCode::UNAUTHORIZED,
+        // A third party rejected credentials the user supplied or connected earlier.
+        Error::Unauthorized(_) => StatusCode::UNPROCESSABLE_ENTITY,
         Error::Forbidden(_) => StatusCode::FORBIDDEN,
         Error::NotConfigured(_) => StatusCode::PRECONDITION_FAILED,
         Error::Upstream { .. } | Error::Http(_) => StatusCode::BAD_GATEWAY,

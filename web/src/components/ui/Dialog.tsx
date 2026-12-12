@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -19,6 +19,8 @@ const sizes = { sm: "max-w-sm", md: "max-w-lg", lg: "max-w-2xl", xl: "max-w-4xl"
 export function Dialog({ open, onClose, title, description, children, footer, size = "md", className }: DialogProps) {
   const panel = useRef<HTMLDivElement>(null);
   const restore = useRef<HTMLElement | null>(null);
+  const titleId = useId();
+  const descriptionId = useId();
 
   useEffect(() => {
     if (!open) return;
@@ -65,6 +67,8 @@ export function Dialog({ open, onClose, title, description, children, footer, si
         ref={panel}
         role="dialog"
         aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
+        aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
         className={cn(
           "relative flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-2xl border border-line bg-surface shadow-2xl outline-none sm:rounded-2xl",
@@ -75,8 +79,16 @@ export function Dialog({ open, onClose, title, description, children, footer, si
         {(title || description) && (
           <div className="flex items-start gap-3 border-b border-line px-5 py-4">
             <div className="min-w-0 flex-1">
-              {title && <h2 className="truncate text-lg font-semibold">{title}</h2>}
-              {description && <p className="mt-0.5 text-sm text-muted">{description}</p>}
+              {title && (
+                <h2 id={titleId} className="truncate text-lg font-semibold">
+                  {title}
+                </h2>
+              )}
+              {description && (
+                <p id={descriptionId} className="mt-0.5 text-sm text-muted">
+                  {description}
+                </p>
+              )}
             </div>
             <button
               data-close

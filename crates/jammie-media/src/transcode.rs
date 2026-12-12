@@ -95,6 +95,9 @@ async fn ffmpeg_to(tools: &MediaTools, input: &Path, output: &Path, codec_args: 
         .arg(input)
         .args(["-map", "0:a:0", "-vn", "-map_metadata", "-1"])
         .args(codec_args)
+        // Deterministic output (no random Ogg serials, no encoder tag): the same input always
+        // hashes the same, so re-imports are recognised as duplicates.
+        .args(["-fflags", "+bitexact", "-flags:a", "+bitexact"])
         .arg(&tmp);
     let res = process::run(cmd, "ffmpeg (transcode)").await;
     if let Err(e) = res {

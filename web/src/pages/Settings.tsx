@@ -1,6 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Check, ExternalLink, LogOut, Monitor, RotateCcw, Smartphone, Trash2 } from "lucide-react";
+import { useParams } from "react-router";
+import { ArrowDown, ArrowUp, LogOut, Monitor, RotateCcw, Smartphone, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
@@ -13,7 +14,6 @@ import type {
   RadioWeights,
   RemoteProvider,
   Settings,
-  SettingsPatch,
   StreamQuality,
 } from "@/api/types";
 import { formatBytes, formatDateTime, providerLabel, relativeTime } from "@/lib/format";
@@ -26,8 +26,10 @@ import { resetLocalData } from "@/offline/db";
 import { FEATURE_LABELS } from "@/components/library/Reasons";
 import { Button, IconButton } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/Dialog";
-import { Field, Select, Slider, Switch, TextArea, TextInput } from "@/components/ui/Inputs";
+import { Field, Select, Slider, Switch, TextInput } from "@/components/ui/Inputs";
 import { Badge, ErrorState, Loading, PageHeader } from "@/components/ui/Misc";
+import { IntegrationsSection } from "@/components/settings/Integrations";
+import { Card, useSaveSettings } from "@/components/settings/shared";
 
 const SECTIONS = [
   ["account", "Account"],
@@ -48,22 +50,15 @@ const QUALITIES: { value: StreamQuality; label: string }[] = [
   { value: "low", label: "Low (data saver)" },
 ];
 
-function Card({ id, title, description, children }: { id: string; title: string; description?: ReactNode; children: ReactNode }) {
-  return (
-    <section id={id} className="mb-6 scroll-mt-20 rounded-2xl border border-line bg-surface p-5">
-      <h2 className="text-lg font-bold">{title}</h2>
-      {description ? <p className="mt-0.5 mb-4 text-sm text-muted">{description}</p> : <div className="mb-4" />}
-      {children}
-    </section>
-  );
-}
-
 export function SettingsPage() {
   const offline = useOffline();
+  const { section } = useParams();
   const q = useQuery({ queryKey: qk.settings, queryFn: api.settings.get, enabled: !offline });
   useEffect(() => {
-    if (window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
-  }, [q.data]);
+    // `/settings/integrations` (sign-in callbacks land there) or `/settings#integrations`.
+    const target = window.location.hash.slice(1) || section;
+    if (target) document.getElementById(target)?.scrollIntoView();
+  }, [q.data, section]);
   return (
     <div className="lg:grid lg:grid-cols-[180px_1fr] lg:gap-8">
       <nav aria-label="Settings sections" className="hidden lg:block">
@@ -101,22 +96,6 @@ export function SettingsPage() {
       </div>
     </div>
   );
-}
-
-function useSaveSettings() {
-  const qc = useQueryClient();
-  return async (patch: SettingsPatch, ok = "Saved"): Promise<boolean> => {
-    try {
-      const s = await api.settings.patch(patch);
-      qc.setQueryData(qk.settings, s);
-      void useAuth.getState().refreshServer();
-      toast.success(ok);
-      return true;
-    } catch (e) {
-      toast.error(errorMessage(e));
-      return false;
-    }
-  };
 }
 
 function AccountSection() {
@@ -319,7 +298,14 @@ function LibrarySection({ s }: { s: Settings }) {
     <Card id="library" title="Library" description="How new music is identified and where it's fetched from.">
       <div className="space-y-4">
         <Switch
+          checked={lib.online_metadata}
+          onChange={(v) => setLib({ ...lib, online_metadata: v })}
+          label="Look up metadata online"
+          description="Artist info and images, genres, discographies and album identification from MusicBrainz, Wikipedia, Deezer, Last.fm and others. When off, these services are only contacted when you click Identify or Refresh."
+        />
+        <Switch
           checked={lib.auto_identify}
+          disabled={!lib.online_metadata}
           onChange={(v) => setLib({ ...lib, auto_identify: v })}
           label="Identify new albums automatically"
           description="Match against MusicBrainz as soon as music arrives."
@@ -394,251 +380,6 @@ function LibrarySection({ s }: { s: Settings }) {
         <Button variant="primary" disabled={!dirty} onClick={() => void save({ library: lib })}>
           Save library settings
         </Button>
-      </div>
-    </Card>
-  );
-}
-
-function Secret({
-  label,
-  set,
-  onSave,
-  hint,
-  multiline,
-}: {
-  label: string;
-  set: boolean;
-  onSave: (v: string) => Promise<boolean>;
-  hint?: ReactNode;
-  multiline?: boolean;
-}) {
-  const [v, setV] = useState("");
-  return (
-    <Field
-      label={label}
-      hint={hint}
-      right={
-        set ? (
-          <span className="inline-flex items-center gap-1 text-emerald-300 normal-case">
-            <Check className="size-3" /> set
-          </span>
-        ) : null
-      }
-    >
-      <div className="flex gap-2">
-        {multiline ? (
-          <TextArea rows={3} value={v} onChange={(e) => setV(e.target.value)} placeholder={set ? "Replace…" : ""} className="font-mono text-xs" />
-        ) : (
-          <TextInput type="password" autoComplete="off" value={v} onChange={(e) => setV(e.target.value)} placeholder={set ? "•••••••• (unchanged)" : ""} />
-        )}
-        <Button
-          disabled={!v}
-          onClick={async () => {
-            if (await onSave(v)) setV("");
-          }}
-        >
-          Save
-        </Button>
-        {set && (
-          <Button variant="ghost" onClick={() => void onSave("")}>
-            Clear
-          </Button>
-        )}
-      </div>
-    </Field>
-  );
-}
-
-function TestButton({ name }: { name: string }) {
-  const [busy, setBusy] = useState(false);
-  return (
-    <Button
-      size="sm"
-      variant="outline"
-      loading={busy}
-      onClick={async () => {
-        setBusy(true);
-        try {
-          const r = await api.integrations.test(name);
-          if (r.ok) toast.success(r.message);
-          else toast.error(r.message);
-        } catch (e) {
-          toast.error(errorMessage(e));
-        } finally {
-          setBusy(false);
-        }
-      }}
-    >
-      Test
-    </Button>
-  );
-}
-
-function Integration({ name, title, children, status }: { name: string; title: string; children: ReactNode; status?: ReactNode }) {
-  return (
-    <div className="rounded-xl border border-line p-4">
-      <div className="mb-3 flex items-center gap-2">
-        <h3 className="flex-1 font-semibold">{title}</h3>
-        {status}
-        <TestButton name={name} />
-      </div>
-      <div className="space-y-3">{children}</div>
-    </div>
-  );
-}
-
-function PlainSetting({ label, initial, onSave, hint }: { label: string; initial: string; onSave: (v: string) => void; hint?: ReactNode }) {
-  const [v, setV] = useState(initial);
-  useEffect(() => setV(initial), [initial]);
-  return (
-    <div className="flex items-end gap-2">
-      <Field label={label} className="flex-1" hint={hint}>
-        <TextInput value={v} onChange={(e) => setV(e.target.value)} />
-      </Field>
-      <Button disabled={v === initial} onClick={() => onSave(v)}>
-        Save
-      </Button>
-    </div>
-  );
-}
-
-function IntegrationsSection({ s }: { s: Settings }) {
-  const save = useSaveSettings();
-  const features = useAuth((st) => st.server?.features);
-  const i = s.integrations;
-  return (
-    <Card id="integrations" title="Integrations" description="Secrets are write-only: the server never sends them back.">
-      <div className="space-y-4">
-        <Integration name="youtube" title="YouTube" status={features?.ytdlp_version ? <Badge>yt-dlp {features.ytdlp_version}</Badge> : null}>
-          <Secret
-            label="Cookies (cookies.txt)"
-            multiline
-            set={i.youtube.cookies_set}
-            onSave={(v) => save({ youtube_cookies: v })}
-            hint="Optional. Helps with age-gated videos and rate limits."
-          />
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={async () => {
-              try {
-                const r = await api.integrations.ytdlpUpdate();
-                if (r.ok) toast.success(r.message);
-                else toast.error(r.message);
-              } catch (e) {
-                toast.error(errorMessage(e));
-              }
-            }}
-          >
-            Update yt-dlp
-          </Button>
-        </Integration>
-
-        <Integration name="spotify" title="Spotify" status={<span className="text-xs text-muted">discovery & matching only</span>}>
-          <PlainSetting label="Client ID" initial={i.spotify.client_id ?? ""} onSave={(v) => void save({ spotify_client_id: v })} />
-          <Secret label="Client secret" set={i.spotify.client_secret_set} onSave={(v) => save({ spotify_client_secret: v })} />
-        </Integration>
-
-        <Integration name="soundcloud" title="SoundCloud">
-          <PlainSetting
-            label="Client ID (optional)"
-            initial={i.soundcloud.client_id ?? ""}
-            onSave={(v) => void save({ soundcloud_client_id: v })}
-            hint="A public client id is discovered automatically when empty."
-          />
-          <Secret label="OAuth token (Go+ streams)" set={i.soundcloud.oauth_token_set} onSave={(v) => save({ soundcloud_oauth_token: v })} />
-        </Integration>
-
-        <Integration name="bandcamp" title="Bandcamp" status={i.bandcamp.fan_username ? <Badge>{i.bandcamp.fan_username}</Badge> : null}>
-          <Secret
-            label="Identity cookie"
-            set={i.bandcamp.identity_cookie_set}
-            onSave={(v) => save({ bandcamp_identity_cookie: v })}
-            hint="The “identity” cookie of a logged-in bandcamp.com session — enables lossless downloads of your purchases."
-          />
-        </Integration>
-
-        <Integration
-          name="lastfm"
-          title="Last.fm"
-          status={i.lastfm.username ? <Badge className="bg-emerald-400/15 text-emerald-300">{i.lastfm.username}</Badge> : null}
-        >
-          <PlainSetting label="API key" initial={i.lastfm.api_key ?? ""} onSave={(v) => void save({ lastfm_api_key: v })} />
-          <Secret label="API secret" set={i.lastfm.api_secret_set} onSave={(v) => save({ lastfm_api_secret: v })} />
-          <div className="flex flex-wrap gap-2">
-            {i.lastfm.username ? (
-              <>
-                <Button
-                  size="sm"
-                  onClick={() =>
-                    void api.integrations.lastfmSync().then(
-                      () => toast.success("Syncing with Last.fm"),
-                      (e: unknown) => toast.error(errorMessage(e)),
-                    )
-                  }
-                >
-                  Sync now
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={async () => {
-                    try {
-                      await api.integrations.lastfmDisconnect();
-                      await save({}, "Disconnected");
-                    } catch (e) {
-                      toast.error(errorMessage(e));
-                    }
-                  }}
-                >
-                  Disconnect
-                </Button>
-              </>
-            ) : (
-              <Button
-                size="sm"
-                variant="primary"
-                icon={<ExternalLink className="size-4" />}
-                disabled={!i.lastfm.api_key || !i.lastfm.api_secret_set}
-                onClick={async () => {
-                  try {
-                    const { url } = await api.integrations.lastfmAuthUrl();
-                    window.location.href = url;
-                  } catch (e) {
-                    toast.error(errorMessage(e));
-                  }
-                }}
-              >
-                Connect account
-              </Button>
-            )}
-          </div>
-          <Switch checked={i.lastfm.scrobble} onChange={(v) => void save({ lastfm_scrobble: v })} label="Scrobble plays" />
-          <Switch checked={i.lastfm.sync_loved} onChange={(v) => void save({ lastfm_sync_loved: v })} label="Sync loved tracks both ways" />
-        </Integration>
-
-        <Integration name="acoustid" title="AcoustID">
-          <Secret label="API key" set={i.acoustid.api_key_set} onSave={(v) => save({ acoustid_api_key: v })} hint="Audio fingerprint lookups for untagged files." />
-        </Integration>
-
-        <Integration name="discogs" title="Discogs">
-          <Secret label="Personal access token" set={i.discogs.token_set} onSave={(v) => save({ discogs_token: v })} hint="Styles, labels and cover art from Discogs." />
-        </Integration>
-
-        <Integration name="rym" title="RateYourMusic">
-          <Switch
-            checked={i.rym.enabled}
-            onChange={(v) => void save({ rym_enabled: v })}
-            label="Look up genres on RateYourMusic"
-            description="Opt-in. RYM has no API: this is a slow, cached scraper that may stop working at any time. MusicBrainz, Discogs and Last.fm genres are the fallback."
-          />
-          <Secret label="Session cookie (optional)" set={i.rym.cookie_set} onSave={(v) => save({ rym_cookie: v })} />
-          <PlainSetting
-            label="Minimum seconds between requests"
-            initial={String(i.rym.min_interval_secs)}
-            onSave={(v) => void save({ rym_min_interval_secs: Number(v) || i.rym.min_interval_secs })}
-          />
-        </Integration>
       </div>
     </Card>
   );

@@ -255,6 +255,13 @@ export const api = {
     lastfmDisconnect: () => http.post<void>("/integrations/lastfm/disconnect"),
     lastfmSync: () => http.post<T.JobRef>("/integrations/lastfm/sync"),
     ytdlpUpdate: () => http.post<T.StatusMessage>("/integrations/ytdlp/update"),
+    redirectUris: () => http.get<T.RedirectUris>("/integrations/redirect-uris"),
+    spotifyAuthUrl: () => http.get<T.AuthUrl>("/integrations/spotify/auth-url"),
+    spotifyDisconnect: () => http.post<void>("/integrations/spotify/disconnect"),
+    soundcloudAuthUrl: () => http.get<T.AuthUrl>("/integrations/soundcloud/auth-url"),
+    soundcloudDisconnect: () => http.post<void>("/integrations/soundcloud/disconnect"),
+    jellyfinQuickConnect: (b: T.QuickConnectStart) => http.post<T.QuickConnectSession>("/integrations/jellyfin/quick-connect", b),
+    jellyfinQuickConnectStatus: (id: string) => http.get<T.QuickConnectStatus>(`/integrations/jellyfin/quick-connect/${enc(id)}`),
   },
 
   admin: {

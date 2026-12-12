@@ -80,7 +80,9 @@ See `crates/jammie-core/src/db/migrations/*.sql` — that is the source of truth
   materialised, merged result used by search and recommendations. Genres form a tree.
 * **tags / entity_tags** — user tags on artists, albums, tracks.
 * **ratings / loved** — columns on artist/album/track (rating 0–10 = half stars).
-* **field_overrides** — user edits. Enrichment never overwrites an overridden field.
+* **field_overrides** — user edits. Enrichment never overwrites an overridden field. The first
+  edit of a field also stores what it held before (`previous`, with its provenance), so
+  `DELETE …/overrides/{field}` restores that value and hands the field back to enrichment.
   `provenance` (JSON) on each entity records where each field came from.
 * **plays** — append-only listening history (idempotent by client-generated id). `track_stats`
   is maintained by trigger.
@@ -142,6 +144,26 @@ Bandcamp > SoundCloud > YouTube Music).
 
 Streaming from a source proxies the resolved URL through the server (YouTube URLs are IP-locked)
 with Range support.
+
+### Integration credentials and sign-in
+
+Credentials live in the settings secret store (`settings.rs`, write-only through the API).
+Accounts are connected with the service's own consent flow where one exists (`oauth/`, `api/oauth.rs`):
+
+| Service | How the owner connects | Stored |
+|---|---|---|
+| Spotify | "Connect Spotify": Authorization Code + PKCE with their app's client id (no secret). Client credentials remain a fallback when a secret is set. | grant (access + refresh token) |
+| SoundCloud | "Connect SoundCloud": OAuth 2.1 + PKCE with their app's client id + secret; uses the official API. A pasted OAuth token (api-v2) is an advanced fallback. | grant |
+| Last.fm | "Connect Last.fm": web auth (`cb` carries the `state`), session key | session key |
+| Jellyfin (import) | Quick Connect code approved in Jellyfin → access token handed to the import wizard (not stored); username/password or API key as fallbacks | nothing |
+| Discogs, AcoustID | Pasted personal token / application key (a redirect flow would need more setup than it saves) | token / key |
+| Bandcamp, YouTube, RYM | No sign-in API: pasted identity cookie, uploaded cookies.txt (filtered to YouTube/Google), pasted cookie | cookie |
+
+`state` values are single-use, bound to the device, kept in memory for 10 minutes. Provider
+clients receive a `TokenSource` instead of a token: they ask it on every request, it refreshes
+shortly before expiry (or after a 401) under a per-service lock and persists the new tokens
+without bumping the settings version, so refreshed tokens apply without rebuilding the clients.
+Connecting or disconnecting does bump it.
 
 ## Search
 

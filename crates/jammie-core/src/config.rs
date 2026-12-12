@@ -5,6 +5,7 @@
 
 use std::env;
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 use crate::{Error, Result};
 
@@ -114,6 +115,54 @@ fn num<T: std::str::FromStr>(name: &str, default: T) -> Result<T> {
     }
 }
 
+/// `JAMMIE_ALLOWED_ORIGINS` — comma-separated origins (`https://music.lan,http://192.168.1.5:8080`)
+/// whose pages may use the session cookie for state-changing requests and the websocket, besides
+/// the request's own host and `JAMMIE_PUBLIC_URL`. Needed when a reverse proxy rewrites `Host`
+/// without sending `X-Forwarded-Host`. Empty by default. This does not enable CORS.
+///
+/// Read once and validated by [`Config::from_env`]. It is not a [`Config`] field so the struct
+/// literals in tests elsewhere don't all need updating.
+pub fn allowed_origins() -> &'static [String] {
+    static ORIGINS: OnceLock<Vec<String>> = OnceLock::new();
+    ORIGINS.get_or_init(|| parse_origins(var("JAMMIE_ALLOWED_ORIGINS").as_deref()).unwrap_or_default())
+}
+
+fn parse_origins(v: Option<&str>) -> Result<Vec<String>> {
+    v.unwrap_or("")
+        .split(',')
+        .map(str::trim)
+        .filter(|o| !o.is_empty())
+        .map(|o| {
+            normalize_origin(o).ok_or_else(|| {
+                Error::invalid(format!("JAMMIE_ALLOWED_ORIGINS entries must look like https://host[:port], got {o:?}"))
+            })
+        })
+        .collect()
+}
+
+/// `scheme://host[:port]`, lowercased, without a trailing slash or the scheme's default port, so
+/// origins compare as strings. `None` for anything else, including the opaque origin `null`.
+pub fn normalize_origin(s: &str) -> Option<String> {
+    let s = s.trim();
+    let (scheme, authority) = s.strip_suffix('/').unwrap_or(s).split_once("://")?;
+    let scheme_ok = scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+        && scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c));
+    let authority_ok = !authority.is_empty()
+        && !authority.starts_with(':')
+        && !authority.contains(|c: char| c.is_whitespace() || c.is_control() || "/?#@\\".contains(c));
+    if !scheme_ok || !authority_ok {
+        return None;
+    }
+    let (scheme, authority) = (scheme.to_ascii_lowercase(), authority.to_ascii_lowercase());
+    let default_port = match scheme.as_str() {
+        "http" => Some(":80"),
+        "https" => Some(":443"),
+        _ => None,
+    };
+    let authority = default_port.and_then(|p| authority.strip_suffix(p)).unwrap_or(&authority);
+    Some(format!("{scheme}://{authority}"))
+}
+
 impl Config {
     pub fn from_env() -> Result<Config> {
         let data_dir = PathBuf::from(var("JAMMIE_DATA_DIR").unwrap_or_else(|| "./data".into()));
@@ -144,6 +193,9 @@ impl Config {
             }
             other => return Err(Error::invalid(format!("JAMMIE_STORAGE must be 's3' or 'fs', got {other:?}"))),
         };
+
+        // Read through `allowed_origins()`; checked here so a typo stops startup.
+        parse_origins(var("JAMMIE_ALLOWED_ORIGINS").as_deref())?;
 
         let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2);
         let sep = if cfg!(windows) { ';' } else { ':' };
@@ -185,5 +237,22 @@ impl Config {
 
     pub fn db_path(&self) -> PathBuf {
         self.data_dir.join("jammie.db")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn allowed_origins_are_normalized_and_validated() {
+        assert_eq!(parse_origins(None).unwrap(), Vec::<String>::new());
+        assert_eq!(
+            parse_origins(Some(" HTTPS://Music.Example.org:443/ ,, http://localhost:5173,tauri://localhost")).unwrap(),
+            ["https://music.example.org", "http://localhost:5173", "tauri://localhost"]
+        );
+        for bad in ["*", "null", "localhost:5173", "https://a.example/app", "https://user@a.example", "https://", "http://:80"] {
+            assert!(parse_origins(Some(bad)).is_err(), "{bad:?} should be rejected");
+        }
     }
 }

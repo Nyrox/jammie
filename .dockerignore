@@ -1,11 +1,31 @@
+# Build outputs and dependencies
 target/
 **/node_modules/
 web/dist/
 **/*.tsbuildinfo
+
+# Local state: databases, media, caches, test output. Never send these to a builder:
+# web/data holds the dev server's database (with integration tokens) and media.
 data/
 cache/
-.git/
+web/data/
+web/test-results/
+web/playwright-report/
+web/blob-report/
+web/playwright/.cache/
+web/e2e/.tmp/
+deploy/import/
+**/*.db
+**/*.db-wal
+**/*.db-shm
+
+# Secrets and editor/agent files
 .env
-*.db
-*.db-wal
-*.db-shm
+**/*.env
+!**/*.env.example
+**/*cookies*.txt
+.claude/
+.git/
+.vscode/
+.idea/
+*.log

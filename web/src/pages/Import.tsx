@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { ArrowUp, CheckCircle2, File, Folder, FolderUp, HardDrive, Music, Server, Upload, X } from "lucide-react";
@@ -11,7 +11,8 @@ import { formatBytes, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/stores/auth";
 import { useOffline } from "@/stores/net";
-import { Button } from "@/components/ui/Button";
+import { Button, Spinner } from "@/components/ui/Button";
+import { pollQuickConnect } from "@/components/settings/oauth";
 import { Checkbox, Field, Select, Switch, TextInput } from "@/components/ui/Inputs";
 import { Empty, ErrorState, Loading, PageHeader, ProgressBar, Tabs } from "@/components/ui/Misc";
 
@@ -215,6 +216,12 @@ function FolderPanel() {
   const [path, setPath] = useState<string | undefined>(undefined);
   const [deleteAfter, setDeleteAfter] = useState(false);
   const q = useQuery({ queryKey: qk.folders(path ?? ""), queryFn: () => api.imports.folders(path) });
+  // With a single import root there's nothing to choose at the top level: open it directly.
+  const onlyRoot = q.data && q.data.path === "" && q.data.roots.length === 1 ? q.data.roots[0] : undefined;
+  useEffect(() => {
+    if (onlyRoot) setPath(onlyRoot);
+  }, [onlyRoot]);
+  const atTop = !q.data || q.data.path === "";
   const importNow = async (p: string) => {
     try {
       await api.imports.folder({ path: p, delete_after_import: deleteAfter });
@@ -231,7 +238,13 @@ function FolderPanel() {
         <div className="rounded-xl border border-line bg-surface">
           <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
             <Server className="size-4 text-muted" />
-            <Select className="w-auto" value={q.data.roots.find((r) => q.data.path.startsWith(r)) ?? ""} onChange={(e) => setPath(e.target.value)} aria-label="Import root">
+            <Select
+              className="w-auto"
+              value={q.data.roots.find((r) => q.data.path !== "" && q.data.path.startsWith(r)) ?? ""}
+              onChange={(e) => setPath(e.target.value || undefined)}
+              aria-label="Import root"
+            >
+              {atTop && <option value="">Choose a folder…</option>}
               {q.data.roots.map((r) => (
                 <option key={r} value={r}>
                   {r}
@@ -275,7 +288,14 @@ function FolderPanel() {
           </ul>
           <div className="flex flex-wrap items-center gap-4 border-t border-line p-3">
             <Switch checked={deleteAfter} onChange={setDeleteAfter} label="Delete source files after import" description="Files are copied into storage first." />
-            <Button variant="primary" className="ml-auto" icon={<HardDrive className="size-4" />} onClick={() => void importNow(q.data.path)}>
+            <Button
+              variant="primary"
+              className="ml-auto"
+              icon={<HardDrive className="size-4" />}
+              disabled={atTop}
+              title={atTop ? "Open a folder first" : undefined}
+              onClick={() => void importNow(q.data.path)}
+            >
               Import this folder
             </Button>
           </div>
@@ -287,30 +307,76 @@ function FolderPanel() {
 
 function JellyfinWizard() {
   const [conn, setConn] = useState<JellyfinConnect>({ url: "" });
-  const [mode, setMode] = useState<"key" | "password">("password");
+  const [mode, setMode] = useState<"quick" | "password">("quick");
   const [info, setInfo] = useState<JellyfinServerInfo | null>(null);
   const [user, setUser] = useState("");
   const [libs, setLibs] = useState<Set<string>>(new Set());
   const [opts, setOpts] = useState({ plays: true, favs: true, playlists: true });
   const [busy, setBusy] = useState(false);
   const [started, setStarted] = useState(false);
+  // Quick Connect: the code to approve in Jellyfin while we poll.
+  const [qc, setQc] = useState<{ code: string; expiresAt: number } | null>(null);
+  const qcAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => qcAbort.current?.abort(), []);
 
-  const connect = async () => {
+  const applyConnection = async (body: JellyfinConnect) => {
+    const r = await api.imports.jellyfinConnect(body);
+    setConn(body);
+    setInfo(r);
+    setUser(r.user_id ?? r.users[0]?.id ?? "");
+    setLibs(new Set(r.libraries.filter((l) => l.collection_type === "music").map((l) => l.id)));
+  };
+
+  const connect = async (kind: "password" | "key") => {
+    if (!conn.url.trim()) {
+      toast.error("Enter the server URL first");
+      return;
+    }
     setBusy(true);
     try {
-      const body: JellyfinConnect =
-        mode === "key" ? { url: conn.url.trim(), api_key: conn.api_key } : { url: conn.url.trim(), username: conn.username, password: conn.password };
-      const r = await api.imports.jellyfinConnect(body);
-      setConn(body);
-      setInfo(r);
-      setUser(r.user_id ?? r.users[0]?.id ?? "");
-      setLibs(new Set(r.libraries.filter((l) => l.collection_type === "music").map((l) => l.id)));
+      await applyConnection(
+        kind === "key" ? { url: conn.url.trim(), api_key: conn.api_key } : { url: conn.url.trim(), username: conn.username, password: conn.password },
+      );
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {
       setBusy(false);
     }
   };
+
+  /** Quick Connect: get a code, wait until it's approved in Jellyfin, connect with the token. */
+  const quickConnect = async () => {
+    qcAbort.current?.abort();
+    const ctl = new AbortController();
+    qcAbort.current = ctl;
+    setBusy(true);
+    try {
+      const sess = await api.integrations.jellyfinQuickConnect({ url: conn.url.trim() });
+      setQc({ code: sess.code, expiresAt: sess.expires_at });
+      const res = await pollQuickConnect(() => api.integrations.jellyfinQuickConnectStatus(sess.id), { signal: ctl.signal });
+      if (res.state === "authorized" && res.access_token) {
+        await applyConnection({ url: sess.url, api_key: res.access_token });
+        toast.success(res.user_name ? `Signed in to Jellyfin as ${res.user_name}` : "Signed in to Jellyfin");
+      } else {
+        toast.error("The Quick Connect code expired. Get a new one.");
+      }
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === "AbortError")) toast.error(errorMessage(e));
+    } finally {
+      if (qcAbort.current === ctl) {
+        qcAbort.current = null;
+        setQc(null);
+        setBusy(false);
+      }
+    }
+  };
+  const cancelQuickConnect = () => {
+    qcAbort.current?.abort();
+    qcAbort.current = null;
+    setQc(null);
+    setBusy(false);
+  };
+
   const start = async () => {
     setBusy(true);
     try {
@@ -350,24 +416,57 @@ function JellyfinWizard() {
           className="space-y-3"
           onSubmit={(e) => {
             e.preventDefault();
-            void connect();
+            if (mode === "quick") void quickConnect();
+            else void connect("password");
           }}
         >
           <Field label="Server URL">
-            <TextInput value={conn.url} onChange={(e) => setConn({ ...conn, url: e.target.value })} placeholder="http://jellyfin.local:8096" required />
+            <TextInput
+              value={conn.url}
+              onChange={(e) => setConn({ ...conn, url: e.target.value })}
+              placeholder="http://jellyfin.local:8096"
+              required
+              disabled={!!qc}
+            />
           </Field>
           <Tabs
             value={mode}
-            onChange={setMode}
+            onChange={(m) => {
+              cancelQuickConnect();
+              setMode(m);
+            }}
             tabs={[
+              { value: "quick", label: "Quick Connect" },
               { value: "password", label: "Username & password" },
-              { value: "key", label: "API key" },
             ]}
           />
-          {mode === "key" ? (
-            <Field label="API key">
-              <TextInput value={conn.api_key ?? ""} onChange={(e) => setConn({ ...conn, api_key: e.target.value })} required />
-            </Field>
+          {mode === "quick" ? (
+            qc ? (
+              <div className="rounded-xl border border-line bg-surface p-4 text-center" aria-live="polite">
+                <div className="text-xs font-medium tracking-wide text-muted uppercase">Your code</div>
+                <div className="my-2 font-mono text-4xl font-bold tracking-[0.3em] select-all">{qc.code}</div>
+                <p className="text-sm text-muted">
+                  In Jellyfin, open your profile → Quick Connect and enter this code. It's valid until{" "}
+                  {new Date(qc.expiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.
+                </p>
+                <div className="mt-3 flex items-center justify-center gap-3 text-sm text-muted">
+                  <Spinner className="size-4" /> Waiting for approval…
+                  <Button size="sm" variant="ghost" onClick={cancelQuickConnect}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <p className="text-sm text-muted">
+                  Jammie shows a code that you approve in Jellyfin, so your password never passes through Jammie. Quick Connect has to be enabled on the server
+                  (Dashboard → General → Quick Connect).
+                </p>
+                <Button type="submit" variant="primary" loading={busy}>
+                  Get code
+                </Button>
+              </>
+            )
           ) : (
             <>
               <Field label="Username">
@@ -376,11 +475,24 @@ function JellyfinWizard() {
               <Field label="Password">
                 <TextInput type="password" value={conn.password ?? ""} onChange={(e) => setConn({ ...conn, password: e.target.value })} autoComplete="off" />
               </Field>
+              <Button type="submit" variant="primary" loading={busy}>
+                Connect
+              </Button>
             </>
           )}
-          <Button type="submit" variant="primary" loading={busy}>
-            Connect
-          </Button>
+          {!qc && (
+            <details className="pt-2 text-sm">
+              <summary className="cursor-pointer text-muted select-none">Advanced: connect with an API key</summary>
+              <div className="mt-3 flex items-end gap-2">
+                <Field label="API key" className="flex-1" hint="Dashboard → API Keys. A server API key sees every user's history.">
+                  <TextInput value={conn.api_key ?? ""} onChange={(e) => setConn({ ...conn, api_key: e.target.value })} autoComplete="off" />
+                </Field>
+                <Button disabled={!conn.api_key?.trim()} loading={busy} onClick={() => void connect("key")}>
+                  Connect
+                </Button>
+              </div>
+            </details>
+          )}
         </form>
       ) : (
         <div className="space-y-5">

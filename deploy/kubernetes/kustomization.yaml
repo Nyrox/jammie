@@ -1,4 +1,5 @@
 # kubectl apply -k deploy/kubernetes   (after creating the secret, see secret.example.yaml)
+# Step-by-step guide: docs/DEPLOYMENT.md
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: jammie

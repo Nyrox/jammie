@@ -691,7 +691,8 @@ mod tests {
     fn ago_labels() {
         assert_eq!(ago(3 * time::DAY), "3 days ago");
         assert_eq!(ago(5 * time::HOUR), "5 hours ago");
-        assert_eq!(ago(400 * time::DAY), "1 years ago".replace("1 years", "1 years"));
+        assert_eq!(ago(400 * time::DAY), "13 months ago");
+        assert_eq!(ago(800 * time::DAY), "2 years ago");
     }
 
     #[test]

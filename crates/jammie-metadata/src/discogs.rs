@@ -116,6 +116,16 @@ impl Discogs {
         Self { http: Http::new(client, "discogs").with_throttle(THROTTLE.clone()), cache, token: token.into() }
     }
 
+    /// Username the token belongs to (`GET /oauth/identity`, works with personal tokens).
+    pub async fn identity(&self) -> Result<String> {
+        if self.token.trim().is_empty() {
+            return Err(Error::NotConfigured("Discogs token".into()));
+        }
+        let auth = format!("Discogs token={}", self.token);
+        let v: serde_json::Value = self.http.json(|| self.http.client.get("https://api.discogs.com/oauth/identity").header("Authorization", &auth)).await?;
+        v.get("username").and_then(|u| u.as_str()).map(str::to_string).ok_or_else(|| Error::upstream("discogs", "identity without a username"))
+    }
+
     /// Find the best matching master (preferred) or release.
     pub async fn find_release(&self, artist: &str, title: &str, year: Option<i32>) -> Result<Option<DiscogsRelease>> {
         if self.token.trim().is_empty() {

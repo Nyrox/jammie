@@ -15,7 +15,7 @@ Single owner account; every client is a **device** with its own token.
 
 | Client | How |
 |---|---|
-| Web | `POST /auth/login {username, password, device_name, platform:"web"}` sets an `HttpOnly; SameSite=Lax` cookie `jammie_session`. Cookie-authenticated requests that change state (and the websocket upgrade) must come from the same origin (`Origin` check). |
+| Web | `POST /auth/login {username, password, device_name, platform:"web"}` sets an `HttpOnly; SameSite=Lax` cookie `jammie_session`. Cookie-authenticated requests that change state (and the websocket upgrade) must come from the server's own origin: their `Origin` (scheme, host, port) must match `Host` or the first `X-Forwarded-Host`, `JAMMIE_PUBLIC_URL`, or an entry of `JAMMIE_ALLOWED_ORIGINS`; otherwise `403`. `Origin: null` is always rejected. The server sends no CORS headers. |
 | Native | Same login call; use the returned `token` as `Authorization: Bearer <token>`. Store it in the OS keychain. |
 | Media elements / casting | `POST /auth/media-token` returns a short-lived (12 h) token `m.<device>.<exp>.<sig>` accepted as `?token=` on `/media/*`, `/ws` and `*/download.zip` only. |
 
@@ -23,7 +23,10 @@ Devices are listed and revoked under `/devices`. Revocation closes the device's 
 and invalidates its token within a minute (auth cache TTL).
 
 Errors are JSON `{ "error": { "code": "not_found" | "invalid" | "conflict" | "unauthorized" | ..., "message": "..." } }`
-with the matching HTTP status. Treat `401` as "log in again".
+with the matching HTTP status. Treat `401` (code `unauthorized`) as "log in again"; the server
+uses it only for Jammie's own session. When a third-party service rejects credentials (a wrong
+Jellyfin password, an expired Spotify connection) the answer is `422` with code
+`upstream_unauthorized`, and the client should show the message instead of signing out.
 
 ## 2. Sync: pull
 

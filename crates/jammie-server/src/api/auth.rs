@@ -56,8 +56,6 @@ fn check_lockout(ip: &str) -> Res<()> {
 }
 
 async fn features(s: &AppState) -> Features {
-    let st = s.settings.get();
-    let i = &st.integrations;
     let integ = s.integrations.get(&s.settings);
     let tools = s.tools.load();
     let has = |k: &str| s.settings.has_secret(k);
@@ -66,7 +64,7 @@ async fn features(s: &AppState) -> Features {
         ffmpeg: tools.ffmpeg.is_some(),
         ytdlp: tools.ytdlp.is_some(),
         ytdlp_version: tools.ytdlp.clone(),
-        spotify: i.spotify_client_id.is_some() && has(crate::settings::secret::SPOTIFY_CLIENT_SECRET),
+        spotify: integ.sources.is_configured(jammie_api::RemoteProvider::Spotify),
         soundcloud: true,
         bandcamp: true,
         bandcamp_purchases: has(crate::settings::secret::BANDCAMP_COOKIE),

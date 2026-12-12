@@ -243,6 +243,33 @@ pub fn split_featured(s: &str) -> (String, Vec<String>) {
     (s.trim().to_string(), vec![])
 }
 
+static TITLE_FEAT_RE: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(
+        r"(?ix)
+          [\(\[【]\s*(?:feat\.?|ft\.?|featuring|with)\s+([^\)\]】]+?)\s*[\)\]】]
+        | \s(?:feat\.|ft\.|featuring)\s+([^\(\[【]+?)\s*(?:[\(\[【]|$)
+        ",
+    )
+    .unwrap()
+});
+
+/// Featured artists named in a track title: `"Song (feat. A & B) [Remix]"` → `["A", "B"]`,
+/// `"Song ft. A"` → `["A"]`. A bracketed `(with A)` counts too; a bare "with" in the title
+/// ("Dancing with Myself") doesn't.
+pub fn featured_in_title(title: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for caps in TITLE_FEAT_RE.captures_iter(title) {
+        let Some(m) = caps.get(1).or_else(|| caps.get(2)) else { continue };
+        for p in m.as_str().split(|c| c == ',' || c == '&' || c == '、').flat_map(|p| p.split(" and ")) {
+            let p = p.trim();
+            if !p.is_empty() && !out.iter().any(|o| artist_key(o) == artist_key(p)) {
+                out.push(p.to_string());
+            }
+        }
+    }
+    out
+}
+
 /// Similarity of two titles in 0..=1, robust to noise, accents, scripts and word order.
 pub fn title_similarity(a: &str, b: &str) -> f64 {
     let ka = match_key(&clean_title(a));
@@ -386,6 +413,19 @@ mod tests {
         let (m, f) = split_featured("Plain");
         assert_eq!(m, "Plain");
         assert!(f.is_empty());
+    }
+
+    #[test]
+    fn featured_in_titles() {
+        assert_eq!(featured_in_title("桜吹雪 (feat. Björk Guðmundsdóttir)"), vec!["Björk Guðmundsdóttir"]);
+        assert_eq!(featured_in_title("Song (feat. A & B) [Remix]"), vec!["A", "B"]);
+        assert_eq!(featured_in_title("Song [ft. Кино]"), vec!["Кино"]);
+        assert_eq!(featured_in_title("Song ft. A, B"), vec!["A", "B"]);
+        assert_eq!(featured_in_title("Song feat. A (Live)"), vec!["A"]);
+        assert_eq!(featured_in_title("Song (with A)"), vec!["A"]);
+        assert!(featured_in_title("Dancing with Myself").is_empty());
+        assert!(featured_in_title("Left Feet").is_empty());
+        assert!(featured_in_title("Plain").is_empty());
     }
 
     #[test]

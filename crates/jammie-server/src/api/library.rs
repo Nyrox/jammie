@@ -163,7 +163,7 @@ async fn delete_artist(State(s): State<AppState>, _d: AuthDevice, Path(id): Path
 #[utoipa::path(delete, path = "/artists/{id}/overrides/{field}", tag = "library", responses((status = 200, body = ArtistDetail)))]
 async fn clear_artist_override(State(s): State<AppState>, _d: AuthDevice, Path((id, field)): Path<(String, String)>) -> ApiResult<ArtistDetail> {
     let id2 = id.clone();
-    wr(&s, move |tx| edit::clear_override(tx, "artist", &id2, &field)).await?;
+    wr(&s, move |tx| edit::revert_override(tx, "artist", &id2, &field)).await?;
     crate::enrich::schedule_artist(&s, &id, true).await;
     Ok(Json(rd(&s, move |c| detail::artist(c, &id)).await?))
 }
@@ -230,7 +230,7 @@ async fn delete_album(State(s): State<AppState>, _d: AuthDevice, Path(id): Path<
 #[utoipa::path(delete, path = "/albums/{id}/overrides/{field}", tag = "library", responses((status = 200, body = AlbumDetail)))]
 async fn clear_album_override(State(s): State<AppState>, _d: AuthDevice, Path((id, field)): Path<(String, String)>) -> ApiResult<AlbumDetail> {
     let id2 = id.clone();
-    wr(&s, move |tx| edit::clear_override(tx, "album", &id2, &field)).await?;
+    wr(&s, move |tx| edit::revert_override(tx, "album", &id2, &field)).await?;
     crate::enrich::schedule_album(&s, &id, true).await;
     Ok(Json(rd(&s, move |c| detail::album(c, &id)).await?))
 }
@@ -281,7 +281,7 @@ async fn delete_track(State(s): State<AppState>, _d: AuthDevice, Path(id): Path<
 #[utoipa::path(delete, path = "/tracks/{id}/overrides/{field}", tag = "library", responses((status = 200, body = TrackDetail)))]
 async fn clear_track_override(State(s): State<AppState>, _d: AuthDevice, Path((id, field)): Path<(String, String)>) -> ApiResult<TrackDetail> {
     let id2 = id.clone();
-    wr(&s, move |tx| edit::clear_override(tx, "track", &id2, &field)).await?;
+    wr(&s, move |tx| edit::revert_override(tx, "track", &id2, &field)).await?;
     Ok(Json(rd(&s, move |c| detail::track(c, &id)).await?))
 }
 

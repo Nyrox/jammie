@@ -147,9 +147,9 @@ pub trait Provider: Send + Sync {
 }
 
 pub struct YouTubeMusic;  // InnerTube (music.youtube.com/youtubei/v1, WEB_REMIX) — search songs/albums/artists, album browse (MPREb_…/OLAK5uy_…), artist pages.
-pub struct SoundCloud;    // api-v2 with auto-discovered client_id (scraped from soundcloud.com JS, cached), optional OAuth token.
+pub struct SoundCloud;    // connected account (TokenSource): official API (api.soundcloud.com); otherwise api-v2 with the operator's client_id and/or a pasted OAuth token.
 pub struct Bandcamp;      // bcsearch_public_api autocomplete, tralbum JSON (data-tralbum), band discography (mobile API / /music page), mp3-128 stream URLs; optional identity cookie for fan collection + purchased FLAC downloads.
-pub struct Spotify;       // Web API, client-credentials token; metadata only (search, track incl. ISRC, album, artist albums, playlist).
+pub struct Spotify;       // Web API with the connected user's token (TokenSource, PKCE) or client credentials; metadata only (search, track incl. ISRC, album, artist albums, playlist).
 
 pub struct YtDlp;  impl {
     new(binary: String, work_dir: PathBuf, cookies_file: Option<PathBuf>);

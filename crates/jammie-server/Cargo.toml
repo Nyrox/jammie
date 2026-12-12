@@ -39,7 +39,6 @@ fastrand.workspace = true
 mime_guess.workspace = true
 utoipa.workspace = true
 axum = { version = "0.8", features = ["ws", "multipart", "macros"] }
-axum-extra = { version = "0.12", features = ["cookie", "typed-header"] }
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.7", features = ["fs", "trace", "cors", "compression-gzip", "compression-br", "set-header", "timeout", "catch-panic"] }
 utoipa-axum = "0.3"

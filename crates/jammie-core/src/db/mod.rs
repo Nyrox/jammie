@@ -15,7 +15,11 @@ use crate::{Error, Result, text, time};
 pub mod util;
 
 /// Ordered list of migrations. `PRAGMA user_version` stores how many have been applied.
-const MIGRATIONS: &[&str] = &[include_str!("migrations/0001_init.sql"), include_str!("migrations/0002_server.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("migrations/0001_init.sql"),
+    include_str!("migrations/0002_server.sql"),
+    include_str!("migrations/0003_override_previous.sql"),
+];
 
 #[derive(Clone)]
 pub struct Db {

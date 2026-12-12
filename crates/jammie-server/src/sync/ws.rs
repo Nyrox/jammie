@@ -123,17 +123,8 @@ async fn handle_client(s: &AppState, dev: &AuthDevice, text: &str) -> Option<Ser
     match msg {
         ClientMessage::Ping => Some(ServerMessage::Pong),
         ClientMessage::State { state } => {
-            let track = state.queue.get(state.index.max(0) as usize).and_then(|e| e.track_id.clone());
-            let playing = state.playing;
-            let prev = s.sessions.state_of(&dev.id).and_then(|p| p.queue.get(p.index.max(0) as usize).and_then(|e| e.track_id.clone()));
             if let Err(e) = s.sessions.update(s, &dev.id, state).await {
                 tracing::warn!(error = %e, "session update failed");
-            }
-            if playing
-                && let Some(t) = track
-                && prev.as_deref() != Some(t.as_str())
-            {
-                crate::lastfm::now_playing(s, &t).await;
             }
             None
         }

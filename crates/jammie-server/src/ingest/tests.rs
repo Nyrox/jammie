@@ -112,7 +112,6 @@ async fn folder_import_zip_and_export() {
         &flac
     ));
 
-    eprintln!("CKPT import");
     let req = FolderImportRequest { path: root.join("music").to_string_lossy().to_string(), delete_after_import: false };
     let out = super::jobs::job_folder(ctx(&s, super::jobs::KIND_FOLDER, &req)).await.unwrap().unwrap();
     let report: ImportReport = serde_json::from_value(out).unwrap();
@@ -129,6 +128,9 @@ async fn folder_import_zip_and_export() {
         .unwrap();
     assert_eq!(year, Some(1988));
     assert!(cover.is_some(), "folder cover.png should become the album cover");
+    let pid = album_id.clone();
+    let prov = s.db.read(move |c| crate::library::provenance(c, "albums", &pid)).await.unwrap();
+    assert_eq!(prov.get("cover").map(String::as_str), Some("folder"), "file art is not replaceable by CAA");
     let titles: Vec<(i32, String)> = {
         let id = album_id.clone();
         s.db.read(move |c| {
@@ -164,19 +166,16 @@ async fn folder_import_zip_and_export() {
     // New albums are queued for enrichment.
     assert!(q_i64(&s, "SELECT COUNT(*) FROM jobs WHERE kind = 'enrich.album'").await >= 1);
 
-    eprintln!("CKPT rerun");
     // Re-running is a no-op.
     let out = super::jobs::job_folder(ctx(&s, super::jobs::KIND_FOLDER, &req)).await.unwrap().unwrap();
     let again: ImportReport = serde_json::from_value(out).unwrap();
     assert_eq!((again.imported, again.duplicates), (0, 3));
     assert_eq!(q_i64(&s, "SELECT COUNT(*) FROM sources").await, 3);
 
-    eprintln!("CKPT zip");
     // Zip download.
     let (name, body) = super::zip::album_zip(&s, &album_id).await.unwrap();
     assert_eq!(name, "Кино - Группа крови (1988).zip");
     let bytes = axum::body::to_bytes(body, usize::MAX).await.unwrap();
-    eprintln!("CKPT zip-read");
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes.to_vec())).unwrap();
     let names: Vec<String> = zip.file_names().map(|n| n.unwrap().to_string()).collect();
     assert!(names.contains(&"cover.png".to_string()), "{names:?}");
@@ -191,7 +190,6 @@ async fn folder_import_zip_and_export() {
     assert_eq!(tags.artist.as_deref(), Some("Кино"));
     assert_eq!(tags.track_number, Some(2));
 
-    eprintln!("CKPT export");
     // Export with tags.
     let req = ExportRequest { path: "out".into(), album_ids: None, write_tags: true };
     let out = super::export::job_export(ctx(&s, super::export::KIND_EXPORT, &req)).await.unwrap().unwrap();
@@ -204,7 +202,6 @@ async fn folder_import_zip_and_export() {
     let tags = jammie_media::read_tags(&dir.join("02 Закрой за мной дверь.flac")).await.unwrap();
     assert_eq!(tags.title.as_deref(), Some("Закрой за мной дверь"));
 
-    eprintln!("CKPT export-bad");
     // Export targets outside the allowed folders are refused.
     let bad = ExportRequest { path: tmp.path().parent().unwrap().to_string_lossy().to_string(), album_ids: None, write_tags: false };
     assert!(super::export::job_export(ctx(&s, super::export::KIND_EXPORT, &bad)).await.is_err());
@@ -338,4 +335,13 @@ async fn upload_batch_remux_hints_and_delete() {
 async fn p1_duration(s: &AppState, track_id: &str) -> i64 {
     let id = track_id.to_string();
     s.db.read(move |c| Ok(c.query_row("SELECT duration_ms FROM tracks WHERE id = ?1", [id], |r| r.get(0))?)).await.unwrap()
+}
+
+#[test]
+fn provider_covers_are_replaceable() {
+    use super::file::{THUMBNAIL_ORIGIN, replaceable_cover_origin};
+    assert_eq!(replaceable_cover_origin("youtube"), "youtube");
+    assert_eq!(replaceable_cover_origin("soundcloud"), "soundcloud");
+    assert_eq!(replaceable_cover_origin("bandcamp"), THUMBNAIL_ORIGIN);
+    assert_eq!(replaceable_cover_origin("jellyfin"), THUMBNAIL_ORIGIN);
 }

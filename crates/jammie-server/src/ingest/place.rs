@@ -359,6 +359,13 @@ pub fn meta_from_tags(tags: &TagSet, probe_duration_ms: Option<i64>, path_hint: 
         .or_else(|| non_empty(tags.album_artist.as_ref()))
         .or_else(|| artist_dir.cloned());
     let mut artists = credits::credits_from_tags(artist_display.as_deref(), &tags.artists, &tags.mb_artist_ids);
+    // "Song (feat. X)" with artist "A": credit X as well. The title keeps its text.
+    for f in jammie_core::text::featured_in_title(&title) {
+        let key = jammie_core::text::artist_key(&f);
+        if !artists.iter().any(|c| jammie_core::text::artist_key(&c.name) == key) {
+            artists.push(credits::Credit { name: f, featured: true, ..Default::default() });
+        }
+    }
     if let (Some(sort), 1) = (non_empty(tags.sort_artist.as_ref()), artists.iter().filter(|c| !c.featured).count()) {
         if let Some(c) = artists.iter_mut().find(|c| !c.featured) {
             c.sort_name = Some(sort);

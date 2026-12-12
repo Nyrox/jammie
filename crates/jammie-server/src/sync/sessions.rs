@@ -87,12 +87,20 @@ impl Sessions {
     pub async fn update(&self, app: &AppState, device_id: &str, mut ps: PlaybackState) -> Result<()> {
         ps.updated_at = time::now_ms();
         let prev_track = self.states.get(device_id).and_then(|s| current_track(&s));
+        let prev_library_track = self.states.get(device_id).and_then(|s| current_library_track(&s));
         self.states.insert(device_id.to_string(), ps.clone());
         let now = time::now_ms();
         let due = self.last_persist.get(device_id).map(|t| now - *t > 10_000).unwrap_or(true);
         if due || prev_track != current_track(&ps) {
             self.last_persist.insert(device_id.to_string(), now);
             persist(app, device_id, &ps).await?;
+        }
+        // Last.fm "now playing" when a library track starts (scrobbles come from play reports).
+        if ps.playing
+            && let Some(t) = current_library_track(&ps)
+            && prev_library_track.as_deref() != Some(t.as_str())
+        {
+            crate::lastfm::now_playing(app, &t).await;
         }
         let info = self.info(app, device_id).await?;
         self.events.broadcast_except(device_id, ServerMessage::Session { session: info });
@@ -166,6 +174,10 @@ impl Sessions {
         }
         Ok(out)
     }
+}
+
+fn current_library_track(s: &PlaybackState) -> Option<String> {
+    s.queue.get(s.index.max(0) as usize).and_then(|e| e.track_id.clone())
 }
 
 fn current_track(s: &PlaybackState) -> Option<String> {

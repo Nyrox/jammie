@@ -7,7 +7,8 @@ The machine-readable OpenAPI document is served at `/api/v1/openapi.json`.
 * Auth: `Authorization: Bearer <token>` **or** cookie `jammie_session=<token>` (set by login/setup).
   Media endpoints (`/media/...`) additionally accept `?token=<token>`.
 * Errors: non-2xx with `ApiError` body `{ "error": { "code", "message" } }`. Codes: `not_found`,
-  `invalid`, `conflict`, `unauthorized`, `forbidden`, `not_configured`, `upstream`, `rate_limited`, `internal`.
+  `invalid`, `conflict`, `unauthorized` (401, Jammie session only), `upstream_unauthorized` (422, a third
+  party rejected credentials), `forbidden`, `not_configured`, `upstream`, `rate_limited`, `internal`.
 * Pagination: `?limit=&cursor=` → `Page<T>`.
 * `ListQuery` = `?limit&cursor&sort&order&q&seed&letter` (`q` is a query-language filter, see ARCHITECTURE.md).
 
@@ -130,6 +131,8 @@ Legend: `→` response type. `204` = empty response.
 | GET | `/imports/folders` | `?path` | `FolderListing` |
 | POST | `/imports/folder` | `FolderImportRequest` | `JobRef` |
 | POST | `/imports/jellyfin/connect` | `JellyfinConnect` | `JellyfinServerInfo` |
+| POST | `/integrations/jellyfin/quick-connect` | `QuickConnectStart` | `QuickConnectSession` (code to approve in Jellyfin) |
+| GET | `/integrations/jellyfin/quick-connect/{id}` | | `QuickConnectStatus` (poll every ~2 s; once `authorized`, pass `access_token` as `JellyfinConnect.api_key`) |
 | POST | `/imports/jellyfin` | `JellyfinImportRequest` | `JobRef` |
 | POST | `/imports/bandcamp-collection` | | `JobRef` (needs Bandcamp cookie) |
 | POST | `/exports/folder` | `ExportRequest` | `JobRef` |
@@ -209,11 +212,44 @@ Legend: `→` response type. `204` = empty response.
 | GET | `/settings` | | `Settings` |
 | PATCH | `/settings` | `SettingsPatch` | `Settings` |
 | POST | `/integrations/{name}/test` | | `StatusMessage` (`spotify`, `soundcloud`, `bandcamp`, `youtube`, `lastfm`, `acoustid`, `discogs`, `rym`, `musicbrainz`, `ytdlp`) |
+| GET | `/integrations/redirect-uris` | | `RedirectUris` (what to register in each service's developer console) |
+| GET | `/integrations/spotify/auth-url` | | `AuthUrl` (needs `spotify_client_id`) |
+| GET | `/integrations/spotify/callback?code&state` / `?error&state` | (browser redirect target) | 303 → `/settings/integrations?spotify=…` |
+| POST | `/integrations/spotify/disconnect` | | 204 |
+| GET | `/integrations/soundcloud/auth-url` | | `AuthUrl` (needs `soundcloud_client_id` + client secret) |
+| GET | `/integrations/soundcloud/callback?code&state` / `?error&state` | (browser redirect target) | 303 → `/settings/integrations?soundcloud=…` |
+| POST | `/integrations/soundcloud/disconnect` | | 204 (also signs out on SoundCloud, best effort) |
 | GET | `/integrations/lastfm/auth-url` | | `AuthUrl` |
-| GET | `/integrations/lastfm/callback?token=` | (browser redirect target) | redirects to `/settings/integrations` |
+| GET | `/integrations/lastfm/callback?state&token` | (browser redirect target) | 303 → `/settings/integrations?lastfm=…` |
 | POST | `/integrations/lastfm/disconnect` | | 204 |
 | POST | `/integrations/lastfm/sync` | | `JobRef` (loved tracks two-way + scrobble backlog) |
 | POST | `/integrations/ytdlp/update` | | `StatusMessage` |
+
+### Account sign-in (Spotify, SoundCloud, Last.fm)
+
+1. The client fetches `…/auth-url` and navigates the browser there. The server remembers a random,
+   single-use `state` bound to the calling device for 10 minutes (in memory), plus the PKCE
+   verifier for Spotify/SoundCloud. Only the PKCE challenge goes through the browser.
+2. The service redirects the browser to `…/callback` (a top-level GET authenticated by the
+   `jammie_session` cookie). The server checks the `state`, exchanges the code (Spotify: client id
+   + verifier, no secret; SoundCloud: client id + secret + verifier; Last.fm: signed
+   `auth.getSession`) and stores the tokens in the settings secret store.
+3. The browser is sent to `/settings/integrations?<service>=connected`, or
+   `?<service>=error&reason=<code>` with `reason` one of `not_signed_in`, `invalid_state`,
+   `access_denied`, `provider_error`, `missing_code`, `not_configured`, `exchange_failed`,
+   `account_failed`, `storage_failed`.
+
+Callback URLs are `<origin>/api/v1/integrations/<service>/callback`, where `<origin>` is
+`JAMMIE_PUBLIC_URL` if set, else the request's host (`X-Forwarded-Host`/`-Proto` aware). Tokens are
+never returned: `Settings.integrations.{spotify,soundcloud}.account` (`ConnectedAccount`) carries
+the account name, connection time and access-token expiry. Access tokens are refreshed
+automatically; a refresh token the service rejects (`invalid_grant`, e.g. access revoked)
+disconnects the account. Changing the client id also disconnects it.
+
+`PATCH /settings` normalises and checks pasted values: `bandcamp_identity_cookie` accepts the
+bare value, `identity=…` or a whole `Cookie:` header; `youtube_cookies` must be a Netscape
+cookies.txt and only youtube.com/google.com cookies are kept; Discogs and AcoustID keys and RYM
+cookies are sanity-checked (`400 invalid` otherwise).
 
 ## Admin
 

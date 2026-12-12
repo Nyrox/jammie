@@ -3,6 +3,11 @@ use crate::remote::RemoteProvider;
 
 dto! {
     pub struct LibrarySettings {
+        /// Look up metadata online on Jammie's own initiative: identifying new albums, artist
+        /// info and images, genres, discographies. Off: metadata services are only contacted when
+        /// the user asks (Identify, Refresh). Playback and downloads are unaffected.
+        #[serde(default = "crate::settings::yes")]
+        pub online_metadata: bool,
         /// Identify new albums against MusicBrainz automatically.
         pub auto_identify: bool,
         /// Apply a MusicBrainz match automatically at or above this score (0..1).
@@ -26,15 +31,35 @@ dto! {
         pub low_kbps: i32,
     }
 
+    /// An account connected through an OAuth redirect flow. The access and refresh tokens stay
+    /// in the server's secret store and are never sent to clients.
+    pub struct ConnectedAccount {
+        /// Display name (or id) of the account.
+        pub name: String,
+        /// When the account was connected (unix ms).
+        pub connected_at: i64,
+        /// Expiry of the current access token (unix ms). Jammie refreshes it automatically.
+        pub expires_at: Option<i64>,
+    }
+
     pub struct SpotifySettings {
+        /// Client ID of the operator's Spotify app. Enough on its own once an account is connected.
         pub client_id: Option<String>,
+        /// Optional: enables app-only (client credentials) access without a connected account.
         pub client_secret_set: bool,
+        /// Account connected with "Connect Spotify" (Authorization Code + PKCE).
+        pub account: Option<ConnectedAccount>,
     }
 
     pub struct SoundcloudSettings {
-        /// Optional; a public client id is discovered automatically otherwise.
+        /// Client ID of the operator's SoundCloud app.
         pub client_id: Option<String>,
+        /// The app's client secret; with the client id it enables "Connect SoundCloud".
+        pub client_secret_set: bool,
+        /// Advanced: a manually copied OAuth token (used only while no account is connected).
         pub oauth_token_set: bool,
+        /// Account connected with "Connect SoundCloud" (OAuth 2.1 + PKCE).
+        pub account: Option<ConnectedAccount>,
     }
 
     pub struct BandcampSettings {
@@ -104,6 +129,7 @@ dto! {
         pub spotify_client_id: Option<String>,
         pub spotify_client_secret: Option<String>,
         pub soundcloud_client_id: Option<String>,
+        pub soundcloud_client_secret: Option<String>,
         pub soundcloud_oauth_token: Option<String>,
         pub bandcamp_identity_cookie: Option<String>,
         pub youtube_cookies: Option<String>,
@@ -118,8 +144,46 @@ dto! {
         pub rym_min_interval_secs: Option<i32>,
     }
 
+    /// Where to send the browser to connect an account (Last.fm, Spotify, SoundCloud).
     pub struct AuthUrl {
         pub url: String,
+    }
+
+    /// Redirect (callback) URIs to register with each service. Derived from `JAMMIE_PUBLIC_URL`,
+    /// else from the address the request came in on.
+    pub struct RedirectUris {
+        pub spotify: String,
+        pub soundcloud: String,
+        pub lastfm: String,
+        /// `JAMMIE_PUBLIC_URL` is set. Otherwise the URIs follow the address this page was
+        /// opened with, and must be opened the same way when connecting.
+        pub from_public_url: bool,
+    }
+
+    /// Start a Jellyfin Quick Connect sign-in.
+    pub struct QuickConnectStart {
+        /// Jellyfin server URL.
+        pub url: String,
+    }
+
+    /// A pending Quick Connect sign-in. The Quick Connect secret stays on the server.
+    pub struct QuickConnectSession {
+        /// Handle for polling `GET /integrations/jellyfin/quick-connect/{id}`.
+        pub id: String,
+        /// Code to enter in Jellyfin (user menu → Quick Connect).
+        pub code: String,
+        /// Normalised server URL.
+        pub url: String,
+        /// The code stops working at this time (unix ms).
+        pub expires_at: i64,
+    }
+
+    pub struct QuickConnectStatus {
+        pub state: QuickConnectState,
+        /// Jellyfin access token once authorized: pass it as `JellyfinConnect.api_key`.
+        pub access_token: Option<String>,
+        pub user_id: Option<String>,
+        pub user_name: Option<String>,
     }
 
     pub struct Features {
@@ -154,4 +218,19 @@ dto! {
         pub size: i64,
         pub created_at: i64,
     }
+}
+
+dto_enum! {
+    pub enum QuickConnectState {
+        /// Waiting for the user to enter the code in Jellyfin.
+        Pending,
+        /// Approved; `access_token` is set.
+        Authorized,
+        /// The code expired, was never issued to this device, or the server forgot it.
+        Expired,
+    }
+}
+
+pub(crate) fn yes() -> bool {
+    true
 }

@@ -1,6 +1,7 @@
 //! `import.files` (an uploaded/staged batch) and `import.folder` (a server directory).
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use futures::StreamExt;
@@ -77,7 +78,11 @@ async fn run_batch(
     imported_ok: &mut Vec<PathBuf>,
 ) -> Result<()> {
     let total = files.len().max(1);
-    let mut done = 0usize;
+    let done = AtomicUsize::new(0);
+    let done = &done;
+    // Everything that awaits shared resources (the DB writer above all) must happen *inside*
+    // the buffered futures: awaiting in the loop body would stop polling an in-flight import
+    // that may be holding the writer lock — a deadlock.
     let mut stream = futures::stream::iter(files.iter().cloned().map(|f| {
         let (relative, original) = rel(&f);
         async move {
@@ -90,6 +95,8 @@ async fn run_batch(
                 tokio::time::sleep(Duration::from_secs(2)).await;
                 res = session.import(&f, Some(&hints)).await;
             }
+            let n = done.fetch_add(1, Ordering::SeqCst) + 1;
+            ctx.progress(n as f32 / total as f32, format!("{n}/{} · {relative}", files.len())).await;
             (f, relative, res)
         }
     }))
@@ -98,14 +105,12 @@ async fn run_batch(
         if matches!(res, Err(Error::Cancelled)) {
             continue;
         }
-        done += 1;
         if let Err(e) = &res {
             tracing::info!(path = %relative, error = %e, "import failed");
         } else {
             imported_ok.push(f);
         }
         report.record(&relative, &res);
-        ctx.progress(done as f32 / total as f32, format!("{done}/{} · {relative}", files.len())).await;
     }
     ctx.check()
 }

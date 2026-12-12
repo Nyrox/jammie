@@ -1,5 +1,9 @@
-//! Spotify Web API with client credentials — **metadata only**. Every track returned here has
-//! `streamable: false`; playback/downloads go through [`crate::matcher`] to another provider.
+//! Spotify Web API — **metadata only**. Every track returned here has `streamable: false`;
+//! playback/downloads go through [`crate::matcher`] to another provider.
+//!
+//! Requests use the connected user's token (Authorization Code + PKCE, kept fresh by the
+//! server through a [`TokenSource`]) when an account is connected, else app-only client
+//! credentials (client id + secret).
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -13,11 +17,12 @@ use jammie_core::{Error, Result};
 use serde_json::Value;
 use tokio::sync::Mutex;
 
+use crate::sources::TokenSource;
 use crate::util::{self, jint, jstr};
 use crate::{ParsedUrl, Provider, RemotePlaylist, SearchKinds, UrlKind};
 
-const API: &str = "https://api.spotify.com/v1";
-const TOKEN_URL: &str = "https://accounts.spotify.com/api/token";
+pub const API: &str = "https://api.spotify.com/v1";
+pub const ACCOUNTS: &str = "https://accounts.spotify.com";
 const TTL: Duration = Duration::from_secs(24 * 3600);
 
 #[derive(Clone)]
@@ -26,23 +31,77 @@ pub struct Spotify {
     cache: ProviderCache,
     client_id: Option<String>,
     client_secret: Option<String>,
+    /// Client-credentials token cache.
     token: Arc<Mutex<Option<(String, Instant)>>>,
+    user: Option<Arc<dyn TokenSource>>,
+    api: String,
+    accounts: String,
+}
+
+/// Which credentials a bearer token came from.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Via {
+    User,
+    App,
 }
 
 impl Spotify {
     pub fn new(client: reqwest::Client, cache: ProviderCache, client_id: Option<String>, client_secret: Option<String>) -> Self {
         let clean = |s: Option<String>| s.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
         let http = Http::new(client, "spotify").with_throttle(Arc::new(Throttle::per_second(8.0)));
-        Self { http, cache, client_id: clean(client_id), client_secret: clean(client_secret), token: Arc::default() }
+        Self {
+            http,
+            cache,
+            client_id: clean(client_id),
+            client_secret: clean(client_secret),
+            token: Arc::default(),
+            user: None,
+            api: API.into(),
+            accounts: ACCOUNTS.into(),
+        }
     }
 
-    pub fn is_configured(&self) -> bool {
+    /// Use the connected user's token (preferred over client credentials).
+    pub fn with_user_auth(mut self, user: Option<Arc<dyn TokenSource>>) -> Self {
+        self.user = user;
+        self
+    }
+
+    /// Override the API / accounts base URLs (mock servers in tests).
+    pub fn with_endpoints(mut self, api: Option<String>, accounts: Option<String>) -> Self {
+        if let Some(a) = api.filter(|a| !a.is_empty()) {
+            self.api = a.trim_end_matches('/').to_string();
+        }
+        if let Some(a) = accounts.filter(|a| !a.is_empty()) {
+            self.accounts = a.trim_end_matches('/').to_string();
+        }
+        self
+    }
+
+    fn connected_user(&self) -> Option<&Arc<dyn TokenSource>> {
+        self.user.as_ref().filter(|u| u.is_connected())
+    }
+
+    fn has_app_credentials(&self) -> bool {
         self.client_id.is_some() && self.client_secret.is_some()
     }
 
-    async fn token(&self) -> Result<String> {
+    /// A connected account, or client id + secret.
+    pub fn is_configured(&self) -> bool {
+        self.connected_user().is_some() || self.has_app_credentials()
+    }
+
+    /// Requests go through a connected user account (rather than app-only credentials).
+    pub fn uses_user_account(&self) -> bool {
+        self.connected_user().is_some()
+    }
+
+    /// App-only token (client credentials), cached until shortly before it expires.
+    async fn app_token(&self) -> Result<String> {
         let (Some(id), Some(secret)) = (&self.client_id, &self.client_secret) else {
-            return Err(Error::NotConfigured("Spotify client id/secret are not set (Settings → Integrations)".into()));
+            return Err(Error::NotConfigured(
+                "Spotify: connect your account, or set the client id and secret (Settings → Integrations)".into(),
+            ));
         };
         let mut g = self.token.lock().await;
         if let Some((t, exp)) = g.as_ref()
@@ -51,12 +110,13 @@ impl Spotify {
             return Ok(t.clone());
         }
         let basic = base64::engine::general_purpose::STANDARD.encode(format!("{id}:{secret}"));
+        let url = format!("{}/api/token", self.accounts);
         let v: Value = self
             .http
             .json(|| {
                 self.http
                     .client
-                    .post(TOKEN_URL)
+                    .post(&url)
                     .header("Authorization", format!("Basic {basic}"))
                     .form(&[("grant_type", "client_credentials")])
             })
@@ -73,21 +133,49 @@ impl Spotify {
         Ok(t)
     }
 
+    /// Bearer token for the next request: the user's (refreshed when `refresh_user`), falling
+    /// back to client credentials when the user token is unavailable and a secret is set.
+    async fn bearer(&self, refresh_user: bool) -> Result<(String, Via)> {
+        if let Some(u) = self.connected_user() {
+            let res = if refresh_user { u.refresh().await } else { u.access_token().await };
+            match res {
+                Ok(Some(t)) => return Ok((t, Via::User)),
+                Ok(None) => {}
+                Err(e) if self.has_app_credentials() => {
+                    tracing::warn!(error = %e, "spotify user token unavailable; using client credentials");
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        Ok((self.app_token().await?, Via::App))
+    }
+
     /// GET an API path (or absolute `next` URL), refreshing the token once on 401.
     async fn get(&self, path: impl Into<String> + Send, query: Vec<(&'static str, String)>) -> Result<Value> {
         let path: String = path.into();
-        let url = if path.starts_with("https://") { path } else { format!("{API}{path}") };
+        let url = if path.starts_with("https://") || path.starts_with("http://") { path } else { format!("{}{path}", self.api) };
+        let mut refresh_user = false;
         for attempt in 0..2 {
-            let token = self.token().await?;
+            let (token, via) = self.bearer(refresh_user).await?;
             let res = self.http.json(|| self.http.client.get(&url).query(&query).bearer_auth(&token)).await;
             match res {
-                Err(Error::Unauthorized(_)) if attempt == 0 => {
-                    *self.token.lock().await = None;
-                }
+                Err(Error::Unauthorized(_)) if attempt == 0 => match via {
+                    Via::User => refresh_user = true,
+                    Via::App => *self.token.lock().await = None,
+                },
                 r => return r,
             }
         }
         unreachable!()
+    }
+
+    /// The connected account's display name (or id), via `GET /me`.
+    pub async fn me(&self) -> Result<String> {
+        if self.connected_user().is_none() {
+            return Err(Error::NotConfigured("no Spotify account is connected".into()));
+        }
+        let v = self.get("/me", vec![]).await?;
+        jstr(&v, "display_name").filter(|n| !n.is_empty()).or_else(|| jstr(&v, "id")).ok_or_else(|| Error::upstream("spotify", "/me without a name"))
     }
 
     async fn cached(&self, key: &str, path: String, query: Vec<(&'static str, String)>) -> Result<Value> {
@@ -126,7 +214,7 @@ impl Spotify {
         let mut items = page.get("items").and_then(Value::as_array).cloned().unwrap_or_default();
         let mut next = jstr(&page, "next");
         while let Some(url) = next.take() {
-            if items.len() >= cap || !url.starts_with(API) {
+            if items.len() >= cap || !url.starts_with(&self.api) {
                 break;
             }
             let v = self.get(url, vec![]).await?;
@@ -467,6 +555,53 @@ mod tests {
         assert!(matches!(s.search("x", SearchKinds::ALL, 5).await, Err(Error::NotConfigured(_))));
     }
 
+    /// Token source double: hands out `token-N`, counting refreshes.
+    struct FakeTokens {
+        connected: bool,
+        refreshes: std::sync::atomic::AtomicUsize,
+    }
+
+    #[async_trait::async_trait]
+    impl TokenSource for FakeTokens {
+        fn is_connected(&self) -> bool {
+            self.connected
+        }
+        async fn access_token(&self) -> Result<Option<String>> {
+            Ok(Some(format!("token-{}", self.refreshes.load(std::sync::atomic::Ordering::SeqCst))))
+        }
+        async fn refresh(&self) -> Result<Option<String>> {
+            let n = self.refreshes.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            Ok(Some(format!("token-{n}")))
+        }
+    }
+
+    /// Mock Web API: accepts only `Bearer token-1`, so the first request (token-0) gets a 401
+    /// and the client must refresh once.
+    fn mock_me(line: &str, head: &str) -> (u16, String) {
+        match (line.starts_with("GET /v1/me "), head.contains("authorization: bearer token-1\r\n")) {
+            (true, true) => (200, r#"{"id":"u1","display_name":"Marko"}"#.into()),
+            (true, false) => (401, r#"{"error":{"status":401,"message":"The access token expired"}}"#.into()),
+            _ => (404, "{}".into()),
+        }
+    }
+
+    #[tokio::test]
+    async fn user_token_is_preferred_and_refreshed_on_401() {
+        let api = format!("{}/v1", mock::serve(mock_me).await);
+        let tokens = Arc::new(FakeTokens { connected: true, refreshes: Default::default() });
+        let s = Spotify::new(jammie_core::http::build_client("t"), ProviderCache::memory_only(), Some("id".into()), None)
+            .with_user_auth(Some(tokens.clone()))
+            .with_endpoints(Some(api), None);
+        assert!(s.is_configured(), "a connected account needs no client secret");
+        assert!(s.uses_user_account());
+        assert_eq!(s.me().await.unwrap(), "Marko");
+        assert_eq!(tokens.refreshes.load(std::sync::atomic::Ordering::SeqCst), 1);
+
+        let gone = Arc::new(FakeTokens { connected: false, refreshes: Default::default() });
+        let s = Spotify::new(jammie_core::http::build_client("t"), ProviderCache::memory_only(), Some("id".into()), None).with_user_auth(Some(gone));
+        assert!(!s.is_configured(), "a disconnected account does not count");
+    }
+
     #[tokio::test]
     #[ignore = "live network; needs JAMMIE_TEST_SPOTIFY_ID/SECRET"]
     async fn live_spotify() {
@@ -481,5 +616,53 @@ mod tests {
         assert!(t.isrc.is_some());
         let a = s.album(t.album_id.as_deref().unwrap()).await.unwrap();
         assert!(!a.tracks.is_empty());
+    }
+}
+
+/// Minimal HTTP/1.1 mock server for client tests (no network beyond loopback, no extra
+/// dependencies): one response per connection.
+#[cfg(test)]
+pub(crate) mod mock {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    /// Serve `handler(request_line, lowercased_head_and_body) -> (status, json)` on a random
+    /// loopback port; returns `http://127.0.0.1:port`.
+    pub async fn serve(handler: fn(&str, &str) -> (u16, String)) -> String {
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap();
+        tokio::spawn(async move {
+            while let Ok((mut sock, _)) = l.accept().await {
+                tokio::spawn(async move {
+                    let mut buf = Vec::new();
+                    let mut chunk = [0u8; 8192];
+                    loop {
+                        match sock.read(&mut chunk).await {
+                            Ok(0) | Err(_) => return,
+                            Ok(n) => buf.extend_from_slice(&chunk[..n]),
+                        }
+                        let text = String::from_utf8_lossy(&buf);
+                        if let Some(end) = text.find("\r\n\r\n") {
+                            let len = text[..end]
+                                .lines()
+                                .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0)))
+                                .unwrap_or(0);
+                            if buf.len() >= end + 4 + len {
+                                break;
+                            }
+                        }
+                    }
+                    let text = String::from_utf8_lossy(&buf).to_string();
+                    let line = text.lines().next().unwrap_or("").to_string();
+                    let (status, body) = handler(&line, &text.to_ascii_lowercase());
+                    let resp = format!(
+                        "HTTP/1.1 {status} Mock\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = sock.write_all(resp.as_bytes()).await;
+                    let _ = sock.shutdown().await;
+                });
+            }
+        });
+        format!("http://{addr}")
     }
 }

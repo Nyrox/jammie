@@ -23,6 +23,8 @@ interface AuthStore {
 
 const CACHED_ME = "jammie-me";
 const CACHED_SERVER = "jammie-server";
+/** A session check triggered by a 401 is in flight. */
+let verifying = false;
 
 function cache<T>(key: string, v?: T | null): T | null {
   try {
@@ -120,10 +122,28 @@ export const useAuth = create<AuthStore>()((set, get) => ({
   },
 
   unauthorized() {
-    if (get().status === "authed") {
-      cache(CACHED_ME, null);
-      set({ status: "login", me: null });
-    }
+    if (get().status !== "authed" || verifying) return;
+    // Third-party credential rejections (a wrong Jellyfin password, an expired Spotify
+    // session) come back as 422, so a 401 should mean our session is gone. Still confirm it
+    // with /auth/me before signing out: a proxy or an older server may answer 401 for other reasons.
+    verifying = true;
+    api.auth
+      .me()
+      .then(
+        (me) => {
+          cache(CACHED_ME, me);
+          set({ me });
+        },
+        (e) => {
+          if (e instanceof ApiRequestError && e.status === 401 && get().status === "authed") {
+            cache(CACHED_ME, null);
+            set({ status: "login", me: null });
+          }
+        },
+      )
+      .finally(() => {
+        verifying = false;
+      });
   },
 }));
 

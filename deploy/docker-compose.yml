@@ -1,7 +1,9 @@
 # Jammie + MinIO for local use.
-#   cd deploy && cp jammie.env.example jammie.env  # edit passwords
+#   cd deploy && cp jammie.env.example jammie.env  # optional Jammie settings
+#   printf 'MINIO_ROOT_USER=jammie\nMINIO_ROOT_PASSWORD=%s\n' "$(openssl rand -hex 24)" > .env
 #   docker compose up -d --build
-# Then open http://localhost:8080 and create the owner account (or set JAMMIE_OWNER_* in jammie.env).
+# Then open http://127.0.0.1:8080 and create the owner account (or set JAMMIE_OWNER_* in jammie.env).
+# Full guide (proxies, backups, upgrades, configuration reference): docs/DEPLOYMENT.md
 
 name: jammie
 
@@ -54,7 +56,9 @@ services:
       JAMMIE_S3_BUCKET: jammie
       JAMMIE_S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-jammie}
       JAMMIE_S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-change-me-please}
-      JAMMIE_PUBLIC_URL: ${JAMMIE_PUBLIC_URL:-http://localhost:8080}
+      # Open Jammie at exactly this URL (sign-in cookies are per host). 127.0.0.1 rather than
+      # localhost because Spotify only accepts http:// redirect URIs on loopback IPs.
+      JAMMIE_PUBLIC_URL: ${JAMMIE_PUBLIC_URL:-http://127.0.0.1:8080}
       # Server folders the "Import folder" screen may read (mounted read-only below).
       JAMMIE_IMPORT_ROOTS: /import
     volumes:

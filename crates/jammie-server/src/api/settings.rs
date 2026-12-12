@@ -22,8 +22,67 @@ async fn get_settings(State(s): State<AppState>, _d: AuthDevice) -> ApiResult<Se
     Ok(Json(s.settings.to_api()))
 }
 
+/// Normalise pasted values (a whole `Cookie:` header for Bandcamp, a full browser cookie export
+/// for YouTube, …) and reject values that can't be right. `""` (clear) is left alone.
+fn normalize_patch(p: &mut SettingsPatch) -> jammie_core::Result<()> {
+    fn present(v: &Option<String>) -> Option<&str> {
+        v.as_deref().map(str::trim).filter(|v| !v.is_empty())
+    }
+    if let Some(raw) = present(&p.youtube_cookies) {
+        let (clean, _) = crate::remote::sanitize_youtube_cookies(raw)?;
+        p.youtube_cookies = Some(clean);
+    }
+    if let Some(raw) = present(&p.bandcamp_identity_cookie) {
+        p.bandcamp_identity_cookie = Some(bandcamp_identity(raw)?);
+    }
+    if let Some(raw) = present(&p.rym_cookie) {
+        let v = raw.strip_prefix("Cookie:").or_else(|| raw.strip_prefix("cookie:")).unwrap_or(raw);
+        let v = v.split(['\r', '\n']).map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("; ");
+        if !v.contains('=') {
+            return Err(Error::invalid("paste the Cookie header of a rateyourmusic.com request (name=value pairs)"));
+        }
+        p.rym_cookie = Some(v);
+    }
+    if let Some(raw) = present(&p.discogs_token) {
+        if raw.len() < 20 || !raw.chars().all(|c| c.is_ascii_alphanumeric()) {
+            return Err(Error::invalid("that doesn't look like a Discogs personal access token (40 letters and digits from discogs.com/settings/developers)"));
+        }
+    }
+    if let Some(raw) = present(&p.acoustid_api_key) {
+        if raw.len() < 6 || !raw.chars().all(|c| c.is_ascii_alphanumeric()) {
+            return Err(Error::invalid("that doesn't look like an AcoustID application API key (letters and digits from acoustid.org/my-applications)"));
+        }
+    }
+    for (v, what) in [(&p.spotify_client_id, "Spotify client ID"), (&p.soundcloud_client_id, "SoundCloud client ID")] {
+        if present(v).is_some_and(|v| v.chars().any(char::is_whitespace)) {
+            return Err(Error::invalid(format!("the {what} can't contain spaces")));
+        }
+    }
+    Ok(())
+}
+
+/// The `identity` cookie value from what the user pasted: the bare value, `identity=…`, or a
+/// whole `Cookie:` header.
+fn bandcamp_identity(raw: &str) -> jammie_core::Result<String> {
+    let raw = raw.trim();
+    let raw = raw.strip_prefix("Cookie:").or_else(|| raw.strip_prefix("cookie:")).unwrap_or(raw).trim();
+    let value = if raw.contains("identity=") {
+        raw.split(';').map(str::trim).find_map(|c| c.strip_prefix("identity=")).unwrap_or("")
+    } else if raw.contains(';') || raw.contains('=') {
+        return Err(Error::invalid("no identity cookie in there: paste the value of the cookie named “identity”"));
+    } else {
+        raw
+    };
+    let value = value.trim().trim_matches('"');
+    if value.len() < 20 || value.chars().any(|c| c.is_whitespace() || c == ';') {
+        return Err(Error::invalid("that doesn't look like Bandcamp's identity cookie (a long value starting with a digit and %09)"));
+    }
+    Ok(value.to_string())
+}
+
 #[utoipa::path(patch, path = "/settings", tag = "settings", request_body = SettingsPatch, responses((status = 200, body = Settings)))]
-async fn patch_settings(State(s): State<AppState>, _d: AuthDevice, Json(p): Json<SettingsPatch>) -> ApiResult<Settings> {
+async fn patch_settings(State(s): State<AppState>, _d: AuthDevice, Json(mut p): Json<SettingsPatch>) -> ApiResult<Settings> {
+    normalize_patch(&mut p)?;
     if let Some(l) = &p.library {
         if !(0.0..=1.0).contains(&l.auto_apply_threshold) {
             return Err(Error::invalid("auto_apply_threshold must be between 0 and 1").into());
@@ -59,14 +118,20 @@ async fn test_integration(State(s): State<AppState>, _d: AuthDevice, Path(name):
             Ok(_) => fail("MusicBrainz answered but returned nothing."),
             Err(e) => fail(e),
         },
+        "spotify" if src.spotify().uses_user_account() => match src.spotify().me().await {
+            Ok(name) => ok(format!("Spotify works: connected as {name}.")),
+            Err(e) => fail(e),
+        },
         "spotify" => match src.search(RemoteProvider::Spotify, "Radiohead", SearchKinds::TRACKS, 1).await {
-            Ok(r) if r.error.is_none() => ok("Spotify credentials work."),
-            Ok(r) => fail(r.error.unwrap_or_default()),
+            Ok(_) => ok("Spotify works with app-only credentials. Connect your account to import private playlists."),
+            Err(e) => fail(e),
+        },
+        "soundcloud" if src.soundcloud().uses_user_account() => match src.soundcloud().me().await {
+            Ok(name) => ok(format!("SoundCloud works: connected as {name}.")),
             Err(e) => fail(e),
         },
         "soundcloud" => match src.search(RemoteProvider::Soundcloud, "Radiohead", SearchKinds::TRACKS, 1).await {
-            Ok(r) if r.error.is_none() => ok("SoundCloud search works."),
-            Ok(r) => fail(r.error.unwrap_or_default()),
+            Ok(_) => ok("SoundCloud search works."),
             Err(e) => fail(e),
         },
         "bandcamp" => {
@@ -77,7 +142,10 @@ async fn test_integration(State(s): State<AppState>, _d: AuthDevice, Path(name):
                         let _ = s.settings.update(move |st| st.integrations.bandcamp_fan_username = Some(u2)).await;
                         ok(format!("Logged in to Bandcamp as {u}."))
                     }
-                    Ok(None) => fail("The Bandcamp identity cookie was not accepted."),
+                    Ok(None) => ok("Bandcamp accepted the identity cookie (it didn't say which fan you are)."),
+                    Err(jammie_core::Error::Unauthorized(_)) => {
+                        fail("Bandcamp did not accept the identity cookie. Log in at bandcamp.com and copy it again (it changes when you log out).")
+                    }
                     Err(e) => fail(e),
                 }
             } else {
@@ -91,8 +159,13 @@ async fn test_integration(State(s): State<AppState>, _d: AuthDevice, Path(name):
         "youtube" => match src.search(RemoteProvider::Youtube, "Radiohead", SearchKinds::TRACKS, 1).await {
             Ok(r) if r.error.is_none() => {
                 let v = s.tools.load().ytdlp.clone();
+                let cookies = s
+                    .settings
+                    .secret(crate::settings::secret::YOUTUBE_COOKIES)
+                    .map(|c| format!(" yt-dlp uses your cookies.txt ({} cookies).", c.lines().filter(|l| l.contains('\t')).count()))
+                    .unwrap_or_default();
                 match v {
-                    Some(v) => ok(format!("YouTube Music search works; yt-dlp {v} available for playback.")),
+                    Some(v) => ok(format!("YouTube Music search works; yt-dlp {v} available for playback.{cookies}")),
                     None => fail("YouTube Music search works, but yt-dlp is missing so playback and downloads won't."),
                 }
             }
@@ -123,9 +196,9 @@ async fn test_integration(State(s): State<AppState>, _d: AuthDevice, Path(name):
         },
         "discogs" => match &m.discogs {
             None => fail("Add a Discogs token first."),
-            Some(d) => match d.find_release("Radiohead", "OK Computer", Some(1997)).await {
-                Ok(Some(_)) => ok("Discogs token works."),
-                Ok(None) => fail("Discogs answered but found nothing — check the token."),
+            Some(d) => match d.identity().await {
+                Ok(user) => ok(format!("Discogs token works: signed in as {user}.")),
+                Err(jammie_core::Error::Unauthorized(_)) => fail("Discogs rejected the token. Generate a new one at discogs.com/settings/developers."),
                 Err(e) => fail(e),
             },
         },
@@ -155,4 +228,49 @@ async fn update_ytdlp(State(s): State<AppState>, _d: AuthDevice) -> ApiResult<St
     };
     crate::app::refresh_tools(&s).await;
     Ok(Json(res))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bandcamp_identity_is_extracted() {
+        let v = "7%09Q3Jtq0bZ1u2nQ%3D%09%7B%22id%22%3A1%7D";
+        assert_eq!(bandcamp_identity(v).unwrap(), v);
+        assert_eq!(bandcamp_identity(&format!("identity={v};")).unwrap(), v);
+        assert_eq!(bandcamp_identity(&format!("Cookie: client_id=abc; identity={v}; js_logged_in=1")).unwrap(), v);
+        assert_eq!(bandcamp_identity(&format!("  \"{v}\"  ")).unwrap(), v);
+        assert!(bandcamp_identity("client_id=abc; session=def").is_err());
+        assert!(bandcamp_identity("short").is_err());
+        assert!(bandcamp_identity("has spaces in the middle of it, not a cookie").is_err());
+    }
+
+    #[test]
+    fn patch_values_are_normalised_or_rejected() {
+        let mut p = SettingsPatch {
+            rym_cookie: Some("Cookie: ulv=abc\n  session=xyz".into()),
+            discogs_token: Some("".into()),
+            youtube_cookies: Some(".youtube.com\tTRUE\t/\tTRUE\t0\tPREF\tx\n.other.org\tTRUE\t/\tTRUE\t0\ta\tb\n".into()),
+            ..Default::default()
+        };
+        normalize_patch(&mut p).unwrap();
+        assert_eq!(p.rym_cookie.as_deref(), Some("ulv=abc; session=xyz"));
+        assert_eq!(p.discogs_token.as_deref(), Some(""), "clearing is left alone");
+        let yt = p.youtube_cookies.unwrap();
+        assert!(yt.contains("PREF") && !yt.contains("other.org"));
+
+        for bad in [
+            SettingsPatch { discogs_token: Some("not a token".into()), ..Default::default() },
+            SettingsPatch { acoustid_api_key: Some("a b".into()), ..Default::default() },
+            SettingsPatch { youtube_cookies: Some("SID=1".into()), ..Default::default() },
+            SettingsPatch { rym_cookie: Some("nothing".into()), ..Default::default() },
+            SettingsPatch { spotify_client_id: Some("abc def".into()), ..Default::default() },
+        ] {
+            let mut b = bad.clone();
+            assert!(matches!(normalize_patch(&mut b), Err(Error::Invalid(_))), "{bad:?}");
+        }
+        let mut ok = SettingsPatch { discogs_token: Some("abcdefghijABCDEFGHIJ0123456789abcdefghij".into()), ..Default::default() };
+        normalize_patch(&mut ok).unwrap();
+    }
 }

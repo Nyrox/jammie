@@ -99,6 +99,7 @@ function AuthedApp() {
         <Route path="review" element={<ReviewPage />} />
         <Route path="duplicates" element={<DuplicatesPage />} />
         <Route path="settings" element={<SettingsPage />} />
+        <Route path="settings/:section" element={<SettingsPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

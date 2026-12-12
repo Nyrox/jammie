@@ -323,6 +323,7 @@ const TrackRow = memo(function TrackRow({
       <button
         type="button"
         aria-label={t.loved ? "Unlove" : "Love"}
+        aria-pressed={t.loved}
         onClick={(e) => {
           e.stopPropagation();
           void setLoved("track", t.id, !t.loved);

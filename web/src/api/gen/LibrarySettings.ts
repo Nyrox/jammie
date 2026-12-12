@@ -3,6 +3,12 @@ import type { RemoteProvider } from "./RemoteProvider";
 
 export type LibrarySettings = { 
 /**
+ * Look up metadata online on Jammie's own initiative: identifying new albums, artist
+ * info and images, genres, discographies. Off: metadata services are only contacted when
+ * the user asks (Identify, Refresh). Playback and downloads are unaffected.
+ */
+online_metadata: boolean, 
+/**
  * Identify new albums against MusicBrainz automatically.
  */
 auto_identify: boolean, 

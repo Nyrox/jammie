@@ -21,6 +21,63 @@ use crate::ytdlp::{DownloadOptions, DownloadProgress, DownloadedItem, ResolvedSt
 use crate::ytmusic::{self, YouTubeMusic};
 use crate::{ParsedUrl, Provider, RemotePlaylist, SearchKinds, UrlKind};
 
+/// A user's OAuth access token for a provider, kept fresh by the server (which owns the refresh
+/// token and persists rotations). Provider clients ask for it on every request, so a refreshed
+/// token is used without rebuilding them.
+#[async_trait::async_trait]
+pub trait TokenSource: Send + Sync {
+    /// An account is connected.
+    fn is_connected(&self) -> bool;
+    /// A valid access token (refreshed first when it is about to expire); `None` when no
+    /// account is connected.
+    async fn access_token(&self) -> Result<Option<String>>;
+    /// The provider rejected the current token: refresh it now.
+    async fn refresh(&self) -> Result<Option<String>>;
+}
+
+/// Optional [`TokenSource`] for [`SourcesConfig`]. Compared by identity; never serialized.
+#[derive(Clone, Default)]
+pub struct UserAuth(pub Option<Arc<dyn TokenSource>>);
+
+impl UserAuth {
+    pub fn new(src: Arc<dyn TokenSource>) -> Self {
+        Self(Some(src))
+    }
+
+    /// The source, if an account is currently connected.
+    pub fn connected(&self) -> Option<&Arc<dyn TokenSource>> {
+        self.0.as_ref().filter(|s| s.is_connected())
+    }
+}
+
+impl std::fmt::Debug for UserAuth {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(if self.0.is_some() { "UserAuth(Some)" } else { "UserAuth(None)" })
+    }
+}
+
+impl PartialEq for UserAuth {
+    fn eq(&self, other: &Self) -> bool {
+        match (&self.0, &other.0) {
+            (None, None) => true,
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+}
+
+/// Base URL overrides for provider APIs (mock servers in tests). `None` = the real service.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ApiBases {
+    /// Default `https://api.spotify.com/v1`.
+    pub spotify_api: Option<String>,
+    /// Default `https://accounts.spotify.com` (client-credentials tokens).
+    pub spotify_accounts: Option<String>,
+    /// Default `https://api.soundcloud.com` (official API, used with a connected account).
+    pub soundcloud_api: Option<String>,
+}
+
 /// Everything the sources need from server settings.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -38,7 +95,16 @@ pub struct SourcesConfig {
     /// Value of the bandcamp.com `identity` cookie (fan collection + purchased downloads).
     pub bandcamp_identity_cookie: Option<String>,
     pub spotify_client_id: Option<String>,
+    /// Optional with a connected account: app-only (client credentials) fallback.
     pub spotify_client_secret: Option<String>,
+    /// Spotify account connected with Authorization Code + PKCE (preferred over client
+    /// credentials for catalog requests; also reads the user's private playlists).
+    #[serde(skip)]
+    pub spotify_user_auth: UserAuth,
+    /// SoundCloud account connected with OAuth 2.1 (official API; replaces a pasted token).
+    #[serde(skip)]
+    pub soundcloud_user_auth: UserAuth,
+    pub api_bases: ApiBases,
     /// Provider preference for matching/resolution (Spotify is ignored). Missing providers
     /// are appended in the default order Bandcamp > SoundCloud > YouTube.
     pub priority: Vec<RemoteProvider>,
@@ -60,6 +126,9 @@ impl Default for SourcesConfig {
             bandcamp_identity_cookie: None,
             spotify_client_id: None,
             spotify_client_secret: None,
+            spotify_user_auth: UserAuth::default(),
+            soundcloud_user_auth: UserAuth::default(),
+            api_bases: ApiBases::default(),
             priority: vec![],
             disabled: vec![],
             bandcamp_purchase_format: "flac".into(),
@@ -97,9 +166,13 @@ impl Sources {
         let fmt = cfg.bandcamp_purchase_format.trim().to_ascii_lowercase();
         Self {
             youtube: YouTubeMusic::new(client.clone(), cache.clone()),
-            soundcloud: SoundCloud::new(client.clone(), cache.clone(), cfg.soundcloud_client_id, cfg.soundcloud_oauth_token),
+            soundcloud: SoundCloud::new(client.clone(), cache.clone(), cfg.soundcloud_client_id, cfg.soundcloud_oauth_token)
+                .with_user_auth(cfg.soundcloud_user_auth.0)
+                .with_api_base(cfg.api_bases.soundcloud_api),
             bandcamp: Bandcamp::new(client.clone(), cache.clone(), cfg.bandcamp_identity_cookie),
-            spotify: Spotify::new(client, cache, cfg.spotify_client_id, cfg.spotify_client_secret),
+            spotify: Spotify::new(client, cache, cfg.spotify_client_id, cfg.spotify_client_secret)
+                .with_user_auth(cfg.spotify_user_auth.0)
+                .with_endpoints(cfg.api_bases.spotify_api, cfg.api_bases.spotify_accounts),
             ytdlp: Arc::new(ytdlp),
             priority,
             disabled: cfg.disabled,
@@ -331,6 +404,19 @@ impl Sources {
     where
         F: Fn(DownloadProgress) + Send + Sync,
     {
+        self.download_album_dyn(p, id, dest, opts, &progress).await
+    }
+
+    /// Non-generic body: the Spotify branch recurses, and a generic recursion with `&progress`
+    /// would instantiate `F`, `&F`, `&&F`, … forever.
+    async fn download_album_dyn(
+        &self,
+        p: RemoteProvider,
+        id: &str,
+        dest: &Path,
+        opts: &DownloadOptions,
+        progress: &(dyn Fn(DownloadProgress) + Send + Sync),
+    ) -> Result<Vec<DownloadedItem>> {
         let opts = DownloadOptions { playlist: true, ..opts.clone() };
         let album = self.album(p, id).await?;
         match p {
@@ -338,16 +424,16 @@ impl Sources {
                 let q = AlbumQuery::from_remote(&album);
                 let found = matcher::resolve_album(self, &q, &[], 3).await.unwrap_or_default();
                 if let Some(best) = found.into_iter().find(|r| r.score >= matcher::CONFIDENT) {
-                    let mut items = Box::pin(self.download_album(best.album.provider, &best.album.id, dest, &opts, &progress)).await?;
+                    let mut items = Box::pin(self.download_album_dyn(best.album.provider, &best.album.id, dest, &opts, progress)).await?;
                     retag_with_album(&mut items, &album, true);
                     return Ok(items);
                 }
                 // No confident album match: resolve track by track.
-                self.download_tracks(&album.tracks, dest, &opts, &progress).await
+                self.download_tracks(&album.tracks, dest, &opts, progress).await
             }
             RemoteProvider::Bandcamp => {
                 if let Some(purchase) = self.bandcamp.find_purchase(id).await.unwrap_or(None) {
-                    match self.download_purchase(&purchase, &opts, dest, &progress).await {
+                    match self.download_purchase(&purchase, &opts, dest, progress).await {
                         Ok(mut items) => {
                             retag_with_album(&mut items, &album, false);
                             return Ok(items);
@@ -406,7 +492,7 @@ impl Sources {
     /// Download tracks one by one (resolving non-playable ones), continuing past failures.
     async fn download_tracks<F>(&self, tracks: &[RemoteTrack], dest: &Path, opts: &DownloadOptions, progress: &F) -> Result<Vec<DownloadedItem>>
     where
-        F: Fn(DownloadProgress) + Send + Sync,
+        F: Fn(DownloadProgress) + Send + Sync + ?Sized,
     {
         let total = tracks.len() as u32;
         let mut out = Vec::new();
@@ -445,7 +531,7 @@ impl Sources {
 
     pub async fn download_purchase<F>(&self, p: &BandcampPurchase, opts: &DownloadOptions, dest: &Path, progress: &F) -> Result<Vec<DownloadedItem>>
     where
-        F: Fn(DownloadProgress) + Send + Sync,
+        F: Fn(DownloadProgress) + Send + Sync + ?Sized,
     {
         let format = self.purchase_format(opts);
         let title = p.title.clone();

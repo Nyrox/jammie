@@ -5,11 +5,12 @@ use std::time::Duration;
 use argon2::Argon2;
 use argon2::password_hash::phc::PasswordHash;
 use argon2::password_hash::{PasswordHasher, PasswordVerifier};
-use axum::extract::FromRequestParts;
+use axum::extract::{FromRequestParts, OriginalUri};
 use axum::http::request::Parts;
 use axum::http::{Method, header};
 use hmac::{Hmac, KeyInit, Mac};
 use jammie_api::{Device, DeviceSettings, StreamQuality};
+use jammie_core::config::{allowed_origins, normalize_origin};
 use jammie_core::db::util::json_col;
 use jammie_core::{Error, Result, ids, time};
 use rusqlite::{OptionalExtension, params};
@@ -97,13 +98,13 @@ pub async fn check_credentials(state: &AppState, username: &str, password: &str)
         })
         .await?;
     let Some((user, hash)) = row else {
-        return Err(Error::Unauthorized("setup required".into()));
+        return Err(Error::Unauthenticated("setup required".into()));
     };
     // Always run the hash check to keep timing uniform.
     let ok = verify_password(password, &hash).await;
     if !ok || !user.eq_ignore_ascii_case(username.trim()) {
         tokio::time::sleep(Duration::from_millis(300)).await;
-        return Err(Error::Unauthorized("invalid username or password".into()));
+        return Err(Error::Unauthenticated("invalid username or password".into()));
     }
     Ok(())
 }
@@ -307,6 +308,69 @@ pub fn clear_cookie(secure: bool) -> String {
     format!("{COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0{}", if secure { "; Secure" } else { "" })
 }
 
+/// CSRF decision for a cookie-authenticated request that carries an `Origin`: did one of our own
+/// pages send it? Yes when the origin is this server as the browser addressed it (`Host`, or the
+/// first `X-Forwarded-Host` when a reverse proxy or the Vite dev proxy rewrote `Host`), is
+/// `JAMMIE_PUBLIC_URL`, or is listed in `JAMMIE_ALLOWED_ORIGINS`. Comparison is by scheme, host
+/// and port, case-insensitively, with default ports dropped. The opaque origin `null` (sandboxed
+/// frames, `file:` pages, some cross-origin redirects) never passes.
+///
+/// Trusting `X-Forwarded-Host` is safe here: a cross-site page can only add it from script
+/// (`fetch`/XHR), and a custom header makes the browser send a CORS preflight first, which this
+/// server never approves (it has no CORS layer; keep that in mind before adding one). Forms and
+/// `new WebSocket()` can't set headers at all. Clients that can set any header (curl, native apps)
+/// are not browsers and so don't hold the victim's cookie.
+pub(crate) fn origin_allowed(
+    origin: &str,
+    host: Option<&str>,
+    forwarded_host: Option<&str>,
+    public_url: Option<&str>,
+    allowed_origins: &[String],
+) -> bool {
+    let Some(origin) = normalize_origin(origin) else { return false };
+    let scheme = origin.split_once("://").map_or("", |(s, _)| s);
+    let is_origin = |candidate: Option<String>| candidate.as_deref() == Some(origin.as_str());
+    // `Host` carries no scheme, so only host and port are compared there.
+    let names_us = |h: &str| is_origin(normalize_origin(&format!("{scheme}://{}", h.trim())));
+    host.is_some_and(names_us)
+        || forwarded_host.and_then(|v| v.split(',').next()).is_some_and(names_us)
+        || public_url.is_some_and(|u| is_origin(url_origin(u)))
+        || allowed_origins.iter().any(|a| is_origin(normalize_origin(a)))
+}
+
+/// Origin of a base URL such as `JAMMIE_PUBLIC_URL`, which may carry a path.
+fn url_origin(u: &str) -> Option<String> {
+    let (scheme, rest) = u.trim().split_once("://")?;
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    normalize_origin(&format!("{scheme}://{authority}"))
+}
+
+/// The full request path. The API router is nested under `/api/v1`, and axum strips that prefix
+/// from `parts.uri` for nested routes.
+fn request_path(parts: &Parts) -> &str {
+    parts.extensions.get::<OriginalUri>().map_or(parts.uri.path(), |u| u.0.path())
+}
+
+/// Reject cookie-authenticated requests sent by another site's page (see [`origin_allowed`]).
+/// Browsers send `Origin` on every request this guards; one without it didn't come from a page.
+fn check_same_origin(parts: &Parts, path: &str, state: &AppState) -> Result<(), ApiErr> {
+    let Some(origin) = parts.headers.get(header::ORIGIN) else { return Ok(()) };
+    let origin = origin.to_str().unwrap_or("");
+    let get = |name: &str| parts.headers.get(name).and_then(|v| v.to_str().ok());
+    // HTTP/2 has no `Host` header, only the request authority.
+    let host = get(header::HOST.as_str()).or_else(|| parts.uri.authority().map(|a| a.as_str()));
+    let forwarded_host = get("x-forwarded-host");
+    if origin_allowed(origin, host, forwarded_host, state.cfg.public_url.as_deref(), allowed_origins()) {
+        return Ok(());
+    }
+    let seen = forwarded_host.and_then(|v| v.split(',').next()).or(host).map_or("(none)", str::trim);
+    tracing::warn!(origin, host = seen, path, "rejected cross-origin request");
+    Err(ApiErr(Error::Forbidden(format!(
+        "cross-origin request rejected: origin {origin} does not match this server's host {seen} \
+         (if that origin is yours, set JAMMIE_PUBLIC_URL or add it to JAMMIE_ALLOWED_ORIGINS)"
+    ))))
+}
+
 impl FromRequestParts<AppState> for AuthDevice {
     type Rejection = ApiErr;
 
@@ -317,7 +381,7 @@ impl FromRequestParts<AppState> for AuthDevice {
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.strip_prefix("Bearer ").or_else(|| v.strip_prefix("bearer ")))
             .map(|s| s.trim().to_string());
-        let path = parts.uri.path();
+        let path = request_path(parts);
         let allow_query = path.starts_with("/api/v1/media/") || path == "/api/v1/ws" || path.ends_with("/download.zip");
         let (token, via_cookie) = if let Some(t) = bearer {
             (Some(t), false)
@@ -329,29 +393,17 @@ impl FromRequestParts<AppState> for AuthDevice {
             (None, false)
         };
         let Some(token) = token else {
-            return Err(ApiErr(Error::Unauthorized("authentication required".into())));
+            return Err(ApiErr(Error::Unauthenticated("authentication required".into())));
         };
         let Some(mut dev) = device_for_token(state, &token).await? else {
-            return Err(ApiErr(Error::Unauthorized("invalid or revoked token".into())));
+            return Err(ApiErr(Error::Unauthenticated("invalid or revoked token".into())));
         };
         dev.via_cookie = via_cookie;
         // CSRF defence for cookie auth: state-changing requests (and the websocket, which is
         // a GET but carries commands both ways) must be same-origin.
         let is_ws = path == "/api/v1/ws";
         if via_cookie && (is_ws || !matches!(parts.method, Method::GET | Method::HEAD | Method::OPTIONS)) {
-            if let Some(origin) = parts.headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()) {
-                let host = parts.headers.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("");
-                let origin_host = origin.split("://").nth(1).unwrap_or(origin);
-                let public_ok = state
-                    .cfg
-                    .public_url
-                    .as_deref()
-                    .map(|u| u.trim_end_matches('/').eq_ignore_ascii_case(origin.trim_end_matches('/')))
-                    .unwrap_or(false);
-                if !origin_host.eq_ignore_ascii_case(host) && !public_ok {
-                    return Err(ApiErr(Error::Forbidden("cross-origin request rejected".into())));
-                }
-            }
+            check_same_origin(parts, path, state)?;
         }
         Ok(dev)
     }
@@ -399,4 +451,118 @@ pub async fn load_device(state: &AppState, id: &str, current: &str) -> Result<De
             .ok_or_else(|| Error::not_found("device"))?)
         })
         .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{origin_allowed, request_path};
+
+    #[tokio::test]
+    async fn request_path_keeps_the_nest_prefix() {
+        use axum::body::{Body, to_bytes};
+        use axum::http::Request;
+        use axum::http::request::Parts;
+        use axum::routing::get;
+        use tower::ServiceExt;
+
+        // Nested like `api::router`; the extractor's checks match on `/api/v1/...` paths.
+        let inner = axum::Router::new().route("/ws", get(|parts: Parts| async move { request_path(&parts).to_string() }));
+        let app = axum::Router::new().nest("/api/v1", inner);
+        let res = app.oneshot(Request::get("/api/v1/ws").body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(to_bytes(res.into_body(), 1024).await.unwrap(), "/api/v1/ws");
+    }
+
+    /// `origin_allowed` with only `Host` set.
+    fn by_host(origin: &str, host: &str) -> bool {
+        origin_allowed(origin, Some(host), None, None, &[])
+    }
+
+    #[test]
+    fn same_host() {
+        assert!(by_host("http://localhost:8080", "localhost:8080"));
+        assert!(by_host("https://music.example.org", "music.example.org"));
+        assert!(by_host("http://192.168.1.5:8080", "192.168.1.5:8080"));
+        assert!(by_host("http://[::1]:8080", "[::1]:8080"));
+    }
+
+    #[test]
+    fn host_comparison_is_case_insensitive() {
+        assert!(by_host("http://LocalHost:8080", "LOCALHOST:8080"));
+        assert!(by_host("HTTPS://Music.Example.ORG", "music.example.org"));
+    }
+
+    #[test]
+    fn ports_must_match() {
+        // The Vite dev proxy with `changeOrigin`: page on :5173, `Host` rewritten to :8080.
+        assert!(!by_host("http://localhost:5173", "localhost:8080"));
+        assert!(!by_host("http://localhost", "localhost:8080"));
+        assert!(!by_host("http://localhost:8080", "localhost"));
+        // Default ports are implied either way.
+        assert!(by_host("https://music.example.org", "music.example.org:443"));
+        assert!(by_host("http://music.example.org:80", "music.example.org"));
+        assert!(!by_host("https://music.example.org", "music.example.org:80"));
+    }
+
+    #[test]
+    fn forwarded_host() {
+        let ok = |fwd: &str| origin_allowed("http://localhost:5173", Some("localhost:8080"), Some(fwd), None, &[]);
+        assert!(ok("localhost:5173"));
+        assert!(ok("LOCALHOST:5173"));
+        assert!(ok("localhost:5173, proxy.internal:8080"));
+        // Only the first (client-facing) value counts.
+        assert!(!ok("proxy.internal:8080, localhost:5173"));
+        assert!(!ok("localhost:5174"));
+        assert!(!ok(""));
+        // `Host` still counts when a forwarded host is present.
+        assert!(origin_allowed("http://localhost:8080", Some("localhost:8080"), Some("elsewhere:1"), None, &[]));
+    }
+
+    #[test]
+    fn public_url() {
+        let ok = |origin: &str, public: &str| origin_allowed(origin, Some("10.0.0.5:8080"), None, Some(public), &[]);
+        assert!(ok("https://music.example.org", "https://music.example.org"));
+        assert!(ok("https://music.example.org", "https://Music.Example.org/"));
+        assert!(ok("https://music.example.org", "https://music.example.org:443/jammie"));
+        assert!(!ok("http://music.example.org", "https://music.example.org"));
+        assert!(!ok("https://music.example.org:8443", "https://music.example.org"));
+        assert!(!ok("https://music.example.org.evil.test", "https://music.example.org"));
+    }
+
+    #[test]
+    fn allowlist() {
+        let list = ["https://other.example".to_string(), "HTTP://LOCALHOST:5173/".to_string()];
+        let ok = |origin: &str| origin_allowed(origin, Some("localhost:8080"), None, None, &list);
+        assert!(ok("http://localhost:5173"));
+        assert!(ok("https://other.example"));
+        assert!(ok("https://other.example:443"));
+        assert!(!ok("http://other.example"));
+        assert!(!ok("http://localhost:5174"));
+        assert!(!ok("https://sub.other.example"));
+    }
+
+    #[test]
+    fn null_and_malformed_origins_are_rejected() {
+        let list = ["null".to_string()];
+        for origin in ["null", "NULL", "", " ", "localhost:8080", "http://", "http://evil.test@localhost:8080", "file:///tmp/x.html"] {
+            assert!(!origin_allowed(origin, Some("localhost:8080"), Some("localhost:8080"), Some("null"), &list), "{origin:?}");
+        }
+        assert!(!by_host("null", "null"));
+    }
+
+    #[test]
+    fn mismatch_is_rejected() {
+        let list = ["https://friend.example".to_string()];
+        let ok = |origin: &str| {
+            origin_allowed(origin, Some("music.example.org"), Some("music.example.org"), Some("https://music.example.org"), &list)
+        };
+        assert!(ok("https://music.example.org"));
+        assert!(!ok("https://evil.example"));
+        assert!(!ok("https://evilmusic.example.org"));
+        assert!(!ok("https://music.example.org.evil.example"));
+        assert!(!ok("https://music.example.org:8443"));
+        assert!(!origin_allowed("http://evil.example", None, None, None, &[]));
+        // A `Host` that isn't a bare authority never matches anything.
+        assert!(!by_host("http://localhost:8080", "localhost:8080/evil"));
+        assert!(!by_host("http://localhost:8080", ""));
+    }
 }

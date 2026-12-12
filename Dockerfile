@@ -3,6 +3,7 @@
 # Jammie: one image, one process. The web client is embedded in the server binary.
 #   docker build -t jammie .
 #   docker run -p 8080:8080 -v jammie-data:/data -v jammie-cache:/cache jammie
+# See docs/DEPLOYMENT.md.
 
 ARG RUST_VERSION=1.100.1
 ARG NODE_VERSION=24
@@ -37,8 +38,14 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     cargo chef cook --release --locked -p jammie-server --recipe-path recipe.json
 COPY . .
 COPY --from=web /web/dist web/dist
+# Parallel rustc jobs for the workspace crates. The server crate alone needs a lot of memory
+# in release mode, so builders with little RAM (the 4 GB arm64 nodes, see
+# scripts/deploy/build.sh) pass CARGO_JOBS=1. Declared here so changing it keeps the
+# dependency layer above cached.
+ARG CARGO_JOBS
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    cargo build --release --locked -p jammie-server && cp target/release/jammie /jammie
+    cargo build --release --locked ${CARGO_JOBS:+-j $CARGO_JOBS} -p jammie-server \
+ && cp target/release/jammie /jammie
 
 # ---------------------------------------------------------------------------------------------
 # Runtime: ffmpeg for analysis/transcoding, yt-dlp (+ deno, which YouTube extraction needs)

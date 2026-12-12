@@ -19,9 +19,10 @@ use utoipa_axum::routes;
 use crate::api::{rd, wr};
 use crate::auth::AuthDevice;
 use crate::enrich::{self, album, discography};
-use crate::error::{ApiResult, Res};
+use crate::error::{ApiErr, ApiResult, Res};
 use crate::jobs::EnqueueOpts;
 use crate::library::{self, detail, summary};
+use crate::oauth::{Service, reason};
 use crate::settings::secret;
 use crate::state::AppState;
 
@@ -174,8 +175,9 @@ async fn set_user_cover(s: &AppState, id: String, art: crate::artwork::StoredArt
     Ok(Json(
         wr(s, move |tx| {
             library::ensure_exists(tx, EntityType::Album, &id)?;
+            let before = library::edit::Before::load(tx, "album", &id)?;
             crate::artwork::set_album_cover(tx, &id, &art, "user", true)?;
-            enrich::record_override(tx, "album", &id, "cover", json!(art.hash))?;
+            library::edit::record_override(tx, "album", &id, "cover", json!(art.hash), &before)?;
             detail::album(tx, &id)
         })
         .await?,
@@ -226,8 +228,8 @@ async fn enrich_artist(State(s): State<AppState>, _d: AuthDevice, Path(id): Path
 async fn get_discography(State(s): State<AppState>, _d: AuthDevice, Path(id): Path<String>) -> ApiResult<Discography> {
     let id2 = id.clone();
     let mut d = rd(&s, move |c| discography::load(c, &id2)).await?;
-    let days = s.settings.get().library.discography_refresh_days;
-    if !d.refreshing && discography::is_stale(d.refreshed_at, days) {
+    let lib = s.settings.get().library.clone();
+    if lib.online_metadata && !d.refreshing && discography::is_stale(d.refreshed_at, lib.discography_refresh_days) {
         match enrich::enqueue_discography(&s, &id, false).await {
             Ok(_) => d.refreshing = true,
             Err(e) => tracing::warn!(artist = %id, error = %e, "could not queue discography refresh"),
@@ -330,7 +332,7 @@ async fn identify_all(State(s): State<AppState>, _d: AuthDevice) -> ApiResult<Jo
 // ---------------------------------------------------------------- Last.fm account
 
 /// Externally visible origin: `JAMMIE_PUBLIC_URL`, else the request's (proxy-aware) host.
-fn origin(s: &AppState, headers: &HeaderMap) -> String {
+pub(crate) fn origin(s: &AppState, headers: &HeaderMap) -> String {
     origin_from(s.cfg.public_url.as_deref(), headers)
 }
 
@@ -344,25 +346,46 @@ fn origin_from(public_url: Option<&str>, headers: &HeaderMap) -> String {
     format!("{proto}://{host}")
 }
 
+/// Where every sign-in callback sends the browser back to.
+pub(crate) const SETTINGS_BACK: &str = "/settings/integrations";
+
+/// `/settings/integrations?{service}=connected` or `…={service}=error&reason={reason}`.
+pub(crate) fn back_to_settings(service: Service, result: std::result::Result<(), &str>) -> Response {
+    let svc = service.as_str();
+    match result {
+        Ok(()) => see_other(&format!("{SETTINGS_BACK}?{svc}=connected")),
+        Err(reason) => see_other(&format!("{SETTINGS_BACK}?{svc}=error&reason={reason}")),
+    }
+}
+
+/// Last.fm callback URL (without the per-flow `state`).
+pub(crate) fn lastfm_callback_url(s: &AppState, headers: &HeaderMap) -> String {
+    format!("{}/api/v1/integrations/lastfm/callback", origin(s, headers))
+}
+
 #[utoipa::path(get, path = "/integrations/lastfm/auth-url", tag = "settings", responses((status = 200, body = AuthUrl)))]
-/// URL to send the browser to for connecting a Last.fm account.
-async fn lastfm_auth_url(State(s): State<AppState>, _d: AuthDevice, headers: HeaderMap) -> ApiResult<AuthUrl> {
+/// URL to send the browser to for connecting a Last.fm account. The callback carries a
+/// single-use `state` bound to this device (Last.fm passes the callback URL back unchanged and
+/// appends `&token=`).
+async fn lastfm_auth_url(State(s): State<AppState>, d: AuthDevice, headers: HeaderMap) -> ApiResult<AuthUrl> {
     let integ = s.integrations.get(&s.settings);
     let lfm = integ.meta.lastfm.as_ref().ok_or_else(|| Error::NotConfigured("Last.fm API key".into()))?;
     if !lfm.can_authenticate() {
         return Err(Error::NotConfigured("Last.fm API secret".into()).into());
     }
-    let cb = format!("{}/api/v1/integrations/lastfm/callback", origin(&s, &headers));
-    Ok(Json(AuthUrl { url: lfm.auth_url(&cb) }))
+    let cb = lastfm_callback_url(&s, &headers);
+    let state = s.integrations.oauth.begin(Service::Lastfm, &d.id, &cb, None);
+    Ok(Json(AuthUrl { url: lfm.auth_url(&format!("{cb}?state={state}")) }))
 }
 
 #[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
 struct CallbackQuery {
     token: Option<String>,
+    state: Option<String>,
 }
 
-fn see_other(location: &str) -> Response {
+pub(crate) fn see_other(location: &str) -> Response {
     (StatusCode::SEE_OTHER, [(header::LOCATION, location.to_string())]).into_response()
 }
 
@@ -373,21 +396,27 @@ fn see_other(location: &str) -> Response {
     params(CallbackQuery),
     responses((status = 303, description = "Back to the integration settings"))
 )]
-/// Last.fm redirects here after the user granted access; stores the session.
-async fn lastfm_callback(State(s): State<AppState>, _d: AuthDevice, Query(q): Query<CallbackQuery>) -> Response {
-    const BACK: &str = "/settings/integrations";
+/// Last.fm redirects here after the user granted access; stores the session. A top-level
+/// browser navigation: it authenticates with the session cookie and always redirects back to
+/// the settings page (`?lastfm=connected`, or `?lastfm=error&reason=…`).
+async fn lastfm_callback(State(s): State<AppState>, auth: std::result::Result<AuthDevice, ApiErr>, Query(q): Query<CallbackQuery>) -> Response {
+    let fail = |r: &str| back_to_settings(Service::Lastfm, Err(r));
+    let Ok(d) = auth else { return fail(reason::NOT_SIGNED_IN) };
+    if q.state.as_deref().and_then(|st| s.integrations.oauth.take(st, Service::Lastfm, &d.id)).is_none() {
+        return fail(reason::INVALID_STATE);
+    }
     let Some(token) = q.token.filter(|t| !t.trim().is_empty()) else {
-        return see_other(&format!("{BACK}?lastfm=error"));
+        return fail(reason::MISSING_CODE);
     };
     let integ = s.integrations.get(&s.settings);
     let Some(lfm) = integ.meta.lastfm.as_ref() else {
-        return see_other(&format!("{BACK}?lastfm=error"));
+        return fail(reason::NOT_CONFIGURED);
     };
     let session = match lfm.get_session(token.trim()).await {
         Ok(sess) => sess,
         Err(e) => {
             tracing::warn!(error = %e, "last.fm authentication failed");
-            return see_other(&format!("{BACK}?lastfm=error"));
+            return fail(reason::EXCHANGE_FAILED);
         }
     };
     let previous = s.settings.get().integrations.lastfm_username;
@@ -404,13 +433,13 @@ async fn lastfm_callback(State(s): State<AppState>, _d: AuthDevice, Query(q): Qu
     .await;
     if let Err(e) = stored {
         tracing::warn!(error = %e, "could not store the Last.fm session");
-        return see_other(&format!("{BACK}?lastfm=error"));
+        return fail(reason::STORAGE_FAILED);
     }
     if s.settings.get().integrations.lastfm_sync_loved {
         let _ = crate::lastfm::enqueue_sync(&s).await;
     }
     crate::lastfm::on_plays_recorded(&s).await;
-    see_other(&format!("{BACK}?lastfm=connected"))
+    back_to_settings(Service::Lastfm, Ok(()))
 }
 
 #[utoipa::path(post, path = "/integrations/lastfm/disconnect", tag = "settings", responses((status = 204)))]
@@ -437,7 +466,7 @@ async fn lastfm_sync(State(s): State<AppState>, _d: AuthDevice) -> ApiResult<Job
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     //! Endpoint tests against a full `AppState` in a temp dir. Nothing here touches the network:
     //! jobs are only queued (the queue isn't started) and Last.fm isn't configured.
 
@@ -451,7 +480,7 @@ mod tests {
 
     use super::*;
 
-    fn config(root: &FsPath) -> Config {
+    pub(crate) fn config(root: &FsPath) -> Config {
         Config {
             listen: "127.0.0.1:0".into(),
             public_url: Some("https://music.example.org".into()),
@@ -681,7 +710,7 @@ mod tests {
             .unwrap();
         let res = api.app.clone().oneshot(req).await.unwrap();
         assert_eq!(res.status(), StatusCode::SEE_OTHER);
-        assert_eq!(res.headers()[header::LOCATION], "/settings/integrations?lastfm=error");
+        assert_eq!(res.headers()[header::LOCATION], "/settings/integrations?lastfm=error&reason=invalid_state");
     }
 
     fn job_ctx(s: &AppState, kind: &str, payload: serde_json::Value) -> crate::jobs::JobCtx {

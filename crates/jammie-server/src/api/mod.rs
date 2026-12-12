@@ -1,5 +1,6 @@
 //! HTTP API (`/api/v1`), OpenAPI document, health endpoints and the embedded web client.
 
+pub mod acquire;
 pub mod admin;
 pub mod auth;
 pub mod browse;
@@ -8,6 +9,7 @@ pub mod jobs;
 pub mod library;
 pub mod media;
 pub mod metadata;
+pub mod oauth;
 pub mod playlists;
 pub mod radio;
 pub mod remote;
@@ -99,7 +101,9 @@ pub fn api_parts() -> (Router<AppState>, utoipa::openapi::OpenApi) {
         .merge(media::routes())
         .merge(sync::routes())
         .merge(settings::routes())
+        .merge(oauth::routes())
         .merge(admin::routes())
+        .merge(acquire::routes())
         .split_for_parts();
     (router, doc)
 }

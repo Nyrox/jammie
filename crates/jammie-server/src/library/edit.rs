@@ -10,21 +10,217 @@ use crate::library::credits;
 use crate::library::summary::album_type_str;
 use crate::library::{set_provenance, song_group};
 
-fn record_override(c: &Connection, et: &str, id: &str, field: &str, value: Value) -> Result<()> {
+/// What an entity's fields held before a manual edit. The first override of a field keeps
+/// this snapshot in `field_overrides.previous`, so reverting can put the automatic value back.
+pub(crate) struct Before {
+    row: serde_json::Map<String, Value>,
+    origins: std::collections::BTreeMap<String, String>,
+    credits: Option<Value>,
+}
+
+impl Before {
+    pub(crate) fn load(c: &Connection, et: &str, id: &str) -> Result<Self> {
+        use rusqlite::types::ValueRef;
+        let (table, credit_table, key) = tables(et)?;
+        let mut st = c.prepare_cached(&format!("SELECT * FROM {table} WHERE id = ?1"))?;
+        let names: Vec<String> = st.column_names().into_iter().map(String::from).collect();
+        let row = st
+            .query_row([id], |r| {
+                let mut m = serde_json::Map::new();
+                for (i, n) in names.iter().enumerate() {
+                    let v = match r.get_ref(i)? {
+                        ValueRef::Null | ValueRef::Blob(_) => Value::Null,
+                        ValueRef::Integer(n) => Value::from(n),
+                        ValueRef::Real(f) => Value::from(f),
+                        ValueRef::Text(t) => Value::from(String::from_utf8_lossy(t).into_owned()),
+                    };
+                    m.insert(n.clone(), v);
+                }
+                Ok(m)
+            })
+            .optional()?
+            .ok_or_else(|| Error::not_found(format!("{et} {id}")))?;
+        let credits = match credit_table {
+            Some(t) => Some(Value::Array(
+                credits::load(c, t, key, id)?
+                    .into_iter()
+                    .map(|cr| serde_json::json!({ "name": cr.name, "mbid": cr.mbid, "join_phrase": cr.join_phrase, "featured": cr.featured }))
+                    .collect(),
+            )),
+            None => None,
+        };
+        Ok(Before { row, origins: crate::library::provenance(c, table, id)?, credits })
+    }
+
+    /// `{"value", "origin", ...}` for one field, as stored in `field_overrides.previous`.
+    fn previous(&self, field: &str) -> Value {
+        let col = |k: &str| self.row.get(k).cloned().unwrap_or(Value::Null);
+        let value = match field {
+            "artists" => self.credits.clone().unwrap_or(Value::Null),
+            "secondary_types" => col(field).as_str().and_then(|s| serde_json::from_str(s).ok()).unwrap_or(Value::Array(vec![])),
+            "cover" => serde_json::json!({ "hash": col("cover_hash"), "color": col("cover_color") }),
+            _ => col(field),
+        };
+        let mut out = serde_json::json!({ "value": value, "origin": self.origins.get(field) });
+        if field == "bio" {
+            out["bio_source"] = col("bio_source");
+        }
+        out
+    }
+}
+
+fn tables(et: &str) -> Result<(&'static str, Option<&'static str>, &'static str)> {
+    Ok(match et {
+        "artist" => ("artists", None, ""),
+        "album" => ("albums", Some("album_artists"), "album_id"),
+        "track" => ("tracks", Some("track_artists"), "track_id"),
+        _ => return Err(Error::invalid(format!("unknown entity type {et}"))),
+    })
+}
+
+/// Record a manual edit. The `previous` snapshot is only written by the first edit of a field:
+/// later edits keep it, so a revert always goes back to the automatic value.
+pub(crate) fn record_override(c: &Connection, et: &str, id: &str, field: &str, value: Value, before: &Before) -> Result<()> {
     c.execute(
-        "INSERT INTO field_overrides (entity_type, entity_id, field, value, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)
+        "INSERT INTO field_overrides (entity_type, entity_id, field, value, previous, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
          ON CONFLICT(entity_type, entity_id, field) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
-        params![et, id, field, value.to_string(), time::now_ms()],
+        params![et, id, field, value.to_string(), before.previous(field).to_string(), time::now_ms()],
     )?;
     Ok(())
 }
 
-/// Remove an override: the field goes back to automatic management on the next enrichment.
+/// Remove an override without touching the value (used when an edit itself clears one).
 pub fn clear_override(c: &Connection, et: &str, id: &str, field: &str) -> Result<bool> {
     Ok(c.execute(
         "DELETE FROM field_overrides WHERE entity_type = ?1 AND entity_id = ?2 AND field = ?3",
         params![et, id, field],
     )? > 0)
+}
+
+/// Revert a manual edit: restore the value the field had before it was first edited (with its
+/// provenance) and hand the field back to automatic management. Overrides recorded without a
+/// snapshot (before schema v3, or by enrichment) are just removed; the next enrichment decides.
+/// Returns false if the field had no override.
+pub fn revert_override(c: &Connection, et: &str, id: &str, field: &str) -> Result<bool> {
+    let row: Option<Option<String>> = c
+        .query_row(
+            "SELECT previous FROM field_overrides WHERE entity_type = ?1 AND entity_id = ?2 AND field = ?3",
+            params![et, id, field],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let Some(previous) = row else { return Ok(false) };
+    let Some(prev) = previous.and_then(|p| serde_json::from_str::<Value>(&p).ok()) else {
+        clear_override(c, et, id, field)?;
+        return Ok(true);
+    };
+    let value = prev.get("value").cloned().unwrap_or(Value::Null);
+    let text = || match &value {
+        Value::Null => String::new(),
+        Value::String(s) => s.clone(),
+        v => v.to_string(),
+    };
+    let (table, _, _) = tables(et)?;
+    match (et, field) {
+        ("album" | "track", "artists") => {
+            let restored: Vec<credits::Credit> = value
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| {
+                            Some(credits::Credit {
+                                name: v.get("name")?.as_str()?.to_string(),
+                                mbid: v.get("mbid").and_then(Value::as_str).map(String::from),
+                                sort_name: None,
+                                join_phrase: v.get("join_phrase").and_then(Value::as_str).unwrap_or_default().to_string(),
+                                featured: v.get("featured").and_then(Value::as_bool).unwrap_or(false),
+                            })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            if !restored.is_empty() {
+                if et == "album" {
+                    for aid in credits::set_album_credits(c, id, &restored)? {
+                        crate::library::genres::derive_artist(c, &aid)?;
+                    }
+                } else {
+                    credits::set_track_credits(c, id, &restored)?;
+                    regroup_track(c, id)?;
+                }
+            }
+        }
+        ("album", "cover") => {
+            c.execute(
+                "UPDATE albums SET cover_hash = ?1, cover_color = ?2, updated_at = ?3 WHERE id = ?4",
+                params![value.get("hash").and_then(Value::as_str), value.get("color").and_then(Value::as_str), time::now_ms(), id],
+            )?;
+        }
+        ("album", f) => {
+            let mut p = AlbumPatch::default();
+            match f {
+                "title" => p.title = Some(text()),
+                "album_type" => p.album_type = Some(crate::library::summary::parse_album_type(&text())),
+                "secondary_types" => p.secondary_types = Some(serde_json::from_value(value.clone()).unwrap_or_default()),
+                "release_date" => p.release_date = Some(text()),
+                "label" => p.label = Some(text()),
+                "catalog_number" => p.catalog_number = Some(text()),
+                "country" => p.country = Some(text()),
+                "comment" => p.comment = Some(text()),
+                "mb_release_group_id" => p.mb_release_group_id = Some(text()),
+                _ => {}
+            }
+            patch_album(c, id, &p)?;
+        }
+        ("track", f) => {
+            let mut p = TrackPatch::default();
+            let int = || value.as_i64().unwrap_or(0) as i32;
+            match f {
+                "title" => p.title = Some(text()),
+                "disc_number" => p.disc_number = Some(int().max(1)),
+                "track_number" => p.track_number = Some(int()),
+                "bpm" => p.bpm = Some(value.as_f64().unwrap_or(0.0) as f32),
+                "disc_title" => p.disc_title = Some(text()),
+                "lyrics" => p.lyrics = Some(text()),
+                "musical_key" => p.musical_key = Some(text()),
+                "isrc" => p.isrc = Some(text()),
+                "mb_recording_id" => p.mb_recording_id = Some(text()),
+                _ => {}
+            }
+            patch_track(c, id, &p)?;
+        }
+        ("artist", f) => {
+            let mut p = ArtistPatch::default();
+            match f {
+                "name" => p.name = Some(text()),
+                "sort_name" => p.sort_name = Some(text()),
+                "disambiguation" => p.disambiguation = Some(text()),
+                "kind" => p.kind = Some(text()),
+                "country" => p.country = Some(text()),
+                "begin_date" => p.begin_date = Some(text()),
+                "end_date" => p.end_date = Some(text()),
+                "bio" => p.bio = Some(text()),
+                "mbid" => p.mbid = Some(text()),
+                _ => {}
+            }
+            patch_artist(c, id, &p)?;
+            if f == "bio" {
+                let src = prev.get("bio_source").and_then(Value::as_str);
+                c.execute("UPDATE artists SET bio_source = ?1 WHERE id = ?2", params![src, id])?;
+            }
+        }
+        _ => {}
+    }
+    // The patch above recorded the restored value as an override again; drop it and put the
+    // original provenance back.
+    clear_override(c, et, id, field)?;
+    let mut prov = crate::library::provenance(c, table, id)?;
+    match prev.get("origin").and_then(Value::as_str) {
+        Some(o) => prov.insert(field.to_string(), o.to_string()),
+        None => prov.remove(field),
+    };
+    c.execute(&format!("UPDATE {table} SET provenance = ?1 WHERE id = ?2"), params![serde_json::to_string(&prov)?, id])?;
+    Ok(true)
 }
 
 /// `Some("")` → NULL, `Some(x)` → trimmed x.
@@ -52,6 +248,7 @@ pub fn refresh_credit_strings_for_artist(c: &Connection, artist_id: &str) -> Res
 
 pub fn patch_artist(c: &Connection, id: &str, p: &ArtistPatch) -> Result<()> {
     crate::library::ensure_exists(c, EntityType::Artist, id)?;
+    let before = Before::load(c, "artist", id)?;
     let now = time::now_ms();
     let mut fields: Vec<&str> = Vec::new();
     if let Some(name) = &p.name {
@@ -74,7 +271,7 @@ pub fn patch_artist(c: &Connection, id: &str, p: &ArtistPatch) -> Result<()> {
         if !has_sort_override && p.sort_name.is_none() {
             c.execute("UPDATE artists SET sort_name = ?1, sort_key = ?2 WHERE id = ?3", params![name, text::sort_key(name), id])?;
         }
-        record_override(c, "artist", id, "name", Value::from(name))?;
+        record_override(c, "artist", id, "name", Value::from(name), &before)?;
         refresh_credit_strings_for_artist(c, id)?;
         fields.push("name");
     }
@@ -84,7 +281,7 @@ pub fn patch_artist(c: &Connection, id: &str, p: &ArtistPatch) -> Result<()> {
         let eff = sn.clone().unwrap_or(name);
         c.execute("UPDATE artists SET sort_name = ?1, sort_key = ?2, updated_at = ?3 WHERE id = ?4", params![eff, text::sort_key(&eff), now, id])?;
         if sn.is_some() {
-            record_override(c, "artist", id, "sort_name", Value::from(eff))?;
+            record_override(c, "artist", id, "sort_name", Value::from(eff), &before)?;
         } else {
             clear_override(c, "artist", id, "sort_name")?;
         }
@@ -118,7 +315,7 @@ pub fn patch_artist(c: &Connection, id: &str, p: &ArtistPatch) -> Result<()> {
             if field == "bio" {
                 c.execute("UPDATE artists SET bio_source = CASE WHEN ?1 IS NULL THEN NULL ELSE 'user' END WHERE id = ?2", params![v, id])?;
             }
-            record_override(c, "artist", id, field, v.map(Value::from).unwrap_or(Value::Null))?;
+            record_override(c, "artist", id, field, v.map(Value::from).unwrap_or(Value::Null), &before)?;
             fields.push(field);
         }
     }
@@ -127,6 +324,7 @@ pub fn patch_artist(c: &Connection, id: &str, p: &ArtistPatch) -> Result<()> {
 
 pub fn patch_album(c: &Connection, id: &str, p: &AlbumPatch) -> Result<()> {
     crate::library::ensure_exists(c, EntityType::Album, id)?;
+    let before = Before::load(c, "album", id)?;
     let now = time::now_ms();
     let mut fields: Vec<&str> = Vec::new();
     if let Some(t) = &p.title {
@@ -138,13 +336,13 @@ pub fn patch_album(c: &Connection, id: &str, p: &AlbumPatch) -> Result<()> {
             "UPDATE albums SET title = ?1, title_fold = ?2, sort_key = ?3, updated_at = ?4 WHERE id = ?5",
             params![t, text::match_key(t), text::sort_key(t), now, id],
         )?;
-        record_override(c, "album", id, "title", Value::from(t))?;
+        record_override(c, "album", id, "title", Value::from(t), &before)?;
         fields.push("title");
     }
     if let Some(a) = &p.artists {
         let cr = credits::from_inputs(c, a)?;
         let artist_ids = credits::set_album_credits(c, id, &cr)?;
-        record_override(c, "album", id, "artists", serde_json::to_value(a)?)?;
+        record_override(c, "album", id, "artists", serde_json::to_value(a)?, &before)?;
         fields.push("artists");
         for aid in artist_ids {
             crate::library::genres::derive_artist(c, &aid)?;
@@ -152,20 +350,20 @@ pub fn patch_album(c: &Connection, id: &str, p: &AlbumPatch) -> Result<()> {
     }
     if let Some(t) = p.album_type {
         c.execute("UPDATE albums SET album_type = ?1, updated_at = ?2 WHERE id = ?3", params![album_type_str(t), now, id])?;
-        record_override(c, "album", id, "album_type", Value::from(album_type_str(t)))?;
+        record_override(c, "album", id, "album_type", Value::from(album_type_str(t)), &before)?;
         fields.push("album_type");
     }
     if let Some(st) = &p.secondary_types {
         let v: Vec<String> = st.iter().map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty()).collect();
         c.execute("UPDATE albums SET secondary_types = ?1, updated_at = ?2 WHERE id = ?3", params![serde_json::to_string(&v)?, now, id])?;
-        record_override(c, "album", id, "secondary_types", serde_json::to_value(&v)?)?;
+        record_override(c, "album", id, "secondary_types", serde_json::to_value(&v)?, &before)?;
         fields.push("secondary_types");
     }
     if let Some(d) = &p.release_date {
         let norm = opt_text(d).map(|d| time::normalize_date(&d).ok_or_else(|| Error::invalid("date must be YYYY, YYYY-MM or YYYY-MM-DD"))).transpose()?;
         let year = norm.as_deref().and_then(time::year_of);
         c.execute("UPDATE albums SET release_date = ?1, year = ?2, updated_at = ?3 WHERE id = ?4", params![norm, year, now, id])?;
-        record_override(c, "album", id, "release_date", norm.map(Value::from).unwrap_or(Value::Null))?;
+        record_override(c, "album", id, "release_date", norm.map(Value::from).unwrap_or(Value::Null), &before)?;
         fields.push("release_date");
     }
     let simple: [(&str, &Option<String>); 5] = [
@@ -182,7 +380,7 @@ pub fn patch_album(c: &Connection, id: &str, p: &AlbumPatch) -> Result<()> {
                 return Err(Error::invalid("not a MusicBrainz id"));
             }
             c.execute(&format!("UPDATE albums SET {field} = ?1, updated_at = ?2 WHERE id = ?3"), params![v, now, id])?;
-            record_override(c, "album", id, field, v.map(Value::from).unwrap_or(Value::Null))?;
+            record_override(c, "album", id, field, v.map(Value::from).unwrap_or(Value::Null), &before)?;
             fields.push(field);
         }
     }
@@ -191,6 +389,7 @@ pub fn patch_album(c: &Connection, id: &str, p: &AlbumPatch) -> Result<()> {
 
 pub fn patch_track(c: &Connection, id: &str, p: &TrackPatch) -> Result<()> {
     crate::library::ensure_exists(c, EntityType::Track, id)?;
+    let before = Before::load(c, "track", id)?;
     let now = time::now_ms();
     let mut fields: Vec<&str> = Vec::new();
     let mut regroup = false;
@@ -203,14 +402,14 @@ pub fn patch_track(c: &Connection, id: &str, p: &TrackPatch) -> Result<()> {
             "UPDATE tracks SET title = ?1, title_fold = ?2, sort_key = ?3, updated_at = ?4 WHERE id = ?5",
             params![t, text::match_key(t), text::sort_key(t), now, id],
         )?;
-        record_override(c, "track", id, "title", Value::from(t))?;
+        record_override(c, "track", id, "title", Value::from(t), &before)?;
         fields.push("title");
         regroup = true;
     }
     if let Some(a) = &p.artists {
         let cr = credits::from_inputs(c, a)?;
         credits::set_track_credits(c, id, &cr)?;
-        record_override(c, "track", id, "artists", serde_json::to_value(a)?)?;
+        record_override(c, "track", id, "artists", serde_json::to_value(a)?, &before)?;
         fields.push("artists");
         regroup = true;
     }
@@ -219,19 +418,19 @@ pub fn patch_track(c: &Connection, id: &str, p: &TrackPatch) -> Result<()> {
             return Err(Error::invalid("disc number must be 1..999"));
         }
         c.execute("UPDATE tracks SET disc_number = ?1, updated_at = ?2 WHERE id = ?3", params![d, now, id])?;
-        record_override(c, "track", id, "disc_number", Value::from(d))?;
+        record_override(c, "track", id, "disc_number", Value::from(d), &before)?;
         fields.push("disc_number");
     }
     if let Some(n) = p.track_number {
         let v = if n <= 0 { None } else { Some(n) };
         c.execute("UPDATE tracks SET track_number = ?1, updated_at = ?2 WHERE id = ?3", params![v, now, id])?;
-        record_override(c, "track", id, "track_number", v.map(Value::from).unwrap_or(Value::Null))?;
+        record_override(c, "track", id, "track_number", v.map(Value::from).unwrap_or(Value::Null), &before)?;
         fields.push("track_number");
     }
     if let Some(b) = p.bpm {
         let v = if b <= 0.0 { None } else { Some(b as f64) };
         c.execute("UPDATE tracks SET bpm = ?1, updated_at = ?2 WHERE id = ?3", params![v, now, id])?;
-        record_override(c, "track", id, "bpm", v.map(Value::from).unwrap_or(Value::Null))?;
+        record_override(c, "track", id, "bpm", v.map(Value::from).unwrap_or(Value::Null), &before)?;
         fields.push("bpm");
     }
     let simple: [(&str, &Option<String>); 5] = [
@@ -250,7 +449,7 @@ pub fn patch_track(c: &Connection, id: &str, p: &TrackPatch) -> Result<()> {
             }
             let v = if field == "isrc" { v.map(|s| s.to_ascii_uppercase().replace('-', "")) } else { v };
             c.execute(&format!("UPDATE tracks SET {field} = ?1, updated_at = ?2 WHERE id = ?3"), params![v, now, id])?;
-            record_override(c, "track", id, field, v.map(Value::from).unwrap_or(Value::Null))?;
+            record_override(c, "track", id, field, v.map(Value::from).unwrap_or(Value::Null), &before)?;
             fields.push(field);
         }
     }
@@ -511,4 +710,99 @@ pub fn gc_artists(c: &Connection) -> Result<usize> {
         [],
     )?;
     Ok(n)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::library::credits::Credit;
+
+    fn seed(c: &Connection) -> (String, String) {
+        let now = time::now_ms();
+        let album = ids::new_id();
+        c.execute(
+            "INSERT INTO albums (id, title, title_fold, sort_key, artist_credit, label, provenance, added_at, created_at, updated_at)
+             VALUES (?1, '桜吹雪', ?2, ?2, '宇多田ヒカリ', 'Orig Label', '{\"title\":\"file\"}', ?3, ?3, ?3)",
+            params![album, text::match_key("桜吹雪"), now],
+        )
+        .unwrap();
+        credits::set_album_credits(c, &album, &[Credit::named("宇多田ヒカリ")]).unwrap();
+        let t = ids::new_id();
+        c.execute(
+            "INSERT INTO tracks (id, album_id, disc_number, track_number, title, title_fold, sort_key, artist_credit, duration_ms, song_group, added_at, created_at, updated_at)
+             VALUES (?1, ?2, 1, 3, 'Björk’s Song', 'bjork song', 'bjork song', '宇多田ヒカリ', 1000, ?1, ?3, ?3, ?3)",
+            params![t, album, now],
+        )
+        .unwrap();
+        credits::set_track_credits(c, &t, &[Credit::named("宇多田ヒカリ")]).unwrap();
+        (album, t)
+    }
+
+    #[tokio::test]
+    async fn revert_restores_the_value_before_the_first_edit() {
+        let (_d, db) = crate::enrich::testutil::db().await;
+        db.write(|tx| {
+            let (album, track) = seed(tx);
+            let title = |tx: &Connection| -> String { tx.query_row("SELECT title FROM albums WHERE id = ?1", [&album], |r| r.get(0)).unwrap() };
+
+            // Two edits in a row: the revert goes back to the automatic value, not the first edit.
+            patch_album(tx, &album, &AlbumPatch { title: Some("Edit 1".into()), label: Some(String::new()), ..Default::default() })?;
+            patch_album(tx, &album, &AlbumPatch { title: Some("Edit 2".into()), ..Default::default() })?;
+            assert_eq!(title(tx), "Edit 2");
+            assert!(revert_override(tx, "album", &album, "title")?);
+            assert_eq!(title(tx), "桜吹雪");
+            let fold: String = tx.query_row("SELECT title_fold FROM albums WHERE id = ?1", [&album], |r| r.get(0))?;
+            assert_eq!(fold, text::match_key("桜吹雪"));
+            let prov = crate::library::provenance(tx, "albums", &album)?;
+            assert_eq!(prov.get("title").map(String::as_str), Some("file"));
+            assert!(!crate::library::overridden(tx, "album", &album)?.contains("title"));
+            // Untouched by the title revert.
+            assert!(crate::library::overridden(tx, "album", &album)?.contains("label"));
+            assert!(revert_override(tx, "album", &album, "label")?);
+            let label: Option<String> = tx.query_row("SELECT label FROM albums WHERE id = ?1", [&album], |r| r.get(0))?;
+            assert_eq!(label.as_deref(), Some("Orig Label"));
+            assert!(!revert_override(tx, "album", &album, "label")?, "nothing left to revert");
+
+            // Credits come back too, and the song group follows the restored main artist.
+            regroup_track(tx, &track)?;
+            let group_auto: String = tx.query_row("SELECT song_group FROM tracks WHERE id = ?1", [&track], |r| r.get(0))?;
+            patch_track(
+                tx,
+                &track,
+                &TrackPatch {
+                    artists: Some(vec![CreditInput { artist_id: None, name: "Someone Else".into(), join_phrase: String::new() }]),
+                    track_number: Some(0),
+                    ..Default::default()
+                },
+            )?;
+            let credit: String = tx.query_row("SELECT artist_credit FROM tracks WHERE id = ?1", [&track], |r| r.get(0))?;
+            assert_eq!(credit, "Someone Else");
+            assert!(revert_override(tx, "track", &track, "artists")?);
+            assert!(revert_override(tx, "track", &track, "track_number")?);
+            let (credit, n, group): (String, Option<i64>, String) =
+                tx.query_row("SELECT artist_credit, track_number, song_group FROM tracks WHERE id = ?1", [&track], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+                })?;
+            assert_eq!(credit, "宇多田ヒカリ");
+            assert_eq!(n, Some(3));
+            assert_eq!(group, group_auto);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn legacy_override_without_snapshot_is_just_removed() {
+        let (_d, db) = crate::enrich::testutil::db().await;
+        db.write(|tx| {
+            let (album, _) = seed(tx);
+            crate::enrich::record_override(tx, "album", &album, "title", Value::from("桜吹雪"))?;
+            assert!(revert_override(tx, "album", &album, "title")?);
+            assert!(!crate::library::overridden(tx, "album", &album)?.contains("title"));
+            Ok(())
+        })
+        .await
+        .unwrap();
+    }
 }

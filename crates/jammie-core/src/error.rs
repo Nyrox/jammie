@@ -11,6 +11,12 @@ pub enum Error {
     Invalid(String),
     #[error("conflict: {0}")]
     Conflict(String),
+    /// Jammie's own authentication failed: no session, a revoked token or a wrong password.
+    /// The only variant that maps to HTTP 401, which clients treat as "log in again".
+    #[error("unauthorized: {0}")]
+    Unauthenticated(String),
+    /// A third-party service rejected our credentials (API key, cookie, OAuth token, password).
+    /// This is not a problem with the Jammie session, so it must not map to 401.
     #[error("unauthorized: {0}")]
     Unauthorized(String),
     #[error("forbidden: {0}")]
@@ -57,7 +63,8 @@ impl Error {
             Error::NotFound(_) => "not_found",
             Error::Invalid(_) => "invalid",
             Error::Conflict(_) => "conflict",
-            Error::Unauthorized(_) => "unauthorized",
+            Error::Unauthenticated(_) => "unauthorized",
+            Error::Unauthorized(_) => "upstream_unauthorized",
             Error::Forbidden(_) => "forbidden",
             Error::NotConfigured(_) => "not_configured",
             Error::Upstream { .. } => "upstream",

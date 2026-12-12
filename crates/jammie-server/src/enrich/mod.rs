@@ -82,6 +82,9 @@ pub async fn enqueue_album(s: &AppState, album_id: &str, force: bool, genres_onl
         })
         .await?;
     let Some((title, state, enriched_at, unmapped)) = row else { return Ok(None) };
+    if !force && !s.settings.get().library.online_metadata {
+        return Ok(None);
+    }
     // Skip recently enriched albums unless new tracks arrived (they need mapping/identifying).
     if !force && !genres_only && state != "pending" && unmapped == 0 && recently(enriched_at) {
         return Ok(None);
@@ -120,7 +123,7 @@ pub async fn enqueue_artist(s: &AppState, artist_id: &str, force: bool) -> Resul
         })
         .await?;
     let Some((name, enriched_at)) = row else { return Ok(None) };
-    if !force && recently(enriched_at) {
+    if !force && (recently(enriched_at) || !s.settings.get().library.online_metadata) {
         return Ok(None);
     }
     let j = s
@@ -213,7 +216,9 @@ pub fn album_type_from_mb(primary: Option<&str>, secondary: &[String]) -> AlbumT
     }
 }
 
-/// Record a user override (same table/format as `library::edit`).
+/// Record a user override without a `previous` snapshot (tests; real edits go through
+/// `library::edit::record_override`).
+#[cfg(test)]
 pub(crate) fn record_override(c: &Connection, et: &str, id: &str, field: &str, value: Value) -> Result<()> {
     c.execute(
         "INSERT INTO field_overrides (entity_type, entity_id, field, value, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)

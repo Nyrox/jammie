@@ -14,7 +14,7 @@ fn move_attachments(c: &Connection, et: &str, from: &str, into: &str) -> Result<
         ("entity_tags", "tag_id, entity_type, entity_id, created_at"),
         ("entity_genres", "entity_type, entity_id, genre_id, source, weight, is_primary"),
         ("external_links", "entity_type, entity_id, provider, external_id, url, confidence, verified, created_at"),
-        ("field_overrides", "entity_type, entity_id, field, value, updated_at"),
+        ("field_overrides", "entity_type, entity_id, field, value, previous, updated_at"),
     ] {
         let select = cols.replace("entity_id", "?1");
         c.execute(

@@ -345,8 +345,10 @@ impl Client {
     }
 }
 
-/// Validate credentials and describe the server. Returns the info and a token-based connection
-/// (`user_id` = the logged-in user, or empty for API keys).
+/// Validate credentials and describe the server. `api_key` accepts a server API key or a user
+/// access token (Quick Connect); otherwise username/password log in. Returns the info, a
+/// token-based connection (`user_id` = the token's/logged-in user, else the first user) and the
+/// server id.
 pub async fn connect(s: &AppState, req: &JellyfinConnect) -> Result<(JellyfinServerInfo, JfConn, String)> {
     let mut client = Client::new(s.http.clone(), &req.url, None)?;
     let mut login_user: Option<String> = None;

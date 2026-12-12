@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RotateCcw } from "lucide-react";
 import { toast } from "sonner";
@@ -21,7 +21,7 @@ import { useUi, type EditTarget } from "@/stores/ui";
 import { cn } from "@/lib/utils";
 import { Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
-import { Checkbox, Field, Select, TextArea, TextInput } from "@/components/ui/Inputs";
+import { Checkbox, Select, TextArea, TextInput } from "@/components/ui/Inputs";
 import { Chip, ErrorState, Loading } from "@/components/ui/Misc";
 import { CreditsEditor } from "./CreditsEditor";
 import { creditsFrom, sameCredits } from "./credits";
@@ -206,6 +206,7 @@ export function EditDialog() {
 
 function EditBody({ target, onDone }: { target: EditTarget; onDone: () => void }) {
   const qc = useQueryClient();
+  const formId = useId();
   const id = target.kind === "tracks" ? "" : target.id;
   const q = useQuery({
     queryKey:
@@ -311,6 +312,7 @@ function EditBody({ target, onDone }: { target: EditTarget; onDone: () => void }
                   }}
                   className="inline-flex items-center gap-1 rounded bg-amber-400/15 px-1.5 py-0.5 text-[10px] text-amber-300 normal-case hover:bg-amber-400/25"
                   title="This field is a manual override. Click to revert to automatic metadata."
+                  aria-label={`Revert ${f.label} (manual override)`}
                 >
                   <RotateCcw className="size-3" /> override · revert
                 </button>
@@ -336,13 +338,14 @@ function EditBody({ target, onDone }: { target: EditTarget; onDone: () => void }
             if (target.kind === "tracks") setBulkApply((b) => new Set(b).add(f.key));
           };
           const v = values[f.key];
+          const ctlId = `${formId}-${f.key}`;
           const ctl =
             f.kind === "credits" ? (
               <CreditsEditor value={v as CreditInput[]} onChange={set} />
             ) : f.kind === "textarea" ? (
-              <TextArea rows={f.key === "lyrics" || f.key === "bio" ? 8 : 3} value={v as string} onChange={(e) => set(e.target.value)} />
+              <TextArea id={ctlId} rows={f.key === "lyrics" || f.key === "bio" ? 8 : 3} value={v as string} onChange={(e) => set(e.target.value)} />
             ) : f.kind === "select" ? (
-              <Select value={v as string} onChange={(e) => set(e.target.value)}>
+              <Select id={ctlId} value={v as string} onChange={(e) => set(e.target.value)}>
                 {f.options!.map((o) => (
                   <option key={o} value={o}>
                     {o || "—"}
@@ -351,6 +354,7 @@ function EditBody({ target, onDone }: { target: EditTarget; onDone: () => void }
               </Select>
             ) : (
               <TextInput
+                id={ctlId}
                 inputMode={f.kind === "number" ? "numeric" : undefined}
                 value={v as string}
                 onChange={(e) => set(e.target.value)}
@@ -367,9 +371,20 @@ function EditBody({ target, onDone }: { target: EditTarget; onDone: () => void }
                   {ctl}
                 </div>
               ) : (
-                <Field label={f.label} hint={f.hint} right={right}>
+                // Not a <Field>: its <label> would wrap the "override · revert" button (or the
+                // bulk "apply" checkbox), and a label's first button/input becomes its control —
+                // clicking the field name would revert the override and the input would lose
+                // its accessible name.
+                <div>
+                  <div className="mb-1 flex items-center gap-2 text-xs font-medium tracking-wide text-muted uppercase">
+                    <label htmlFor={ctlId} className="flex-1">
+                      {f.label}
+                    </label>
+                    {right}
+                  </div>
                   {ctl}
-                </Field>
+                  {f.hint && <span className="mt-1 block text-xs text-faint">{f.hint}</span>}
+                </div>
               )}
             </div>
           );

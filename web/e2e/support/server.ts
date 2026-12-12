@@ -3,9 +3,11 @@ import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
-import { DIST_DIR, OWNER, SERVER_BIN, recordPid } from "./env";
+import { DIST_DIR, OWNER, recordPid, recordStopped } from "./env";
 
 export interface ServerOptions {
+  /** Server executable. */
+  bin: string;
   /** Parent directory; the server gets `<dir>/data`, `<dir>/cache` and `<dir>/server.log`. */
   dir: string;
   /** Create the owner account from env (default true). False = first-run setup screen. */
@@ -116,7 +118,7 @@ async function waitExit(child: ChildProcess, ms: number): Promise<boolean> {
 }
 
 export async function startServer(opts: ServerOptions): Promise<Server> {
-  if (!fs.existsSync(SERVER_BIN)) throw new Error(`server binary missing: ${SERVER_BIN} (run cargo build -p jammie-server)`);
+  if (!fs.existsSync(opts.bin)) throw new Error(`server binary missing: ${opts.bin} (run cargo build -p jammie-server)`);
   const port = await freePort();
   const dataDir = path.join(opts.dir, "data");
   const cacheDir = path.join(opts.dir, "cache");
@@ -150,7 +152,7 @@ export async function startServer(opts: ServerOptions): Promise<Server> {
   if (opts.importRoots?.length) env.JAMMIE_IMPORT_ROOTS = opts.importRoots.join(process.platform === "win32" ? ";" : ":");
   Object.assign(env, opts.env ?? {});
 
-  const child = spawn(SERVER_BIN, ["serve"], { cwd: opts.dir, env, stdio: ["ignore", log, log], windowsHide: true });
+  const child = spawn(opts.bin, ["serve"], { cwd: opts.dir, env, stdio: ["ignore", log, log], windowsHide: true });
   fs.closeSync(log);
   if (!child.pid) throw new Error("failed to spawn the server");
   if (opts.pidsFile) recordPid(opts.pidsFile, child.pid, `jammie ${port}`);
@@ -168,6 +170,7 @@ export async function startServer(opts: ServerOptions): Promise<Server> {
     dir: opts.dir,
     logFile,
     async stop() {
+      if (opts.pidsFile) recordStopped(opts.pidsFile, child.pid!);
       if (child.exitCode !== null) return;
       if (process.platform === "win32") {
         killPid(child.pid!);

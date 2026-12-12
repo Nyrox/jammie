@@ -27,6 +27,7 @@ pub fn spawn_scheduler(s: crate::state::AppState) {
         let mut tick = tokio::time::interval(Duration::from_secs(300));
         let mut last_backup = jammie_core::time::now_ms();
         let mut last_hourly = 0i64;
+        let mut last_ytdlp_check = 0i64;
         let mut library_seq = -1i64;
         loop {
             tick.tick().await;
@@ -62,6 +63,13 @@ pub fn spawn_scheduler(s: crate::state::AppState) {
                     })
                     .await;
             }
+            // The first tick runs at start-up, so this also checks once per start.
+            if s.cfg.ytdlp_auto_update && now - last_ytdlp_check >= jammie_core::time::DAY {
+                last_ytdlp_check = now;
+                if let Err(e) = auto_update_ytdlp(&s).await {
+                    tracing::warn!(error = %e, "yt-dlp auto-update failed; will retry tomorrow");
+                }
+            }
             let hours = s.cfg.backup.interval_hours;
             if hours > 0 && now - last_backup >= hours as i64 * jammie_core::time::HOUR {
                 last_backup = now;
@@ -71,6 +79,25 @@ pub fn spawn_scheduler(s: crate::state::AppState) {
             }
         }
     });
+}
+
+/// `JAMMIE_YTDLP_AUTO_UPDATE`: install the latest yt-dlp release (into `<data>/tools`) when it
+/// differs from the version in use. Sites change often and old yt-dlp versions stop working.
+async fn auto_update_ytdlp(s: &crate::state::AppState) -> Result<()> {
+    let integ = s.integrations.get(&s.settings);
+    let yt = integ.sources.ytdlp();
+    let current = yt.version().await;
+    // `/releases/latest` redirects to `/releases/tag/<version>`.
+    let resp = s.http.get("https://github.com/yt-dlp/yt-dlp/releases/latest").send().await?;
+    let latest = resp.url().path_segments().and_then(|mut p| p.next_back()).map(str::to_string);
+    if latest.is_some() && latest == current {
+        tracing::debug!(version = ?current, "yt-dlp is up to date");
+        return Ok(());
+    }
+    let v = yt.update().await?;
+    tracing::info!(from = ?current, to = %v, "yt-dlp auto-updated");
+    crate::app::refresh_tools(s).await;
+    Ok(())
 }
 
 /// Re-analyse stored files: quality score from stored fields for all sources, and loudness /

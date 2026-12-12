@@ -1,5 +1,8 @@
 //! External service clients built from settings. Rebuilt lazily whenever settings change, so
 //! adding an API key in the UI takes effect immediately without a restart.
+//!
+//! OAuth access tokens are not baked into the clients: they read them through
+//! [`crate::oauth::StoredToken`] on every request, so refreshed tokens apply immediately too.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -39,6 +42,8 @@ impl Integrations {
 
 #[derive(Clone)]
 pub struct IntegrationsHandle {
+    /// Sign-in flows in progress and token refresh locks (survive client rebuilds).
+    pub oauth: crate::oauth::OauthState,
     current: Arc<ArcSwapOption<Integrations>>,
     build_lock: Arc<std::sync::Mutex<()>>,
     client: reqwest::Client,
@@ -50,6 +55,7 @@ pub struct IntegrationsHandle {
 impl IntegrationsHandle {
     pub fn new(client: reqwest::Client, cache: ProviderCache, ytdlp: String, work_dir: std::path::PathBuf) -> Self {
         Self {
+            oauth: crate::oauth::OauthState::new(),
             current: Arc::new(ArcSwapOption::empty()),
             build_lock: Arc::new(std::sync::Mutex::new(())),
             client,
@@ -104,7 +110,7 @@ impl IntegrationsHandle {
                 )
             }),
         };
-        let sources = crate::remote::build_sources(settings, &self.client, &self.cache, &self.ytdlp, &self.work_dir);
+        let sources = crate::remote::build_sources(settings, &self.client, &self.cache, &self.ytdlp, &self.work_dir, &self.oauth);
         Integrations { version, meta, sources }
     }
 }

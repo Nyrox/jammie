@@ -395,9 +395,7 @@ pub async fn deliver(
 
 /// RFC 6266 / 5987 Content-Disposition that keeps non-ASCII names intact.
 pub fn content_disposition(name: &str) -> String {
-    let ascii: String = name.chars().map(|c| if c.is_ascii() && c != '"' && c != '\\' && !c.is_control() { c } else { '_' }).collect();
-    let encoded: String = url::form_urlencoded::byte_serialize(name.as_bytes()).collect::<String>().replace('+', "%20");
-    format!("attachment; filename=\"{ascii}\"; filename*=UTF-8''{encoded}")
+    crate::ingest::zip::content_disposition(name)
 }
 
 /// Proxy a remote provider stream (progressive HTTP with Range pass-through; HLS is remuxed

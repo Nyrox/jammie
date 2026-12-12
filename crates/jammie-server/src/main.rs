@@ -17,6 +17,7 @@ mod lastfm;
 mod library;
 mod maintenance;
 mod media;
+mod oauth;
 mod playlists;
 mod plays;
 mod reco;
