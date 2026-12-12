@@ -22,6 +22,7 @@ import { ArtistLinks } from "@/components/library/ArtistLinks";
 import { GenreChips } from "@/components/library/Meta";
 import { SeekBar, TransportControls, VolumeControl } from "./PlayerBar";
 import { QueuePanel } from "./QueuePanel";
+import { VisualizerButton } from "@/components/visualizer/Visualizer";
 
 export function NowPlaying() {
   const open = useUi((s) => s.nowPlayingOpen);
@@ -78,6 +79,7 @@ export function NowPlaying() {
           <ChevronDown className="size-6" />
         </IconButton>
         <div className="flex-1 text-center text-xs tracking-widest text-white/60 uppercase">Now playing</div>
+        <VisualizerButton iconClassName="size-5" />
         <IconButton label="Devices" data-devices-toggle onClick={() => useUi.getState().setDevicesOpen(!useUi.getState().devicesOpen)}>
           <MonitorSpeaker className="size-5" />
         </IconButton>

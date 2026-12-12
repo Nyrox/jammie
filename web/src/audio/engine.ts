@@ -34,6 +34,8 @@ export class AudioEngine {
   private active = 0;
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  /** Unity-gain sum of both slots, pre master volume, for analysis only (never reaches the speakers). */
+  private tap: GainNode | null = null;
   private volume = 0.8;
   private muted = false;
   private normalize = true;
@@ -112,14 +114,17 @@ export class AudioEngine {
       const ctx = new Ctx();
       const master = ctx.createGain();
       master.connect(ctx.destination);
+      const tap = ctx.createGain();
       for (const s of this.slots) {
         s.source = ctx.createMediaElementSource(s.el);
         s.gain = ctx.createGain();
         s.source.connect(s.gain).connect(master);
+        s.gain.connect(tap);
         s.el.volume = 1;
       }
       this.ctx = ctx;
       this.master = master;
+      this.tap = tap;
       this.applyVolume();
       for (const s of this.slots) this.applySlotGain(s, s === this.slots[this.active] ? 1 : 0);
     } catch (e) {
@@ -171,6 +176,17 @@ export class AudioEngine {
 
   currentUid(): string | null {
     return this.cur.uid;
+  }
+
+  /**
+   * An audio node carrying what the engine plays (after normalisation and crossfades, before the
+   * volume/mute stage), for visualisers. It is not connected to the output, so analysers attached
+   * to it don't change what the user hears. Builds the Web Audio graph if needed, so call it from a
+   * user gesture. Null when Web Audio is unavailable.
+   */
+  analysisTap(): { context: AudioContext; node: AudioNode } | null {
+    this.ensureGraph();
+    return this.ctx && this.tap ? { context: this.ctx, node: this.tap } : null;
   }
 
   /** Load `spec` as the current track. Uses the preloaded element when it matches. */

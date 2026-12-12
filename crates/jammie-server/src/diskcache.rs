@@ -27,9 +27,13 @@ pub enum Area {
     Art,
     RemoteArt,
     Exports,
+    /// MilkDrop presets for the visualizer (fetched from the preset pack on demand).
+    Visualizer,
 }
 
 impl Area {
+    const ALL: [Area; 6] = [Area::Originals, Area::Transcodes, Area::Art, Area::RemoteArt, Area::Exports, Area::Visualizer];
+
     fn dir(&self) -> &'static str {
         match self {
             Area::Originals => "originals",
@@ -37,13 +41,14 @@ impl Area {
             Area::Art => "art",
             Area::RemoteArt => "remote-art",
             Area::Exports => "exports",
+            Area::Visualizer => "visualizer",
         }
     }
 }
 
 impl DiskCache {
     pub fn new(root: PathBuf, max_bytes: u64) -> Result<Self> {
-        for a in [Area::Originals, Area::Transcodes, Area::Art, Area::RemoteArt, Area::Exports] {
+        for a in Area::ALL {
             std::fs::create_dir_all(root.join(a.dir()))?;
         }
         std::fs::create_dir_all(root.join("staging"))?;
@@ -193,7 +198,7 @@ fn touch(p: &Path) -> bool {
 
 fn scan(root: &Path) -> Vec<(PathBuf, u64, SystemTime)> {
     let mut out = Vec::new();
-    for a in [Area::Originals, Area::Transcodes, Area::Art, Area::RemoteArt, Area::Exports] {
+    for a in Area::ALL {
         for e in walkdir::WalkDir::new(root.join(a.dir())).into_iter().flatten() {
             if e.file_type().is_file() {
                 if let Ok(m) = e.metadata() {

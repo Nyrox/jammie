@@ -254,6 +254,18 @@ bare value, `identity=…` or a whole `Cookie:` header; `youtube_cookies` must b
 cookies.txt and only youtube.com/google.com cookies are kept; Discogs and AcoustID keys and RYM
 cookies are sanity-checked (`400 invalid` otherwise).
 
+## Visualizer
+
+MilkDrop presets for the web client's visualizer, from projectM's "Cream of the Crop" pack at a
+pinned commit. The server fetches them from GitHub on first use (or from `JAMMIE_MILKDROP_URL`, see
+DEPLOYMENT.md) and caches them on disk. Upstream failures answer `502` (`code: upstream`).
+
+| Method | Path | Query | Response |
+|---|---|---|---|
+| GET | `/visualizer/presets` | | `PresetIndex`: `{ source_url, commit, presets: string[] }`, paths like `Fractal/Nested Circle/Name.milk`, sorted; transition presets excluded |
+| GET | `/visualizer/preset` | `?path` (from the index) | the `.milk` file, `text/plain; charset=windows-1252`; `404` for paths not in the index |
+| GET | `/visualizer/license` | | the pack's license note (Markdown source as `text/plain`) |
+
 ## Admin
 
 | Method | Path | Response |

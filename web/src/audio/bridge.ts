@@ -42,6 +42,20 @@ export function warmUpYouTube(): void {
   if (usePlayer.getState().youtubeEmbed) yt?.warmUp();
 }
 
+/** Audio for visualisers; see `AudioEngine.analysisTap`. Call from a user gesture. */
+export function visualizerTap(): { context: AudioContext; node: AudioNode } | null {
+  return engine?.analysisTap() ?? null;
+}
+
+/**
+ * Whether the current track plays in the hidden YouTube embed. Its audio stays inside the
+ * cross-origin iframe, so Web Audio (and the visualizer) can't see it. YouTube tracks streamed
+ * through the server play in the audio engine and are visualised like any other track.
+ */
+export function playingInYouTubeEmbed(): boolean {
+  return !!yt?.isActive();
+}
+
 async function srcFor(entry: QueueEntry, track: TrackSummary | undefined): Promise<LoadSpec | null> {
   if (entry.track_id) {
     const local = await localTrackUrl(entry.track_id);

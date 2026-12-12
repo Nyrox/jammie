@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { ContextMenuRoot } from "@/components/ui/ContextMenu";
 import { GlobalDialogs } from "@/components/menus/GlobalDialogs";
 import { IconButton } from "@/components/ui/Button";
+import { VisualizerHost } from "@/components/visualizer/Visualizer";
 import { DevicesPanel } from "./DevicesPanel";
 import { NowPlaying } from "./NowPlaying";
 import { OfflineBanner } from "./OfflineBanner";
@@ -73,6 +74,7 @@ export function AppShell() {
         <DevicesPanel />
         <ContextMenuRoot />
         <GlobalDialogs />
+        <VisualizerHost />
       </div>
     </ScrollContext.Provider>
   );
