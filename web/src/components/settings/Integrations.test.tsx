@@ -12,7 +12,6 @@ vi.mock("sonner", () => ({ toast }));
 const uris = vi.hoisted(() => ({
   current: {
     spotify: "http://localhost:8080/api/v1/integrations/spotify/callback",
-    soundcloud: "http://localhost:8080/api/v1/integrations/soundcloud/callback",
     lastfm: "http://localhost:8080/api/v1/integrations/lastfm/callback",
     from_public_url: false,
   } as RedirectUris,
@@ -53,7 +52,7 @@ function settings(): Settings {
     radio_defaults: {} as Settings["radio_defaults"],
     integrations: {
       spotify: { client_id: "abc", client_secret_set: false, account: { name: "Marko", connected_at: 1_700_000_000_000, expires_at: null } },
-      soundcloud: { client_id: null, client_secret_set: false, oauth_token_set: false, account: null },
+      soundcloud: { oauth_token_set: false },
       bandcamp: { identity_cookie_set: true, fan_username: "marko-fan" },
       youtube: { cookies_set: false },
       lastfm: { api_key: "k", api_secret_set: true, username: null, scrobble: true, sync_loved: true },
@@ -120,10 +119,13 @@ describe("IntegrationsSection", () => {
     const text = container.textContent ?? "";
     expect(text).toContain("Connected as Marko");
     expect(text).toContain("marko-fan");
-    expect(text).toContain("Connect SoundCloud");
+    // SoundCloud works without setup; the account is a pasted session token, no app or sign-in flow.
+    expect(text).toContain("work without any setup");
+    expect(text).toContain("Connect your account (optional)");
+    expect(text).toContain("oauth_token");
+    expect(text).not.toContain("Connect SoundCloud");
     expect(text).toContain("Connect Last.fm");
     const inputs = [...container.querySelectorAll("input[readonly]")].map((i) => (i as HTMLInputElement).value);
-    expect(inputs).toContain(uris.current.soundcloud);
     expect(inputs).toContain(uris.current.lastfm);
     expect(inputs).not.toContain(uris.current.spotify); // connected: no setup steps
     expect(text).toContain("JAMMIE_PUBLIC_URL");

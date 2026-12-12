@@ -322,48 +322,32 @@ function SpotifyIntegration({ s, uris }: { s: Settings; uris: RedirectUris | und
   );
 }
 
-function SoundcloudIntegration({ s, uris }: { s: Settings; uris: RedirectUris | undefined }) {
+function SoundcloudIntegration({ s }: { s: Settings }) {
   const save = useSaveSettings();
-  const sc = s.integrations.soundcloud;
-  const ready = !!sc.client_id && sc.client_secret_set;
+  const set = s.integrations.soundcloud.oauth_token_set;
   return (
-    <Integration name="soundcloud" title="SoundCloud" status={sc.account ? <ConnectedBadge name={sc.account.name} /> : null}>
-      <p className="text-sm text-muted">Search and artist pages. Pasted soundcloud.com links play and download without any setup.</p>
-      {sc.account ? (
-        <AccountRow account={sc.account} label="SoundCloud" disconnect={api.integrations.soundcloudDisconnect} />
-      ) : (
-        <Steps open={!ready}>
-          <li>
-            Register an app at <A href="https://soundcloud.com/you/apps">soundcloud.com/you/apps</A>. SoundCloud reviews new API apps, so this can take a while.
-          </li>
-          <li>
-            Set the app's Redirect URI to:
-            <RedirectUri service="soundcloud" uris={uris} />
-          </li>
-          <li>Copy the Client ID and Client secret into the fields below.</li>
-          <li>Click “Connect SoundCloud” and approve access.</li>
-        </Steps>
-      )}
-      <PlainSetting
-        label="Client ID"
-        initial={sc.client_id ?? ""}
-        onSave={(v) => void save({ soundcloud_client_id: v })}
-        hint={sc.account ? "Changing it disconnects the account (tokens belong to the app)." : undefined}
+    <Integration name="soundcloud" title="SoundCloud" status={set ? <ConnectedBadge name="Account connected" /> : null}>
+      <p className="text-sm text-muted">
+        Search, artist pages, playback and downloads work without any setup. Connecting your account adds your likes and private playlists. SoundCloud has no
+        sign-in for apps, so this is a one-time paste of your session token.
+      </p>
+      <Steps open={!set} summary="Connect your account (optional)">
+        <li>
+          Sign in at <A href="https://soundcloud.com/signin">soundcloud.com</A>.
+        </li>
+        <li>Open the developer tools (F12) → Application (Chrome, Edge) or Storage (Firefox) → Cookies → https://soundcloud.com.</li>
+        <li>Copy the value of the cookie named “oauth_token” and paste it below. Jammie checks it right away and shows your account.</li>
+      </Steps>
+      <Secret
+        label="Session token (oauth_token cookie)"
+        set={set}
+        onSave={async (v) => {
+          const ok = await save({ soundcloud_oauth_token: v }, v ? "Token saved" : "Account disconnected");
+          if (ok && v) await runTest("soundcloud");
+          return ok;
+        }}
+        hint="Valid until you sign out of soundcloud.com. Remove it to disconnect."
       />
-      <Secret label="Client secret" set={sc.client_secret_set} onSave={(v) => save({ soundcloud_client_secret: v })} hint="Stays on the server; it's never sent through your browser." />
-      {!sc.account && (
-        <Button variant="primary" icon={<ExternalLink className="size-4" />} disabled={!ready} onClick={() => void startSignIn(api.integrations.soundcloudAuthUrl)}>
-          Connect SoundCloud
-        </Button>
-      )}
-      <Advanced summary="Advanced: manual OAuth token">
-        <Secret
-          label="OAuth token"
-          set={sc.oauth_token_set}
-          onSave={(v) => save({ soundcloud_oauth_token: v })}
-          hint="Only used while no account is connected. Prefer “Connect SoundCloud”."
-        />
-      </Advanced>
     </Integration>
   );
 }
@@ -618,7 +602,7 @@ export function IntegrationsSection({ s }: { s: Settings }) {
     >
       <div className="space-y-4">
         <SpotifyIntegration s={s} uris={uris.data} />
-        <SoundcloudIntegration s={s} uris={uris.data} />
+        <SoundcloudIntegration s={s} />
         <LastfmIntegration s={s} uris={uris.data} />
         <YoutubeIntegration s={s} />
         <BandcampIntegration s={s} />

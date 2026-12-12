@@ -1,4 +1,4 @@
-//! Account sign-in flows: Spotify and SoundCloud (OAuth Authorization Code + PKCE), the redirect
+//! Account sign-in flows: Spotify (OAuth Authorization Code + PKCE), the redirect
 //! URIs to register with each service, and Jellyfin Quick Connect. (Last.fm's flow lives with
 //! the rest of the Last.fm endpoints in `api::metadata`.)
 //!
@@ -19,7 +19,6 @@ use crate::api::metadata::{back_to_settings, lastfm_callback_url, origin};
 use crate::auth::AuthDevice;
 use crate::error::{ApiErr, ApiResult, Res};
 use crate::oauth::{self, Grant, Service, reason};
-use crate::settings::secret;
 use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
@@ -28,9 +27,6 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(spotify_auth_url))
         .routes(routes!(spotify_callback))
         .routes(routes!(spotify_disconnect))
-        .routes(routes!(soundcloud_auth_url))
-        .routes(routes!(soundcloud_callback))
-        .routes(routes!(soundcloud_disconnect))
         .routes(routes!(quick_connect_start))
         .routes(routes!(quick_connect_poll))
 }
@@ -44,7 +40,6 @@ fn callback_url(s: &AppState, headers: &HeaderMap, service: Service) -> String {
 async fn redirect_uris(State(s): State<AppState>, _d: AuthDevice, headers: HeaderMap) -> ApiResult<RedirectUris> {
     Ok(Json(RedirectUris {
         spotify: callback_url(&s, &headers, Service::Spotify),
-        soundcloud: callback_url(&s, &headers, Service::Soundcloud),
         lastfm: lastfm_callback_url(&s, &headers),
         from_public_url: s.cfg.public_url.as_deref().is_some_and(|u| !u.trim().is_empty()),
     }))
@@ -82,22 +77,15 @@ async fn finish(s: &AppState, service: Service, code: &str, p: &oauth::Pending) 
             let id = st.integrations.spotify_client_id.clone().ok_or(reason::NOT_CONFIGURED)?;
             oauth::spotify::exchange(http, &ep, &id, code, &p.redirect_uri, verifier).await
         }
-        Service::Soundcloud => {
-            let id = st.integrations.soundcloud_client_id.clone().ok_or(reason::NOT_CONFIGURED)?;
-            let sec = s.settings.secret(secret::SOUNDCLOUD_CLIENT_SECRET).ok_or(reason::NOT_CONFIGURED)?;
-            oauth::soundcloud::exchange(http, &ep, &id, &sec, code, &p.redirect_uri, verifier).await
-        }
         Service::Lastfm => return Err(reason::PROVIDER_ERROR),
     };
     let tokens = tokens.map_err(|e| {
         tracing::warn!(service = service.as_str(), error = %e.into_error(service), "token exchange failed");
         reason::EXCHANGE_FAILED
     })?;
-    let account = match service {
-        Service::Spotify => oauth::spotify::account_name(http, &ep, &tokens.access_token).await,
-        _ => oauth::soundcloud::account_name(http, &ep, &tokens.access_token).await,
-    }
-    .map_err(|e| {
+    let account = oauth::spotify::account_name(http, &ep, &tokens.access_token)
+        .await
+        .map_err(|e| {
         tracing::warn!(service = service.as_str(), error = %e, "could not read the connected account");
         reason::ACCOUNT_FAILED
     })?;
@@ -150,44 +138,6 @@ async fn spotify_disconnect(State(s): State<AppState>, _d: AuthDevice) -> Res<St
     Ok(StatusCode::NO_CONTENT)
 }
 
-// ---------------------------------------------------------------- SoundCloud
-
-#[utoipa::path(get, path = "/integrations/soundcloud/auth-url", tag = "settings", responses((status = 200, body = AuthUrl)))]
-/// SoundCloud consent page (OAuth 2.1 + PKCE). Needs the app's client id and secret.
-async fn soundcloud_auth_url(State(s): State<AppState>, d: AuthDevice, headers: HeaderMap) -> ApiResult<AuthUrl> {
-    let id = s.settings.get().integrations.soundcloud_client_id.ok_or_else(|| Error::NotConfigured("SoundCloud client ID".into()))?;
-    if !s.settings.has_secret(secret::SOUNDCLOUD_CLIENT_SECRET) {
-        return Err(Error::NotConfigured("SoundCloud client secret".into()).into());
-    }
-    let redirect = callback_url(&s, &headers, Service::Soundcloud);
-    let pkce = oauth::pkce();
-    let state = s.integrations.oauth.begin(Service::Soundcloud, &d.id, &redirect, Some(pkce.verifier));
-    let ep = s.integrations.oauth.endpoints();
-    Ok(Json(AuthUrl { url: oauth::soundcloud::authorize_url(&ep, &id, &redirect, &state, &pkce.challenge) }))
-}
-
-#[utoipa::path(
-    get,
-    path = "/integrations/soundcloud/callback",
-    tag = "settings",
-    params(OauthCallback),
-    responses((status = 303, description = "Back to the integration settings"))
-)]
-/// SoundCloud redirects here after the consent page.
-async fn soundcloud_callback(State(s): State<AppState>, auth: Result<AuthDevice, ApiErr>, Query(q): Query<OauthCallback>) -> Response {
-    callback(s, Service::Soundcloud, auth, q).await
-}
-
-#[utoipa::path(post, path = "/integrations/soundcloud/disconnect", tag = "settings", responses((status = 204)))]
-/// Sign out of SoundCloud (best effort) and forget the tokens.
-async fn soundcloud_disconnect(State(s): State<AppState>, _d: AuthDevice) -> Res<StatusCode> {
-    if let Some(g) = s.settings.grant(Service::Soundcloud) {
-        oauth::soundcloud::sign_out(&s.http, &s.integrations.oauth.endpoints(), &g.access_token).await;
-    }
-    s.settings.set_grant(Service::Soundcloud, None).await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
 // ---------------------------------------------------------------- Jellyfin Quick Connect
 
 #[utoipa::path(
@@ -216,8 +166,8 @@ async fn quick_connect_poll(State(s): State<AppState>, d: AuthDevice, Path(id): 
 
 #[cfg(test)]
 mod tests {
-    //! The sign-in flows end to end through the router, against mock Spotify / SoundCloud
-    //! servers on loopback. No real service is contacted.
+    //! The sign-in flows end to end through the router, against a mock Spotify server on
+    //! loopback. No real service is contacted.
 
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex};
@@ -242,7 +192,6 @@ mod tests {
         refresh: Option<Result<(String, Option<String>), String>>,
         /// Every form posted to a token endpoint.
         forms: Vec<HashMap<String, String>>,
-        sign_outs: usize,
     }
     type Shared = Arc<Mutex<Mock>>;
 
@@ -289,26 +238,12 @@ mod tests {
         Json(json!({ "tracks": { "items": [track] } })).into_response()
     }
 
-    async fn soundcloud_me(State(m): State<Shared>, h: axum::http::HeaderMap) -> Response {
-        if !authorized(&m, &h, "OAuth") {
-            return (StatusCode::UNAUTHORIZED, Json(json!({ "code": 401 }))).into_response();
-        }
-        Json(json!({ "kind": "user", "id": 7, "username": "forss" })).into_response()
-    }
-
-    async fn sign_out(State(m): State<Shared>) -> StatusCode {
-        m.lock().unwrap().sign_outs += 1;
-        StatusCode::OK
-    }
-
     async fn serve_mock(m: Shared) -> String {
         let app = axum::Router::new()
             .route("/api/token", post(token))
             .route("/oauth/token", post(token))
             .route("/v1/me", get(spotify_me))
             .route("/v1/search", get(spotify_search))
-            .route("/me", get(soundcloud_me))
-            .route("/sign-out", post(sign_out))
             .with_state(m);
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = l.local_addr().unwrap();
@@ -333,8 +268,6 @@ mod tests {
         s.integrations.oauth.set_endpoints(Endpoints {
             spotify_accounts: base.clone(),
             spotify_api: format!("{base}/v1"),
-            soundcloud_secure: base.clone(),
-            soundcloud_api: base,
         });
         s.settings.update(|_| {}).await.unwrap(); // rebuild clients with the mock endpoints
         let (token, _) = crate::auth::create_device(&s, Some("browser".into()), None, None, None).await.unwrap();
@@ -400,7 +333,7 @@ mod tests {
         let (_, uris) = h.call("GET", "/integrations/redirect-uris", None).await;
         let redirect = "https://music.example.org/api/v1/integrations/spotify/callback";
         assert_eq!(uris["spotify"], redirect);
-        assert_eq!(uris["soundcloud"], "https://music.example.org/api/v1/integrations/soundcloud/callback");
+        assert!(uris.get("soundcloud").is_none(), "SoundCloud has no sign-in flow");
         assert_eq!(uris["lastfm"], "https://music.example.org/api/v1/integrations/lastfm/callback");
         assert_eq!(uris["from_public_url"], true);
 
@@ -509,37 +442,6 @@ mod tests {
         h.connect("spotify").await;
         let (_, s) = h.call("PATCH", "/settings", Some(json!({ "spotify_client_id": "another-app" }))).await;
         assert!(s["integrations"]["spotify"]["account"].is_null());
-    }
-
-    #[tokio::test]
-    async fn soundcloud_connect_and_disconnect() {
-        let h = harness().await;
-        h.call("PATCH", "/settings", Some(json!({ "soundcloud_client_id": "sc-app" }))).await;
-        let (st, _) = h.call("GET", "/integrations/soundcloud/auth-url", None).await;
-        assert_eq!(st, StatusCode::PRECONDITION_FAILED, "needs the client secret too");
-        let (_, s) = h.call("PATCH", "/settings", Some(json!({ "soundcloud_client_secret": "sc-secret" }))).await;
-        assert_eq!(s["integrations"]["soundcloud"]["client_secret_set"], true);
-        assert!(!s.to_string().contains("sc-secret"));
-
-        let q = h.connect("soundcloud").await;
-        assert!(!q.contains_key("client_secret"), "the secret never goes through the browser");
-        let form = h.mock.lock().unwrap().forms.last().cloned().unwrap();
-        assert_eq!(form["client_secret"], "sc-secret");
-        assert_eq!(crate::oauth::pkce_challenge(&form["code_verifier"]), q["code_challenge"]);
-        assert_eq!(form["redirect_uri"], "https://music.example.org/api/v1/integrations/soundcloud/callback");
-        assert_eq!(h.account("soundcloud").await["name"], "forss");
-
-        let integ = h.s.integrations.get(&h.s.settings);
-        assert!(integ.sources.soundcloud().uses_user_account());
-        let (_, t) = h.call("POST", "/integrations/soundcloud/test", None).await;
-        assert_eq!(t["ok"], true, "{t}");
-        assert!(t["message"].as_str().unwrap().contains("forss"));
-
-        let (st, _) = h.call("POST", "/integrations/soundcloud/disconnect", None).await;
-        assert_eq!(st, StatusCode::NO_CONTENT);
-        assert_eq!(h.mock.lock().unwrap().sign_outs, 1, "signed out on SoundCloud's side");
-        assert!(h.account("soundcloud").await.is_null());
-        assert!(!h.s.integrations.get(&h.s.settings).sources.soundcloud().uses_user_account());
     }
 
     #[tokio::test]

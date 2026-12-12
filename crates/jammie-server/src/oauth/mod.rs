@@ -1,5 +1,5 @@
-//! Sign-in flows for external services: OAuth 2 Authorization Code + PKCE (Spotify,
-//! SoundCloud), Last.fm web auth, and Jellyfin Quick Connect.
+//! Sign-in flows for external services: OAuth 2 Authorization Code + PKCE
+//! (Spotify), Last.fm web auth, and Jellyfin Quick Connect.
 //!
 //! * `state` values are random, single-use, bound to the device that started the flow and held
 //!   in memory for [`STATE_TTL`]. PKCE verifiers never leave the server.
@@ -10,7 +10,6 @@
 //!   without rebuilding the provider clients: those ask the [`TokenSource`] on every request.
 
 pub mod jellyfin;
-pub mod soundcloud;
 pub mod spotify;
 
 use std::sync::Arc;
@@ -33,7 +32,6 @@ const REFRESH_MARGIN_MS: i64 = 60 * time::SECOND;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Service {
     Spotify,
-    Soundcloud,
     Lastfm,
 }
 
@@ -41,7 +39,6 @@ impl Service {
     pub fn as_str(self) -> &'static str {
         match self {
             Service::Spotify => "spotify",
-            Service::Soundcloud => "soundcloud",
             Service::Lastfm => "lastfm",
         }
     }
@@ -50,7 +47,6 @@ impl Service {
     pub fn label(self) -> &'static str {
         match self {
             Service::Spotify => "Spotify",
-            Service::Soundcloud => "SoundCloud",
             Service::Lastfm => "Last.fm",
         }
     }
@@ -59,7 +55,6 @@ impl Service {
     pub fn grant_secret(self) -> Option<&'static str> {
         match self {
             Service::Spotify => Some(secret::SPOTIFY_GRANT),
-            Service::Soundcloud => Some(secret::SOUNDCLOUD_GRANT),
             Service::Lastfm => None,
         }
     }
@@ -226,10 +221,6 @@ pub struct Endpoints {
     pub spotify_accounts: String,
     /// `https://api.spotify.com/v1`
     pub spotify_api: String,
-    /// `https://secure.soundcloud.com`
-    pub soundcloud_secure: String,
-    /// `https://api.soundcloud.com`
-    pub soundcloud_api: String,
 }
 
 impl Default for Endpoints {
@@ -237,8 +228,6 @@ impl Default for Endpoints {
         Endpoints {
             spotify_accounts: jammie_sources::spotify::ACCOUNTS.into(),
             spotify_api: jammie_sources::spotify::API.into(),
-            soundcloud_secure: soundcloud::SECURE.into(),
-            soundcloud_api: jammie_sources::soundcloud::PUBLIC_API.into(),
         }
     }
 }
@@ -251,7 +240,6 @@ impl Endpoints {
         jammie_sources::sources::ApiBases {
             spotify_api: differ(&self.spotify_api, &d.spotify_api),
             spotify_accounts: differ(&self.spotify_accounts, &d.spotify_accounts),
-            soundcloud_api: differ(&self.soundcloud_api, &d.soundcloud_api),
         }
     }
 }
@@ -264,7 +252,6 @@ pub struct OauthState {
     state_ttl: Duration,
     pub(crate) quick_connect: moka::sync::Cache<String, Arc<tokio::sync::Mutex<jellyfin::Session>>>,
     spotify_lock: Arc<tokio::sync::Mutex<()>>,
-    soundcloud_lock: Arc<tokio::sync::Mutex<()>>,
     endpoints: Arc<ArcSwap<Endpoints>>,
 }
 
@@ -281,7 +268,6 @@ impl OauthState {
             state_ttl: STATE_TTL,
             quick_connect: moka::sync::Cache::builder().max_capacity(100).time_to_live(jellyfin::CODE_TTL).build(),
             spotify_lock: Arc::default(),
-            soundcloud_lock: Arc::default(),
             endpoints: Arc::new(ArcSwap::from_pointee(Endpoints::default())),
         }
     }
@@ -297,11 +283,8 @@ impl OauthState {
         self.endpoints.store(Arc::new(e));
     }
 
-    fn lock(&self, service: Service) -> &tokio::sync::Mutex<()> {
-        match service {
-            Service::Soundcloud => &self.soundcloud_lock,
-            _ => &self.spotify_lock,
-        }
+    fn lock(&self, _service: Service) -> &tokio::sync::Mutex<()> {
+        &self.spotify_lock
     }
 
     /// Remember a new sign-in; returns the `state` to send along.
@@ -385,11 +368,6 @@ pub async fn refresh_grant(settings: &SettingsStore, http: &reqwest::Client, ep:
             let id = st.integrations.spotify_client_id.clone().ok_or_else(|| Error::NotConfigured("Spotify client ID".into()))?;
             spotify::refresh(http, ep, &id, &rt).await
         }
-        Service::Soundcloud => {
-            let id = st.integrations.soundcloud_client_id.clone().ok_or_else(|| Error::NotConfigured("SoundCloud client ID".into()))?;
-            let sec = settings.secret(secret::SOUNDCLOUD_CLIENT_SECRET).ok_or_else(|| Error::NotConfigured("SoundCloud client secret".into()))?;
-            soundcloud::refresh(http, ep, &id, &sec, &rt).await
-        }
         Service::Lastfm => return Err(Error::invalid("Last.fm sessions do not expire")),
     };
     match res {
@@ -434,15 +412,15 @@ pub(crate) mod tests {
         assert!(o.take(&s1, Service::Spotify, "dev1").is_none(), "burned by the failed attempt");
 
         let s2 = o.begin(Service::Spotify, "dev1", "https://x/cb", Some("v".into()));
-        assert!(o.take(&s2, Service::Soundcloud, "dev1").is_none(), "other service");
+        assert!(o.take(&s2, Service::Lastfm, "dev1").is_none(), "other service");
 
-        let s3 = o.begin(Service::Soundcloud, "dev1", "https://x/cb", Some("verifier".into()));
-        let p = o.take(&s3, Service::Soundcloud, "dev1").expect("valid");
+        let s3 = o.begin(Service::Spotify, "dev1", "https://x/cb", Some("verifier".into()));
+        let p = o.take(&s3, Service::Spotify, "dev1").expect("valid");
         assert_eq!(p.verifier.as_deref(), Some("verifier"));
         assert_eq!(p.redirect_uri, "https://x/cb");
-        assert!(o.take(&s3, Service::Soundcloud, "dev1").is_none(), "single use");
-        assert!(o.take("", Service::Soundcloud, "dev1").is_none());
-        assert!(o.take("unknown", Service::Soundcloud, "dev1").is_none());
+        assert!(o.take(&s3, Service::Spotify, "dev1").is_none(), "single use");
+        assert!(o.take("", Service::Spotify, "dev1").is_none());
+        assert!(o.take("unknown", Service::Spotify, "dev1").is_none());
     }
 
     #[test]

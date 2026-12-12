@@ -153,11 +153,11 @@ Accounts are connected with the service's own consent flow where one exists (`oa
 | Service | How the owner connects | Stored |
 |---|---|---|
 | Spotify | "Connect Spotify": Authorization Code + PKCE with their app's client id (no secret). Client credentials remain a fallback when a secret is set. | grant (access + refresh token) |
-| SoundCloud | "Connect SoundCloud": OAuth 2.1 + PKCE with their app's client id + secret; uses the official API. A pasted OAuth token (api-v2) is an advanced fallback. | grant |
+| SoundCloud | Nothing to set up: api-v2 with the client id of SoundCloud's web player (registering an app needs Artist Pro). Optional account: the pasted `oauth_token` cookie of a soundcloud.com session | session token |
 | Last.fm | "Connect Last.fm": web auth (`cb` carries the `state`), session key | session key |
 | Jellyfin (import) | Quick Connect code approved in Jellyfin → access token handed to the import wizard (not stored); username/password or API key as fallbacks | nothing |
 | Discogs, AcoustID | Pasted personal token / application key (a redirect flow would need more setup than it saves) | token / key |
-| Bandcamp, YouTube, RYM | No sign-in API: pasted identity cookie, uploaded cookies.txt (filtered to YouTube/Google), pasted cookie | cookie |
+| Bandcamp, YouTube, RYM | No sign-in API for apps: pasted identity cookie, uploaded cookies.txt (filtered to YouTube/Google), pasted cookie | cookie |
 
 `state` values are single-use, bound to the device, kept in memory for 10 minutes. Provider
 clients receive a `TokenSource` instead of a token: they ask it on every request, it refreshes

@@ -2,11 +2,10 @@
 
 import type { QuickConnectStatus } from "@/api/types";
 
-export type OauthService = "spotify" | "soundcloud" | "lastfm";
+export type OauthService = "spotify" | "lastfm";
 
 export const SERVICE_LABELS: Record<OauthService, string> = {
   spotify: "Spotify",
-  soundcloud: "SoundCloud",
   lastfm: "Last.fm",
 };
 

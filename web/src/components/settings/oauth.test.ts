@@ -5,10 +5,10 @@ import { callbackOutcome, cookiesTxtProblem, inspectCookiesTxt, pollQuickConnect
 describe("sign-in callback outcome", () => {
   it("reads connected and error results", () => {
     expect(callbackOutcome("?spotify=connected")).toEqual({ service: "spotify", ok: true, message: "Spotify connected" });
-    const err = callbackOutcome("?soundcloud=error&reason=invalid_state");
+    const err = callbackOutcome("?spotify=error&reason=invalid_state");
     expect(err?.ok).toBe(false);
-    expect(err?.service).toBe("soundcloud");
-    expect(err?.message).toContain("Couldn't connect SoundCloud");
+    expect(err?.service).toBe("spotify");
+    expect(err?.message).toContain("Couldn't connect Spotify");
     expect(err?.message).toContain("expired");
     expect(callbackOutcome("?lastfm=error")?.message).toContain("Something went wrong");
     expect(callbackOutcome("?lastfm=error&reason=weird")?.message).toContain("weird");
@@ -29,7 +29,7 @@ describe("redirect URI checks", () => {
     expect(redirectUriProblem("spotify", "http://[::1]:8080/cb")).toBeNull();
     expect(redirectUriProblem("spotify", "http://localhost:8080/cb")).toContain("localhost");
     expect(redirectUriProblem("spotify", "http://192.168.1.5:8080/cb")).toContain("HTTPS");
-    expect(redirectUriProblem("soundcloud", "http://192.168.1.5:8080/cb")).toBeNull();
+    expect(redirectUriProblem("lastfm", "http://192.168.1.5:8080/cb")).toBeNull();
     expect(redirectUriProblem("lastfm", "not a url")).toContain("JAMMIE_PUBLIC_URL");
   });
 });

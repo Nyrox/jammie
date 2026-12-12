@@ -74,8 +74,6 @@ pub struct ApiBases {
     pub spotify_api: Option<String>,
     /// Default `https://accounts.spotify.com` (client-credentials tokens).
     pub spotify_accounts: Option<String>,
-    /// Default `https://api.soundcloud.com` (official API, used with a connected account).
-    pub soundcloud_api: Option<String>,
 }
 
 /// Everything the sources need from server settings.
@@ -90,7 +88,7 @@ pub struct SourcesConfig {
     pub ffmpeg: Option<String>,
     /// Netscape cookies file for YouTube (avoids "confirm you're not a bot").
     pub youtube_cookies_file: Option<PathBuf>,
-    pub soundcloud_client_id: Option<String>,
+    /// `oauth_token` cookie of the user's soundcloud.com session (their account's own data).
     pub soundcloud_oauth_token: Option<String>,
     /// Value of the bandcamp.com `identity` cookie (fan collection + purchased downloads).
     pub bandcamp_identity_cookie: Option<String>,
@@ -101,9 +99,6 @@ pub struct SourcesConfig {
     /// credentials for catalog requests; also reads the user's private playlists).
     #[serde(skip)]
     pub spotify_user_auth: UserAuth,
-    /// SoundCloud account connected with OAuth 2.1 (official API; replaces a pasted token).
-    #[serde(skip)]
-    pub soundcloud_user_auth: UserAuth,
     pub api_bases: ApiBases,
     /// Provider preference for matching/resolution (Spotify is ignored). Missing providers
     /// are appended in the default order Bandcamp > SoundCloud > YouTube.
@@ -121,13 +116,11 @@ impl Default for SourcesConfig {
             work_dir: std::env::temp_dir().join("jammie-sources"),
             ffmpeg: None,
             youtube_cookies_file: None,
-            soundcloud_client_id: None,
             soundcloud_oauth_token: None,
             bandcamp_identity_cookie: None,
             spotify_client_id: None,
             spotify_client_secret: None,
             spotify_user_auth: UserAuth::default(),
-            soundcloud_user_auth: UserAuth::default(),
             api_bases: ApiBases::default(),
             priority: vec![],
             disabled: vec![],
@@ -166,9 +159,7 @@ impl Sources {
         let fmt = cfg.bandcamp_purchase_format.trim().to_ascii_lowercase();
         Self {
             youtube: YouTubeMusic::new(client.clone(), cache.clone()),
-            soundcloud: SoundCloud::new(client.clone(), cache.clone(), cfg.soundcloud_client_id, cfg.soundcloud_oauth_token)
-                .with_user_auth(cfg.soundcloud_user_auth.0)
-                .with_api_base(cfg.api_bases.soundcloud_api),
+            soundcloud: SoundCloud::new(client.clone(), cache.clone(), cfg.soundcloud_oauth_token),
             bandcamp: Bandcamp::new(client.clone(), cache.clone(), cfg.bandcamp_identity_cookie),
             spotify: Spotify::new(client, cache, cfg.spotify_client_id, cfg.spotify_client_secret)
                 .with_user_auth(cfg.spotify_user_auth.0)
@@ -302,10 +293,10 @@ impl Sources {
                 if id.contains("soundcloud.com") {
                     Ok(id.to_string())
                 } else if id.chars().all(|c| c.is_ascii_digit()) && !id.is_empty() {
-                    if self.soundcloud.is_configured() {
-                        Ok(self.soundcloud.track(id).await?.url)
-                    } else {
-                        Ok(format!("https://api.soundcloud.com/tracks/{id}"))
+                    // The permalink when the API answers; otherwise let yt-dlp resolve the id.
+                    match self.soundcloud.track(id).await {
+                        Ok(t) => Ok(t.url),
+                        Err(_) => Ok(format!("https://api.soundcloud.com/tracks/{id}")),
                     }
                 } else {
                     Err(Error::invalid(format!("not a SoundCloud track: {id}")))
@@ -476,11 +467,14 @@ impl Sources {
             UrlKind::Track => self.download_track(parsed.provider, &parsed.id, dest, opts, progress).await,
             UrlKind::Album => self.download_album(parsed.provider, &parsed.id, dest, opts, progress).await,
             UrlKind::Playlist => {
-                // SoundCloud sets may be albums; tag them as such when the API is available.
-                if parsed.provider == RemoteProvider::Soundcloud && self.soundcloud.is_configured() {
-                    self.download_album(parsed.provider, &parsed.id, dest, opts, progress).await
-                } else if parsed.provider == RemoteProvider::Soundcloud {
-                    self.ytdlp.download(&parsed.id, dest, &DownloadOptions { playlist: true, ..opts.clone() }, progress).await
+                // SoundCloud sets may be albums: tag them as such when the API answers (the lookup
+                // is cached), otherwise let yt-dlp download the set.
+                if parsed.provider == RemoteProvider::Soundcloud {
+                    if self.soundcloud.album(&parsed.id).await.is_ok() {
+                        self.download_album(parsed.provider, &parsed.id, dest, opts, progress).await
+                    } else {
+                        self.ytdlp.download(&parsed.id, dest, &DownloadOptions { playlist: true, ..opts.clone() }, progress).await
+                    }
                 } else {
                     self.download_playlist(parsed.provider, &parsed.id, dest, opts, progress).await
                 }
@@ -666,12 +660,12 @@ mod tests {
 
     #[test]
     fn enabled_and_priority() {
+        // SoundCloud needs no setup; Spotify does.
         let s = sources(SourcesConfig::default());
-        assert_eq!(s.enabled(), vec![RemoteProvider::Youtube, RemoteProvider::Bandcamp]);
-        assert_eq!(s.priority(), vec![RemoteProvider::Bandcamp, RemoteProvider::Youtube]);
+        assert_eq!(s.enabled(), vec![RemoteProvider::Youtube, RemoteProvider::Soundcloud, RemoteProvider::Bandcamp]);
+        assert_eq!(s.priority(), vec![RemoteProvider::Bandcamp, RemoteProvider::Soundcloud, RemoteProvider::Youtube]);
         assert!(s.provider(RemoteProvider::Spotify).is_none());
         let s = sources(SourcesConfig {
-            soundcloud_client_id: Some("abc".into()),
             spotify_client_id: Some("id".into()),
             spotify_client_secret: Some("secret".into()),
             priority: vec![RemoteProvider::Youtube, RemoteProvider::Spotify],
@@ -695,11 +689,12 @@ mod tests {
 
     #[tokio::test]
     async fn spotify_is_never_streamed_and_search_errors_are_per_provider() {
-        let s = sources(SourcesConfig::default());
+        let s = sources(SourcesConfig { disabled: vec![RemoteProvider::Soundcloud], ..Default::default() });
         assert!(matches!(s.resolve_stream(RemoteProvider::Spotify, "abc").await, Err(Error::Invalid(_))));
         let r = s.search_all("x", SearchKinds::ALL, &[RemoteProvider::Spotify, RemoteProvider::Soundcloud], 5).await;
         assert_eq!(r.results.len(), 2);
-        assert!(r.results.iter().all(|p| p.error.as_deref().is_some_and(|e| e.contains("not configured"))));
+        assert!(r.results[0].error.as_deref().is_some_and(|e| e.contains("not configured")), "{:?}", r.results[0].error);
+        assert!(r.results[1].error.as_deref().is_some_and(|e| e.contains("disabled")), "{:?}", r.results[1].error);
     }
 
     #[test]

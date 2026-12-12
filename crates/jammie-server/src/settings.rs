@@ -3,7 +3,7 @@
 //! Secrets can also be seeded from the environment (`JAMMIE_SPOTIFY_CLIENT_SECRET`, …) so a
 //! Kubernetes Secret can provide them; DB values set through the UI win.
 //!
-//! OAuth grants (access + refresh tokens of connected Spotify / SoundCloud accounts) are secrets
+//! OAuth grants (access + refresh tokens of the connected Spotify account) are secrets
 //! too: JSON [`Grant`]s that only the server reads. The API exposes the account name and expiry.
 
 use std::collections::BTreeMap;
@@ -40,11 +40,10 @@ pub mod secret {
     pub const SPOTIFY_CLIENT_SECRET: &str = "spotify_client_secret";
     /// JSON `oauth::Grant` of the connected Spotify account.
     pub const SPOTIFY_GRANT: &str = "spotify_oauth_grant";
-    pub const SOUNDCLOUD_CLIENT_SECRET: &str = "soundcloud_client_secret";
-    /// Manually copied OAuth token (advanced; unused while an account is connected).
+    /// `oauth_token` cookie of the user's soundcloud.com session (their account, optional).
     pub const SOUNDCLOUD_OAUTH: &str = "soundcloud_oauth_token";
-    /// JSON `oauth::Grant` of the connected SoundCloud account.
-    pub const SOUNDCLOUD_GRANT: &str = "soundcloud_oauth_grant";
+    /// Left over from the removed SoundCloud app sign-in; deleted on load.
+    pub const OBSOLETE: [&str; 2] = ["soundcloud_client_secret", "soundcloud_oauth_grant"];
     pub const BANDCAMP_COOKIE: &str = "bandcamp_identity_cookie";
     pub const YOUTUBE_COOKIES: &str = "youtube_cookies";
     pub const LASTFM_SECRET: &str = "lastfm_api_secret";
@@ -59,7 +58,6 @@ pub mod secret {
 #[serde(default)]
 pub struct PublicIntegrationSettings {
     pub spotify_client_id: Option<String>,
-    pub soundcloud_client_id: Option<String>,
     pub bandcamp_fan_username: Option<String>,
     pub lastfm_api_key: Option<String>,
     pub lastfm_username: Option<String>,
@@ -73,7 +71,6 @@ impl Default for PublicIntegrationSettings {
     fn default() -> Self {
         Self {
             spotify_client_id: None,
-            soundcloud_client_id: None,
             bandcamp_fan_username: None,
             lastfm_api_key: None,
             lastfm_username: None,
@@ -136,7 +133,6 @@ const KEY_SECRETS: &str = "secrets";
 fn env_seed() -> Vec<(&'static str, &'static str)> {
     vec![
         ("JAMMIE_SPOTIFY_CLIENT_SECRET", secret::SPOTIFY_CLIENT_SECRET),
-        ("JAMMIE_SOUNDCLOUD_CLIENT_SECRET", secret::SOUNDCLOUD_CLIENT_SECRET),
         ("JAMMIE_SOUNDCLOUD_OAUTH_TOKEN", secret::SOUNDCLOUD_OAUTH),
         ("JAMMIE_BANDCAMP_IDENTITY_COOKIE", secret::BANDCAMP_COOKIE),
         ("JAMMIE_LASTFM_API_SECRET", secret::LASTFM_SECRET),
@@ -160,6 +156,9 @@ impl SettingsStore {
             secrets.insert(secret::SERVER_SECRET.into(), jammie_core::ids::random_token(32));
             dirty = true;
         }
+        for key in secret::OBSOLETE {
+            dirty |= secrets.remove(key).is_some();
+        }
         for (env, key) in env_seed() {
             if let Ok(v) = std::env::var(env) {
                 if !v.trim().is_empty() && !secrets.contains_key(key) {
@@ -170,7 +169,6 @@ impl SettingsStore {
         }
         let public_env = [
             ("JAMMIE_SPOTIFY_CLIENT_ID", &mut stored.integrations.spotify_client_id),
-            ("JAMMIE_SOUNDCLOUD_CLIENT_ID", &mut stored.integrations.soundcloud_client_id),
             ("JAMMIE_LASTFM_API_KEY", &mut stored.integrations.lastfm_api_key),
         ];
         for (env, slot) in public_env {
@@ -321,13 +319,6 @@ impl SettingsStore {
                 }
                 i.spotify_client_id = v;
             }
-            if let Some(v) = p.soundcloud_client_id {
-                let v = opt(v);
-                if v != i.soundcloud_client_id {
-                    drop_grants.push(secret::SOUNDCLOUD_GRANT);
-                }
-                i.soundcloud_client_id = v;
-            }
             if let Some(v) = p.lastfm_api_key {
                 i.lastfm_api_key = opt(v);
             }
@@ -356,7 +347,6 @@ impl SettingsStore {
                 }
             };
             put(secret::SPOTIFY_CLIENT_SECRET, p.spotify_client_secret);
-            put(secret::SOUNDCLOUD_CLIENT_SECRET, p.soundcloud_client_secret);
             put(secret::SOUNDCLOUD_OAUTH, p.soundcloud_oauth_token);
             put(secret::BANDCAMP_COOKIE, p.bandcamp_identity_cookie);
             put(secret::YOUTUBE_COOKIES, p.youtube_cookies);
@@ -390,12 +380,7 @@ impl SettingsStore {
                     client_secret_set: self.has_secret(secret::SPOTIFY_CLIENT_SECRET),
                     account: self.account(Service::Spotify),
                 },
-                soundcloud: SoundcloudSettings {
-                    client_id: i.soundcloud_client_id.clone(),
-                    client_secret_set: self.has_secret(secret::SOUNDCLOUD_CLIENT_SECRET),
-                    oauth_token_set: self.has_secret(secret::SOUNDCLOUD_OAUTH),
-                    account: self.account(Service::Soundcloud),
-                },
+                soundcloud: SoundcloudSettings { oauth_token_set: self.has_secret(secret::SOUNDCLOUD_OAUTH) },
                 bandcamp: BandcampSettings {
                     identity_cookie_set: self.has_secret(secret::BANDCAMP_COOKIE),
                     fan_username: i.bandcamp_fan_username.clone(),

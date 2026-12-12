@@ -53,10 +53,11 @@ fn normalize_patch(p: &mut SettingsPatch) -> jammie_core::Result<()> {
             return Err(Error::invalid("that doesn't look like an AcoustID application API key (letters and digits from acoustid.org/my-applications)"));
         }
     }
-    for (v, what) in [(&p.spotify_client_id, "Spotify client ID"), (&p.soundcloud_client_id, "SoundCloud client ID")] {
-        if present(v).is_some_and(|v| v.chars().any(char::is_whitespace)) {
-            return Err(Error::invalid(format!("the {what} can't contain spaces")));
-        }
+    if present(&p.spotify_client_id).is_some_and(|v| v.chars().any(char::is_whitespace)) {
+        return Err(Error::invalid("the Spotify client ID can't contain spaces"));
+    }
+    if present(&p.soundcloud_oauth_token).is_some_and(|v| v.contains(char::is_whitespace) || v.contains('=')) {
+        return Err(Error::invalid("paste only the value of the oauth_token cookie (no spaces, no \"oauth_token=\")"));
     }
     Ok(())
 }
@@ -126,12 +127,13 @@ async fn test_integration(State(s): State<AppState>, _d: AuthDevice, Path(name):
             Ok(_) => ok("Spotify works with app-only credentials. Connect your account to import private playlists."),
             Err(e) => fail(e),
         },
-        "soundcloud" if src.soundcloud().uses_user_account() => match src.soundcloud().me().await {
-            Ok(name) => ok(format!("SoundCloud works: connected as {name}.")),
+        "soundcloud" if src.soundcloud().has_account() => match src.soundcloud().me().await {
+            Ok(name) => ok(format!("SoundCloud works: signed in as {name}.")),
+            Err(Error::Unauthorized(_)) => fail(Error::invalid("SoundCloud didn't accept the token: it may have expired (sign out and in on soundcloud.com, then copy it again)")),
             Err(e) => fail(e),
         },
         "soundcloud" => match src.search(RemoteProvider::Soundcloud, "Radiohead", SearchKinds::TRACKS, 1).await {
-            Ok(_) => ok("SoundCloud search works."),
+            Ok(_) => ok("SoundCloud search works. Connect your account to use your likes and playlists."),
             Err(e) => fail(e),
         },
         "bandcamp" => {

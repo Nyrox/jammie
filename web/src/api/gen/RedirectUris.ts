@@ -4,7 +4,7 @@
  * Redirect (callback) URIs to register with each service. Derived from `JAMMIE_PUBLIC_URL`,
  * else from the address the request came in on.
  */
-export type RedirectUris = { spotify: string, soundcloud: string, lastfm: string, 
+export type RedirectUris = { spotify: string, lastfm: string, 
 /**
  * `JAMMIE_PUBLIC_URL` is set. Otherwise the URIs follow the address this page was
  * opened with, and must be opened the same way when connecting.

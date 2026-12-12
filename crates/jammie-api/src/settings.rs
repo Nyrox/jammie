@@ -51,15 +51,10 @@ dto! {
         pub account: Option<ConnectedAccount>,
     }
 
+    /// SoundCloud needs no setup. Connecting your account is optional: the `oauth_token` cookie
+    /// of a soundcloud.com session (`POST /integrations/soundcloud/test` reports whose it is).
     pub struct SoundcloudSettings {
-        /// Client ID of the operator's SoundCloud app.
-        pub client_id: Option<String>,
-        /// The app's client secret; with the client id it enables "Connect SoundCloud".
-        pub client_secret_set: bool,
-        /// Advanced: a manually copied OAuth token (used only while no account is connected).
         pub oauth_token_set: bool,
-        /// Account connected with "Connect SoundCloud" (OAuth 2.1 + PKCE).
-        pub account: Option<ConnectedAccount>,
     }
 
     pub struct BandcampSettings {
@@ -128,8 +123,6 @@ dto! {
         pub radio_defaults: Option<RadioWeights>,
         pub spotify_client_id: Option<String>,
         pub spotify_client_secret: Option<String>,
-        pub soundcloud_client_id: Option<String>,
-        pub soundcloud_client_secret: Option<String>,
         pub soundcloud_oauth_token: Option<String>,
         pub bandcamp_identity_cookie: Option<String>,
         pub youtube_cookies: Option<String>,
@@ -144,7 +137,7 @@ dto! {
         pub rym_min_interval_secs: Option<i32>,
     }
 
-    /// Where to send the browser to connect an account (Last.fm, Spotify, SoundCloud).
+    /// Where to send the browser to connect an account (Last.fm, Spotify).
     pub struct AuthUrl {
         pub url: String,
     }
@@ -153,7 +146,6 @@ dto! {
     /// else from the address the request came in on.
     pub struct RedirectUris {
         pub spotify: String,
-        pub soundcloud: String,
         pub lastfm: String,
         /// `JAMMIE_PUBLIC_URL` is set. Otherwise the URIs follow the address this page was
         /// opened with, and must be opened the same way when connecting.

@@ -1,13 +1,11 @@
-//! SoundCloud, with credentials the operator supplies in settings:
+//! SoundCloud through api-v2, the API its own website uses. No app and no setup: requests carry
+//! the client id of SoundCloud's web player, read from its JavaScript on soundcloud.com (as
+//! yt-dlp does), cached, and re-read when it stops working. (Registering an app of our own would
+//! need an Artist Pro account.)
 //!
-//! * **Connected account** (OAuth 2.1 + PKCE with the operator's own SoundCloud app): the
-//!   official API (`api.soundcloud.com`) with the user's token, kept fresh by the server through
-//!   a [`TokenSource`].
-//! * Otherwise api-v2 with a `client_id` and/or a manually copied OAuth token.
-//!
-//! Jammie does not extract SoundCloud's internal web client id. Without credentials, SoundCloud
-//! search/metadata is unavailable (`Error::NotConfigured`); pasting a SoundCloud URL still works
-//! for downloads/streams through yt-dlp.
+//! **Your account** is optional: the `oauth_token` cookie of a soundcloud.com session, pasted in
+//! settings, is sent as `Authorization: OAuth …` and makes the account's own data reachable
+//! (`/me`, its likes and private playlists), the same way the website does.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -19,127 +17,102 @@ use jammie_core::throttle::Throttle;
 use jammie_core::{Error, Result};
 use serde_json::Value;
 
-use crate::sources::TokenSource;
 use crate::util::{self, jint, jstr};
 use crate::{ParsedUrl, Provider, RemotePlaylist, SearchKinds, UrlKind};
 
 const API: &str = "https://api-v2.soundcloud.com";
-/// Official API (used with a connected account).
-pub const PUBLIC_API: &str = "https://api.soundcloud.com";
 const TTL: Duration = Duration::from_secs(24 * 3600);
+/// soundcloud.com, whose page lists the web player's scripts.
+const WEB: &str = "https://soundcloud.com/";
+const WEB_CLIENT_ID_KEY: &str = "sc:web-client-id";
+/// The web client id changes now and then; a stale one is replaced on the first 401/403 anyway.
+const WEB_CLIENT_ID_TTL: Duration = Duration::from_secs(12 * 3600);
 
 #[derive(Clone)]
 pub struct SoundCloud {
     http: Http,
     cache: ProviderCache,
-    client_id: Option<String>,
+    /// `oauth_token` cookie of the user's soundcloud.com session.
     oauth_token: Option<String>,
-    user: Option<Arc<dyn TokenSource>>,
-    public_api: String,
+    api: String,
+    web: String,
 }
 
 impl SoundCloud {
-    pub fn new(client: reqwest::Client, cache: ProviderCache, client_id: Option<String>, oauth_token: Option<String>) -> Self {
-        let clean = |s: Option<String>| s.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+    pub fn new(client: reqwest::Client, cache: ProviderCache, oauth_token: Option<String>) -> Self {
+        let oauth_token = oauth_token.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
         let http = Http::new(client, "soundcloud").with_throttle(Arc::new(Throttle::per_second(4.0)));
-        Self { http, cache, client_id: clean(client_id), oauth_token: clean(oauth_token), user: None, public_api: PUBLIC_API.into() }
+        Self { http, cache, oauth_token, api: API.into(), web: WEB.into() }
     }
 
-    /// Use a connected account (official API) instead of api-v2.
-    pub fn with_user_auth(mut self, user: Option<Arc<dyn TokenSource>>) -> Self {
-        self.user = user;
+    /// Point api-v2 and soundcloud.com at a mock server.
+    #[cfg(test)]
+    fn with_bases(mut self, base: &str) -> Self {
+        self.api = base.into();
+        self.web = format!("{base}/");
         self
     }
 
-    /// Override the official API base URL (mock servers in tests).
-    pub fn with_api_base(mut self, base: Option<String>) -> Self {
-        if let Some(b) = base.filter(|b| !b.is_empty()) {
-            self.public_api = b.trim_end_matches('/').to_string();
-        }
-        self
-    }
-
-    fn connected_user(&self) -> Option<&Arc<dyn TokenSource>> {
-        self.user.as_ref().filter(|u| u.is_connected())
-    }
-
-    /// Credentials present (search/metadata available).
+    /// Search/metadata available. Always: no credentials are needed.
     pub fn is_configured(&self) -> bool {
-        self.connected_user().is_some() || self.client_id.is_some() || self.oauth_token.is_some()
+        true
     }
 
-    pub fn has_oauth(&self) -> bool {
-        self.connected_user().is_some() || self.oauth_token.is_some()
-    }
-
-    /// Requests go through a connected account and the official API.
-    pub fn uses_user_account(&self) -> bool {
-        self.connected_user().is_some()
-    }
-
-    /// Search endpoint and extra query for `tracks` / `albums` / `users`.
-    fn search_path(&self, kind: &str) -> (String, Vec<(&'static str, String)>) {
-        if self.uses_user_account() {
-            let path = match kind {
-                "albums" => "/playlists",
-                "users" => "/users",
-                _ => "/tracks",
-            };
-            (path.to_string(), vec![("linked_partitioning", "true".into())])
-        } else {
-            (format!("/search/{kind}"), vec![])
-        }
-    }
-
-    async fn get(&self, path: impl Into<String> + Send, query: Vec<(&'static str, String)>) -> Result<Value> {
-        let path: String = path.into();
-        if let Some(user) = self.connected_user() {
-            let url = if path.starts_with("http") { path } else { format!("{}{path}", self.public_api) };
-            for attempt in 0..2 {
-                let token = if attempt == 0 { user.access_token().await? } else { user.refresh().await? };
-                let token = token.ok_or_else(|| Error::NotConfigured("SoundCloud account is not connected".into()))?;
-                let res = self
-                    .http
-                    .json(|| {
-                        self.http
-                            .client
-                            .get(&url)
-                            .query(&query)
-                            .header("Accept", "application/json; charset=utf-8")
-                            .header("Authorization", format!("OAuth {token}"))
-                    })
-                    .await;
-                match res {
-                    Err(Error::Unauthorized(_)) if attempt == 0 => continue,
-                    r => return r,
+    /// The client id SoundCloud's own web player sends, read from its scripts on soundcloud.com.
+    async fn web_client_id(&self) -> Result<String> {
+        self.cache
+            .get_or_fetch(WEB_CLIENT_ID_KEY, Some(WEB_CLIENT_ID_TTL), || async {
+                let html = self.http.text(|| self.http.client.get(&self.web)).await?;
+                // The id sits in one of the last bundles; read them from the end.
+                for script in parse::script_urls(&html).iter().rev() {
+                    let Ok(js) = self.http.text(|| self.http.client.get(script)).await else { continue };
+                    if let Some(id) = parse::client_id(&js) {
+                        tracing::info!("using SoundCloud's web client id");
+                        return Ok(id);
+                    }
                 }
-            }
-            unreachable!()
-        }
-        if !self.is_configured() {
-            return Err(Error::NotConfigured(
-                "SoundCloud needs a connected account, a client id or an OAuth token (Settings → Integrations)".into(),
-            ));
-        }
-        let url = if path.starts_with("http") { path.to_string() } else { format!("{API}{path}") };
-        let mut q: Vec<(String, String)> = query.iter().map(|(k, v)| (k.to_string(), v.clone())).collect();
-        if let Some(id) = &self.client_id {
-            q.push(("client_id".into(), id.clone()));
-        }
-        self.http
-            .json(|| {
-                let mut r = self.http.client.get(&url).query(&q).header("Accept", "application/json");
-                if let Some(t) = &self.oauth_token {
-                    r = r.header("Authorization", format!("OAuth {t}"));
-                }
-                r
+                Err(Error::upstream("soundcloud", "couldn't find the web player's client id on soundcloud.com"))
             })
             .await
     }
 
-    /// The connected account's username (`GET /me` on the official API).
+    /// The user's own SoundCloud account is connected (session token pasted in settings).
+    pub fn has_account(&self) -> bool {
+        self.oauth_token.is_some()
+    }
+
+    async fn get(&self, path: impl Into<String> + Send, query: Vec<(&'static str, String)>) -> Result<Value> {
+        let path: String = path.into();
+        let url = if path.starts_with("http") { path } else { format!("{}{path}", self.api) };
+        let request = |client_id: String| {
+            let mut q: Vec<(String, String)> = query.iter().map(|(k, v)| (k.to_string(), v.clone())).collect();
+            q.push(("client_id".into(), client_id));
+            let url = url.clone();
+            async move {
+                self.http
+                    .json(|| {
+                        let mut r = self.http.client.get(&url).query(&q).header("Accept", "application/json");
+                        if let Some(t) = &self.oauth_token {
+                            r = r.header("Authorization", format!("OAuth {t}"));
+                        }
+                        r
+                    })
+                    .await
+            }
+        };
+        match request(self.web_client_id().await?).await {
+            // The web client id rotated: read the current one and try once more.
+            Err(Error::Unauthorized(_)) => {
+                self.cache.invalidate(WEB_CLIENT_ID_KEY).await;
+                request(self.web_client_id().await?).await
+            }
+            r => r,
+        }
+    }
+
+    /// The connected account's username (`GET /me` with the session token).
     pub async fn me(&self) -> Result<String> {
-        if !self.uses_user_account() {
+        if !self.has_account() {
             return Err(Error::NotConfigured("no SoundCloud account is connected".into()));
         }
         let v = self.get("/me", vec![]).await?;
@@ -207,15 +180,12 @@ impl Provider for SoundCloud {
             return Ok(out);
         }
         let lim = limit.clamp(1, 50).to_string();
-        let flavour = if self.uses_user_account() { "v1" } else { "v2" };
         let search = |kind: &'static str| {
             let lim = lim.clone();
             async move {
-                let key = format!("sc:search:{flavour}:{kind}:{lim}:{q}");
-                let (path, mut query) = self.search_path(kind);
-                query.push(("q", q.to_string()));
-                query.push(("limit", lim));
-                self.cache.get_or_fetch(&key, Some(TTL), || self.get(path.clone(), query.clone())).await
+                let key = format!("sc:search:v2:{kind}:{lim}:{q}");
+                let query = vec![("q", q.to_string()), ("limit", lim)];
+                self.cache.get_or_fetch(&key, Some(TTL), || self.get(format!("/search/{kind}"), query)).await
             }
         };
         if kinds.tracks {
@@ -247,15 +217,9 @@ impl Provider for SoundCloud {
         let user = self.object("users", id).await?;
         let artist = parse::user(&user).ok_or_else(|| Error::not_found(format!("soundcloud user {id}")))?;
         let uid = artist.id.clone();
-        // The official API has no albums/top-tracks lists: playlists and uploads instead.
-        let (albums_path, top_path) = if self.uses_user_account() {
-            (format!("/users/{uid}/playlists"), format!("/users/{uid}/tracks"))
-        } else {
-            (format!("/users/{uid}/albums"), format!("/users/{uid}/toptracks"))
-        };
         let (albums, tracks) = tokio::join!(
-            self.get(albums_path, vec![("limit", "50".into())]),
-            self.get(top_path, vec![("limit", "20".into())]),
+            self.get(format!("/users/{uid}/albums"), vec![("limit", "50".into())]),
+            self.get(format!("/users/{uid}/toptracks"), vec![("limit", "20".into())]),
         );
         let albums = albums.map(|v| parse::search_albums(&v)).unwrap_or_default();
         let top_tracks = match tracks {
@@ -318,6 +282,21 @@ pub fn parse_soundcloud_url(s: &str) -> Option<ParsedUrl> {
 /// api-v2 JSON → API types (pure).
 pub mod parse {
     use super::*;
+    use once_cell::sync::Lazy;
+    use regex::Regex;
+
+    /// The web player's script bundles listed on a soundcloud.com page, in page order.
+    pub fn script_urls(html: &str) -> Vec<String> {
+        // On soundcloud.com these are https://a-v2.sndcdn.com/assets/….js.
+        static RE: Lazy<Regex> = Lazy::new(|| Regex::new(r#"https?://[^"'\s<>]+/assets/[^"'\s<>]+\.js"#).unwrap());
+        RE.find_iter(html).map(|m| m.as_str().to_string()).collect()
+    }
+
+    /// The `client_id` a web player bundle sends with its api-v2 requests.
+    pub fn client_id(js: &str) -> Option<String> {
+        static RE: Lazy<Regex> = Lazy::new(|| Regex::new(r#"client_id\s*:\s*"([0-9a-zA-Z]{32})""#).unwrap());
+        RE.captures(js).map(|c| c[1].to_string())
+    }
 
     fn artwork(v: &Value) -> Option<String> {
         jstr(v, "artwork_url")
@@ -476,73 +455,86 @@ mod tests {
         assert_eq!(users[0].followers, Some(120_000));
     }
 
-    #[tokio::test]
-    async fn unconfigured_errors_cleanly() {
-        let sc = SoundCloud::new(jammie_core::http::build_client("t"), ProviderCache::memory_only(), None, Some("  ".into()));
-        assert!(!sc.is_configured());
-        let e = sc.search("x", SearchKinds::ALL, 5).await.unwrap_err();
-        assert!(matches!(e, Error::NotConfigured(_)));
-    }
-
-    struct Connected;
-
-    #[async_trait::async_trait]
-    impl TokenSource for Connected {
-        fn is_connected(&self) -> bool {
-            true
-        }
-        async fn access_token(&self) -> Result<Option<String>> {
-            Ok(Some("user-token".into()))
-        }
-        async fn refresh(&self) -> Result<Option<String>> {
-            Ok(Some("user-token".into()))
-        }
-    }
-
-    /// Official API mock: wants `Authorization: OAuth user-token`, no client_id.
-    fn mock_api(line: &str, head: &str) -> (u16, String) {
-        if !head.contains("authorization: oauth user-token\r\n") || line.contains("client_id=") {
-            return (401, r#"{"code":401,"message":"invalid token"}"#.into());
-        }
-        if line.starts_with("GET /me ") {
-            (200, r#"{"kind":"user","id":7,"username":"forss","permalink":"forss"}"#.into())
-        } else if line.starts_with("GET /tracks?") && line.contains("linked_partitioning=true") && line.contains("q=flickermood") {
-            (
-                200,
-                r#"{"collection":[{"kind":"track","id":1,"title":"Flickermood","access":"playable","user":{"username":"Forss"}},{"kind":"track","id":2,"title":"Blocked","access":"blocked","user":{"username":"Forss"}}],"next_href":null}"#.into(),
-            )
-        } else {
-            (404, "{}".into())
-        }
-    }
-
-    #[tokio::test]
-    async fn connected_account_uses_the_official_api() {
-        let base = crate::spotify::mock::serve(mock_api).await;
-        let sc = SoundCloud::new(jammie_core::http::build_client("t"), ProviderCache::memory_only(), Some("app-id".into()), Some("pasted".into()))
-            .with_user_auth(Some(Arc::new(Connected)))
-            .with_api_base(Some(base));
-        assert!(sc.is_configured() && sc.uses_user_account() && sc.has_oauth());
-        assert_eq!(sc.me().await.unwrap(), "forss");
-        let r = sc.search("flickermood", SearchKinds::TRACKS, 5).await.unwrap();
-        assert_eq!(r.tracks.len(), 2);
-        assert_eq!(r.tracks[0].title, "Flickermood");
-        assert!(r.tracks[0].streamable);
-        assert!(!r.tracks[1].streamable, "access=blocked");
-    }
-
-    #[tokio::test]
-    #[ignore = "live network; needs JAMMIE_TEST_SC_CLIENT_ID or JAMMIE_TEST_SC_OAUTH"]
-    async fn live_soundcloud() {
-        let sc = SoundCloud::new(
-            jammie_core::http::build_client("jammie-test"),
-            ProviderCache::memory_only(),
-            std::env::var("JAMMIE_TEST_SC_CLIENT_ID").ok(),
-            std::env::var("JAMMIE_TEST_SC_OAUTH").ok(),
+    #[test]
+    fn web_client_id_parsing() {
+        let html = r#"<script crossorigin src="https://a-v2.sndcdn.com/assets/0-1a2b.js"></script>
+            <script crossorigin src="https://a-v2.sndcdn.com/assets/55-5ec4b970.js"></script>
+            <script src="https://example.com/other.js"></script>"#;
+        assert_eq!(
+            parse::script_urls(html),
+            ["https://a-v2.sndcdn.com/assets/0-1a2b.js", "https://a-v2.sndcdn.com/assets/55-5ec4b970.js"]
         );
+        let js = r#"…,{client_id:"AbCdEfGhIjKlMnOpQrStUvWxYz012345",env:"production"}…"#;
+        assert_eq!(parse::client_id(js).as_deref(), Some("AbCdEfGhIjKlMnOpQrStUvWxYz012345"));
+        assert_eq!(parse::client_id(r#"client_id: "tooshort""#), None);
+    }
+
+    #[tokio::test]
+    async fn account_is_optional() {
+        let sc = SoundCloud::new(jammie_core::http::build_client("t"), ProviderCache::memory_only(), Some("  ".into()));
+        assert!(sc.is_configured() && !sc.has_account());
+        assert!(matches!(sc.me().await, Err(Error::NotConfigured(_))), "no network call without an account");
+    }
+
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    const OLD_ID: &str = "0ldC1ientIdOfTheWebPlayer0000000";
+    const NEW_ID: &str = "NewC1ientIdOfTheWebPlayer1111111";
+    /// How often the mock soundcloud.com page was read; the first read hands out `OLD_ID`.
+    static PAGE_READS: AtomicUsize = AtomicUsize::new(0);
+    static BASE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+    /// soundcloud.com + its script bundle + api-v2. Only `NEW_ID` is accepted, as after a rotation.
+    fn mock_soundcloud(line: &str, head: &str) -> (u16, String) {
+        let base = BASE.get().unwrap();
+        if line.starts_with("GET / ") {
+            PAGE_READS.fetch_add(1, Ordering::SeqCst);
+            return (200, format!(r#"<script crossorigin src="{base}/assets/0-app.js"></script>"#));
+        }
+        if line.starts_with("GET /assets/0-app.js ") {
+            let id = if PAGE_READS.load(Ordering::SeqCst) == 1 { OLD_ID } else { NEW_ID };
+            return (200, format!(r#"x={{client_id:"{id}",env:"production"}}"#));
+        }
+        if !line.contains(&format!("client_id={NEW_ID}")) {
+            return (401, r#"{"error":"invalid client id"}"#.into());
+        }
+        if line.starts_with("GET /me?") {
+            return match head.contains("authorization: oauth session-token\r\n") {
+                true => (200, r#"{"kind":"user","id":7,"username":"forss"}"#.into()),
+                false => (401, "{}".into()),
+            };
+        }
+        if line.starts_with("GET /search/tracks?") && line.contains("q=flickermood") {
+            return (200, r#"{"collection":[{"kind":"track","id":1,"title":"Flickermood","policy":"ALLOW","user":{"username":"Forss"}}]}"#.into());
+        }
+        (404, "{}".into())
+    }
+
+    #[tokio::test]
+    async fn web_client_id_and_session_token() {
+        let base = crate::spotify::mock::serve(mock_soundcloud).await;
+        BASE.set(base.clone()).unwrap();
+        let sc = SoundCloud::new(jammie_core::http::build_client("t"), ProviderCache::memory_only(), Some("session-token".into())).with_bases(&base);
+        // First id is stale: one 401, then the page is read again and the new id works.
+        let r = sc.search("flickermood", SearchKinds::TRACKS, 5).await.unwrap();
+        assert_eq!(r.tracks[0].title, "Flickermood");
+        assert_eq!(PAGE_READS.load(Ordering::SeqCst), 2);
+        // The account's own data, with the session token; the id is cached now.
+        assert!(sc.has_account());
+        assert_eq!(sc.me().await.unwrap(), "forss");
+        assert_eq!(PAGE_READS.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    #[ignore = "live network; JAMMIE_TEST_SC_OAUTH (a session's oauth_token cookie) also checks /me"]
+    async fn live_soundcloud() {
+        let token = std::env::var("JAMMIE_TEST_SC_OAUTH").ok();
+        let sc = SoundCloud::new(jammie_core::http::build_client("jammie-test"), ProviderCache::memory_only(), token.clone());
         let r = sc.search("Кино", SearchKinds::ALL, 5).await.unwrap();
         assert!(!r.tracks.is_empty());
         let t = sc.track(&r.tracks[0].url).await.unwrap();
         assert_eq!(t.id, r.tracks[0].id);
+        if token.is_some() {
+            assert!(!sc.me().await.unwrap().is_empty());
+        }
     }
 }

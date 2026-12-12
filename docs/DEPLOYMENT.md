@@ -206,8 +206,8 @@ against its own server and ports, with throwaway data.
 `JAMMIE_PUBLIC_URL` is the address users type, for example `https://music.example.com`. It is
 used for these things:
 
-- **OAuth redirect URIs** (Spotify, SoundCloud, Last.fm). The URIs are
-  `<public URL>/api/v1/integrations/{spotify|soundcloud|lastfm}/callback`, and Settings →
+- **OAuth redirect URIs** (Spotify, Last.fm). The URIs are
+  `<public URL>/api/v1/integrations/{spotify|lastfm}/callback`, and Settings →
   Integrations shows the exact values to register.
 - **The `Secure` flag on cookies**, which is on automatically for `https://` URLs
   (`JAMMIE_SECURE_COOKIES` overrides it).
@@ -321,8 +321,9 @@ It is off by default.
 1. Open the public URL and create the owner account. Alternatively, set
    `JAMMIE_OWNER_USERNAME`/`JAMMIE_OWNER_PASSWORD`; they are used only when no owner exists yet,
    so you can remove them afterwards.
-2. Settings → Integrations: connect Spotify, SoundCloud and Last.fm through their sign-in pages,
-   and paste the rest (Discogs token, AcoustID key, Bandcamp/RYM cookies).
+2. Settings → Integrations: connect Spotify and Last.fm through their sign-in pages, and paste
+   the rest (Discogs token, AcoustID key, Bandcamp/RYM cookies). SoundCloud works without setup;
+   to use your likes and private playlists, paste its `oauth_token` cookie there too.
    - The integration environment variables in `jammie.env.example` only fill **empty** settings
      at start-up. After that the UI wins, so change keys in the UI.
 3. Import: upload files, pick a server folder (`JAMMIE_IMPORT_ROOTS`), or connect Jellyfin.
@@ -443,11 +444,9 @@ stored in the database and edited in Settings.
 
 Integration credentials can be seeded from the environment; they only fill empty settings:
 
-- **Stored as secrets:** `JAMMIE_SPOTIFY_CLIENT_SECRET`, `JAMMIE_SOUNDCLOUD_CLIENT_SECRET`,
-  `JAMMIE_SOUNDCLOUD_OAUTH_TOKEN`, `JAMMIE_BANDCAMP_IDENTITY_COOKIE`, `JAMMIE_LASTFM_API_SECRET`,
+- **Stored as secrets:** `JAMMIE_SPOTIFY_CLIENT_SECRET`, `JAMMIE_SOUNDCLOUD_OAUTH_TOKEN`, `JAMMIE_BANDCAMP_IDENTITY_COOKIE`, `JAMMIE_LASTFM_API_SECRET`,
   `JAMMIE_ACOUSTID_API_KEY`, `JAMMIE_DISCOGS_TOKEN`, `JAMMIE_RYM_COOKIE`.
-- **Stored as public settings:** `JAMMIE_SPOTIFY_CLIENT_ID`, `JAMMIE_SOUNDCLOUD_CLIENT_ID`,
-  `JAMMIE_LASTFM_API_KEY`.
+- **Stored as public settings:** `JAMMIE_SPOTIFY_CLIENT_ID`, `JAMMIE_LASTFM_API_KEY`.
 
 ---
 
