@@ -4,6 +4,9 @@ use jammie_api::CreditInput;
 use jammie_core::{Result, ids, text, time};
 use rusqlite::{Connection, OptionalExtension, params};
 
+/// U+FF0C, how yt-dlp joins several SoundCloud artists into one value.
+const FULLWIDTH_COMMA: char = '，';
+
 /// One credited artist as resolved during ingest/enrichment.
 #[derive(Debug, Clone, Default)]
 pub struct Credit {
@@ -46,6 +49,15 @@ pub fn credit_string(credits: &[Credit]) -> String {
 /// string with `feat.` split out (we never split on `&` — "Simon & Garfunkel" is one artist).
 pub fn credits_from_tags(display: Option<&str>, multi: &[String], mbids: &[String]) -> Vec<Credit> {
     let display = display.map(str::trim).filter(|s| !s.is_empty());
+    // yt-dlp joins several SoundCloud artists with a full-width comma ("A， B") and hands them
+    // over as one value. Unlike ",", no artist name contains "，", so it is safe to split on.
+    let joined: Vec<String>;
+    let multi = if multi.len() <= 1 && multi.first().map(String::as_str).or(display).is_some_and(|s| s.contains(FULLWIDTH_COMMA)) {
+        joined = multi.first().map(String::as_str).or(display).unwrap_or_default().split(FULLWIDTH_COMMA).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+        joined.as_slice()
+    } else {
+        multi
+    };
     let mut out: Vec<Credit> = Vec::new();
     if multi.len() > 1 {
         let (_, feats) = display.map(text::split_featured).unwrap_or_default();
@@ -238,5 +250,16 @@ mod tests {
         assert!(!c[0].featured && c[1].featured);
         let c = credits_from_tags(None, &[], &[]);
         assert_eq!(c[0].name, "Unknown Artist");
+    }
+
+    #[test]
+    fn fullwidth_comma_separates_artists() {
+        let names = |c: Vec<Credit>| c.into_iter().map(|c| c.name).collect::<Vec<_>>();
+        // As yt-dlp delivers SoundCloud credits: one value, display and ARTISTS alike.
+        let joined = "The Velvet Underground， Nico";
+        assert_eq!(names(credits_from_tags(Some(joined), &[joined.into()], &[])), ["The Velvet Underground", "Nico"]);
+        assert_eq!(names(credits_from_tags(Some("Hiiragi Magnetite ， Mayonazy"), &[], &[])), ["Hiiragi Magnetite", "Mayonazy"]);
+        // An ordinary comma is part of names.
+        assert_eq!(names(credits_from_tags(Some("Emerson, Lake & Palmer"), &[], &[])), ["Emerson, Lake & Palmer"]);
     }
 }

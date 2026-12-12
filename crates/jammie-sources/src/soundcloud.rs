@@ -328,8 +328,23 @@ pub mod parse {
         let policy = jstr(v, "policy").unwrap_or_default();
         // api-v2: `policy`; official API: `access` (playable | preview | blocked).
         let access = jstr(v, "access").unwrap_or_default();
-        t.streamable = v.get("streamable").and_then(Value::as_bool).unwrap_or(true) && policy != "BLOCK" && access != "blocked" && !drm_only(v);
+        t.streamable = v.get("streamable").and_then(Value::as_bool).unwrap_or(true)
+            && policy != "BLOCK"
+            && access != "blocked"
+            && !drm_only(v)
+            && !preview_only(v);
         Some(t)
+    }
+
+    /// Only a 30-second preview plays without SoundCloud Go+ (`policy: SNIP`, or a `duration`
+    /// well short of `full_duration`): downloading it would put a clip in the library.
+    pub fn preview_only(v: &Value) -> bool {
+        let snip = jstr(v, "policy").as_deref() == Some("SNIP");
+        let short = match (jint(v, "duration"), jint(v, "full_duration")) {
+            (Some(d), Some(full)) => full - d > 5_000,
+            _ => false,
+        };
+        snip || short
     }
 
     /// Every stream SoundCloud offers for the track is encrypted (`ctr-encrypted-hls`,
@@ -488,6 +503,20 @@ mod tests {
         assert!(parse::track(&with(&["hls", "ctr-encrypted-hls"])).unwrap().streamable, "a plain stream is enough");
         assert!(parse::track(&with(&["progressive"])).unwrap().streamable);
         assert!(parse::track(&with(&[])).unwrap().streamable, "no transcodings listed: unknown, assume playable");
+    }
+
+    #[test]
+    fn go_plus_previews_are_not_streamable() {
+        let t = |extra: Value| {
+            let mut v = serde_json::json!({ "kind": "track", "id": 1, "title": "Heroin", "user": { "username": "x" }, "duration": 30_000, "full_duration": 432_000 });
+            v.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            parse::track(&v).unwrap()
+        };
+        let snip = t(serde_json::json!({ "policy": "SNIP" }));
+        assert!(!snip.streamable);
+        assert_eq!(snip.duration_ms, Some(432_000), "the song's real length, not the preview's");
+        assert!(!t(serde_json::json!({ "policy": "MONETIZE" })).streamable, "30 s of a 7 min song");
+        assert!(t(serde_json::json!({ "policy": "ALLOW", "duration": 432_000 })).streamable);
     }
 
     #[tokio::test]
