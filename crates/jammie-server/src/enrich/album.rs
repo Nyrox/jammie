@@ -237,6 +237,15 @@ fn adopt_artists(c: &Connection, table: &str, key: &str, owner: &str, new: &[Cre
     let old_main_count: i64 = c.query_row(&format!("SELECT COUNT(*) FROM {table} WHERE {key} = ?1 AND role = 'main'"), [owner], |r| r.get(0))?;
     let new_main_count = new.iter().filter(|c| !c.featured).count();
     let mut used: HashSet<String> = HashSet::new();
+    // "Ninajirachi & Porter Robinson" (one artist from download tags) names two of the new
+    // credits: it stands for several people and must not become any one of them.
+    let new_keys: Vec<String> = new.iter().map(|c| text::artist_key(&c.name)).filter(|k| !k.is_empty()).collect();
+    for (id, name) in &old {
+        let k = text::artist_key(name);
+        if new_keys.iter().filter(|n| k.contains(n.as_str())).count() >= 2 {
+            used.insert(id.clone());
+        }
+    }
     for cr in new {
         let Some(mbid) = cr.mbid.as_deref() else { continue };
         let taken: bool = c.query_row("SELECT EXISTS(SELECT 1 FROM artists WHERE mbid = ?1)", [mbid], |r| r.get(0))?;
@@ -952,6 +961,42 @@ pub async fn job(ctx: JobCtx) -> Result<Option<Value>> {
 
 #[cfg(test)]
 mod tests {
+    #[tokio::test]
+    async fn joined_tag_artist_does_not_adopt_an_mbid() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = crate::app::build_state(crate::api::metadata::tests::config(dir.path())).await.expect("state");
+        let mbid = s
+            .db
+            .write(|c| {
+                let now = time::now_ms();
+                let (artist, album, track) = (ids::new_id(), ids::new_id(), ids::new_id());
+                c.execute(
+                    "INSERT INTO artists (id, name, name_fold, sort_name, sort_key, created_at, updated_at)
+                     VALUES (?1, 'Ninajirachi & Porter Robinson', 'ninajirachi & porter robinson', 'x', 'x', ?2, ?2)",
+                    params![artist, now],
+                )?;
+                c.execute(
+                    "INSERT INTO albums (id, title, title_fold, sort_key, artist_credit, added_at, created_at, updated_at) VALUES (?1, 'WannaCry', 'wannacry', 'w', 'x', ?2, ?2, ?2)",
+                    params![album, now],
+                )?;
+                c.execute(
+                    "INSERT INTO tracks (id, album_id, title, title_fold, sort_key, artist_credit, song_group, added_at, created_at, updated_at)
+                     VALUES (?1, ?2, 'WannaCry', 'wannacry', 'w', 'x', ?1, ?3, ?3, ?3)",
+                    params![track, album, now],
+                )?;
+                c.execute("INSERT INTO track_artists (track_id, artist_id) VALUES (?1, ?2)", params![track, artist])?;
+                let new = vec![
+                    Credit { name: "Ninajirachi".into(), mbid: Some("6897b46a-9236-4480-9ed7-300f6b85d62f".into()), join_phrase: " & ".into(), ..Default::default() },
+                    Credit { name: "Porter Robinson".into(), mbid: Some("4ae36ade-1798-48c4-b06b-cc68b7d3d83f".into()), ..Default::default() },
+                ];
+                adopt_artists(c, "track_artists", "track_id", &track, &new)?;
+                Ok(c.query_row("SELECT mbid FROM artists WHERE id = ?1", [&artist], |r| r.get::<_, Option<String>>(0))?)
+            })
+            .await
+            .unwrap();
+        assert_eq!(mbid, None);
+    }
+
     #[test]
     fn missing_tracks_filled_by_recording_position_or_title() {
         let m = |n: i32, title: &str, rec: Option<&str>| MissingTrack {

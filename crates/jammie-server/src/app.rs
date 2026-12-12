@@ -56,7 +56,9 @@ pub async fn build_state(cfg: Config) -> anyhow::Result<AppState> {
             if n > 0 {
                 tracing::info!(genres = n, "seeded genre taxonomy");
             }
-            crate::library::credits::repair_joined_artists(tx)
+            let mut repaired = crate::library::credits::repair_joined_artists(tx)?;
+            repaired.extend(crate::library::credits::repair_with_joined_artists(tx)?);
+            Ok(repaired)
         })
         .await?;
     let settings = SettingsStore::load(db.clone()).await?;
