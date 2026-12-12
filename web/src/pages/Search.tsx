@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Download, Globe, Library, Link2, Play, Search as SearchIcon, X } from "lucide-react";
 import { api, type ParsedUrlPreview } from "@/api/endpoints";
@@ -18,7 +18,7 @@ import { useLiveQuery } from "@/components/layout/useLiveQuery";
 import { AlbumCard, ArtistCard, CardGrid } from "@/components/library/Cards";
 import { TrackList } from "@/components/library/TrackList";
 import { PlaylistCard } from "./Playlists";
-import { RemoteAlbumCard, RemoteArtistCard, RemoteTrackRow, remoteArtistPath } from "@/components/remote/RemoteItems";
+import { RemoteAlbumCard, RemoteArtistCard, RemoteTrackRow, openArtistByName, remoteArtistPath } from "@/components/remote/RemoteItems";
 import { acquire, acquireUrl } from "@/components/remote/acquire";
 import { Button, LinkButton } from "@/components/ui/Button";
 import { Chip, Cover, Empty, ErrorState, Loading, Section, Tabs } from "@/components/ui/Misc";
@@ -399,6 +399,7 @@ function OfflineResults({ q }: { q: string }) {
 const ALL_PROVIDERS: RemoteProvider[] = ["youtube", "soundcloud", "bandcamp", "spotify"];
 
 function RemoteResults({ q }: { q: string }) {
+  const navigate = useNavigate();
   const features = useAuth((s) => s.server?.features);
   const enabled = ALL_PROVIDERS.filter((p) => !features || features[p]);
   const [providers, setProviders] = useState<RemoteProvider[]>(enabled);
@@ -489,7 +490,18 @@ function RemoteResults({ q }: { q: string }) {
                         {g.primary.artist}
                       </Link>
                     ) : (
-                      <span dir="auto">{g.primary.artist}</span>
+                      <button
+                        type="button"
+                        dir="auto"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          void openArtistByName(g.primary.provider, g.primary.artist, navigate);
+                        }}
+                        className="hover:text-white hover:underline"
+                      >
+                        {g.primary.artist}
+                      </button>
                     )}
                     {g.primary.year ? ` · ${g.primary.year}` : ""}
                     {g.all.length > 1 ? ` · ${g.all.length} sources` : ""}

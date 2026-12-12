@@ -1,6 +1,7 @@
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { Check, Download, ExternalLink, MoreHorizontal, Play } from "lucide-react";
-import type { RemoteAlbum, RemoteArtist, RemoteTrack } from "@/api/types";
+import type { RemoteAlbum, RemoteArtist, RemoteProvider, RemoteTrack } from "@/api/types";
+import { api } from "@/api/endpoints";
 import { formatDuration, providerLabel } from "@/lib/format";
 import { playRemote } from "@/lib/playback";
 import { cn } from "@/lib/utils";
@@ -17,6 +18,55 @@ export function remoteAlbumPath(a: Pick<RemoteAlbum, "provider" | "id">): string
 }
 export function remoteArtistPath(a: Pick<RemoteArtist, "provider" | "id">): string {
   return `/remote/${a.provider}/artists/${encodeURIComponent(a.id)}`;
+}
+
+const artistKey = (s: string) => s.normalize("NFKC").toLocaleLowerCase().replace(/\s+/g, " ").trim();
+
+/**
+ * Open an artist known only by name from a remote track: the library artist if there is one,
+ * else the artist's page on the track's provider, else a search for the name.
+ */
+export async function openArtistByName(provider: RemoteProvider, name: string, navigate: (to: string) => void): Promise<void> {
+  const key = artistKey(name);
+  try {
+    const lib = await api.search.suggest(name, 8);
+    const hit = lib.find((s) => s.kind === "artist" && artistKey(s.label) === key);
+    if (hit) return navigate(`/artists/${hit.id}`);
+    const res = await api.remote.search({ q: name, providers: provider, kinds: "artist", limit: 5 });
+    const a = res.results.flatMap((r) => r.artists).find((x) => artistKey(x.name) === key);
+    if (a) return navigate(a.library_artist_id ? `/artists/${a.library_artist_id}` : remoteArtistPath(a));
+  } catch {
+    // Fall through to a search.
+  }
+  navigate(`/search?q=${encodeURIComponent(name)}`);
+}
+
+/** A remote track's artists, each opening that artist (see {@link openArtistByName}). */
+export function RemoteArtistLinks({ t }: { t: RemoteTrack }) {
+  const navigate = useNavigate();
+  const names = t.artists.length > 0 ? t.artists : t.artist ? [t.artist] : [];
+  // One credited artist: keep the display credit ("A feat. B" reads as the source wrote it).
+  const shown = names.length <= 1 ? [t.artist || names[0] || ""] : names;
+  return (
+    <>
+      {shown.map((n, i) => (
+        <span key={`${n}-${i}`}>
+          {i > 0 && ", "}
+          <button
+            type="button"
+            dir="auto"
+            onClick={(e) => {
+              e.stopPropagation();
+              void openArtistByName(t.provider, names.length <= 1 ? names[0] ?? n : n, navigate);
+            }}
+            className="hover:text-white hover:underline"
+          >
+            {n}
+          </button>
+        </span>
+      ))}
+    </>
+  );
 }
 
 export function RemoteTrackRow({
@@ -80,7 +130,7 @@ export function RemoteTrackRow({
           {t.title}
         </div>
         <div className="truncate text-xs text-muted">
-          <span dir="auto">{t.artist}</span>
+          <RemoteArtistLinks t={t} />
           {t.album && (
             <>
               {" · "}
