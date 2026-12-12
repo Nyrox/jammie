@@ -471,32 +471,45 @@ pub fn search(c: &Connection, raw: &str, types: Option<&str>, limit: usize) -> R
 /// Fast type-ahead suggestions.
 pub fn suggest(c: &Connection, raw: &str, limit: usize) -> Result<Vec<Suggestion>> {
     let res = search(c, raw, Some("artist,album,track,genre,tag,playlist"), 4)?;
-    let mut out = Vec::new();
-    for a in res.artists {
-        out.push(Suggestion { kind: EntityType::Artist, id: a.id, label: a.name, sublabel: Some("Artist".into()), image: a.image });
-    }
-    for a in res.albums {
-        out.push(Suggestion { kind: EntityType::Album, id: a.id, label: a.title, sublabel: Some(a.artist_credit), image: a.cover });
-    }
-    for t in res.tracks {
-        out.push(Suggestion { kind: EntityType::Track, id: t.id, label: t.title, sublabel: Some(t.artist_credit), image: t.cover });
-    }
-    for g in res.genres.into_iter().take(2) {
-        out.push(Suggestion { kind: EntityType::Genre, id: g.id, label: g.name, sublabel: Some("Genre".into()), image: None });
-    }
-    for t in res.tags.into_iter().take(2) {
-        out.push(Suggestion { kind: EntityType::Tag, id: t.id, label: t.name, sublabel: Some("Tag".into()), image: None });
-    }
-    for p in res.playlists.into_iter().take(2) {
-        out.push(Suggestion { kind: EntityType::Playlist, id: p.id, label: p.name, sublabel: Some("Playlist".into()), image: p.covers.first().cloned() });
-    }
-    // Put the top hit first.
-    if let Some(top) = res.top {
-        if let Some(pos) = out.iter().position(|s| s.id == top.id) {
-            let s = out.remove(pos);
-            out.insert(0, s);
+    let mut groups: Vec<Vec<Suggestion>> = vec![
+        res.artists.into_iter().map(|a| Suggestion { kind: EntityType::Artist, id: a.id, label: a.name, sublabel: Some("Artist".into()), image: a.image }).collect(),
+        res.albums.into_iter().map(|a| Suggestion { kind: EntityType::Album, id: a.id, label: a.title, sublabel: Some(a.artist_credit), image: a.cover }).collect(),
+        res.tracks.into_iter().map(|t| Suggestion { kind: EntityType::Track, id: t.id, label: t.title, sublabel: Some(t.artist_credit), image: t.cover }).collect(),
+        res.genres.into_iter().take(2).map(|g| Suggestion { kind: EntityType::Genre, id: g.id, label: g.name, sublabel: Some("Genre".into()), image: None }).collect(),
+        res.tags.into_iter().take(2).map(|t| Suggestion { kind: EntityType::Tag, id: t.id, label: t.name, sublabel: Some("Tag".into()), image: None }).collect(),
+        res.playlists
+            .into_iter()
+            .take(2)
+            .map(|p| Suggestion { kind: EntityType::Playlist, id: p.id, label: p.name, sublabel: Some("Playlist".into()), image: p.covers.first().cloned() })
+            .collect(),
+    ];
+    // Share the slots round-robin so a word that also matches many tagged artists, albums and
+    // songs ("hyperpop") still offers the genre itself; then list kinds in their usual order.
+    let mut keep = vec![0usize; groups.len()];
+    let mut left = limit;
+    while left > 0 {
+        let mut took = false;
+        for (g, n) in groups.iter().zip(keep.iter_mut()) {
+            if left > 0 && *n < g.len() {
+                *n += 1;
+                left -= 1;
+                took = true;
+            }
+        }
+        if !took {
+            break;
         }
     }
-    out.truncate(limit);
+    for (g, n) in groups.iter_mut().zip(&keep) {
+        g.truncate(*n);
+    }
+    let mut out: Vec<Suggestion> = groups.into_iter().flatten().collect();
+    // Put the top hit first.
+    if let Some(top) = res.top
+        && let Some(pos) = out.iter().position(|s| s.id == top.id)
+    {
+        let s = out.remove(pos);
+        out.insert(0, s);
+    }
     Ok(out)
 }

@@ -642,11 +642,23 @@ pub fn local(c: &Connection, req: &RadioRequest) -> Result<LocalRadio> {
         .filter_map(|(id, (score, reasons))| by_id.remove(id).map(|t| RadioTrack { track: Some(t), remote: None, score, reasons }))
         .collect();
 
-    // Similar artists outside the library, for optional remote suggestions.
+    // Similar artists outside the library, for optional remote suggestions: those of the seed
+    // artists, or, for seeds without artists (genres, tags), of the artists this radio picked most.
     let mut remote_artists = Vec::new();
-    if req.include_remote.unwrap_or(false) && !p.seed_artists.is_empty() {
+    let anchors: Vec<String> = if !p.seed_artists.is_empty() {
+        p.seed_artists.iter().cloned().collect()
+    } else {
+        let mut count: HashMap<&str, usize> = HashMap::new();
+        for a in tracks.iter().filter_map(|t| t.track.as_ref()).flat_map(|t| t.artists.iter().filter_map(|a| a.id.as_deref())) {
+            *count.entry(a).or_default() += 1;
+        }
+        let mut by_count: Vec<(&str, usize)> = count.into_iter().collect();
+        by_count.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+        by_count.into_iter().take(6).map(|(a, _)| a.to_string()).collect()
+    };
+    if req.include_remote.unwrap_or(false) && !anchors.is_empty() {
         let mut ps = Params::new();
-        let list = ps.push_list(p.seed_artists.iter().cloned());
+        let list = ps.push_list(anchors.iter().cloned());
         let mut st = c.prepare(&format!(
             "SELECT s.other_name, MAX(s.score), a.name FROM artist_similarity s JOIN artists a ON a.id = s.artist_id
              WHERE s.artist_id IN ({list}) AND s.other_artist_id IS NULL
