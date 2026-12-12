@@ -345,3 +345,53 @@ fn provider_covers_are_replaceable() {
     assert_eq!(replaceable_cover_origin("bandcamp"), THUMBNAIL_ORIGIN);
     assert_eq!(replaceable_cover_origin("jellyfin"), THUMBNAIL_ORIGIN);
 }
+
+/// An import interrupted mid-album (pod restart) never reached `finish()`, so the album it
+/// created was never enriched. The resumed run sees the album as existing, not new; `finish()`
+/// must still schedule it — but not albums that were already enriched.
+#[tokio::test]
+async fn interrupted_import_still_enriches_the_album() {
+    if !have_ffmpeg() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let s = state(root).await;
+    let meta = |t: &'static str, n: &'static str| [("artist", "Múm"), ("album", "Finally We Are No One"), ("title", t), ("track", n)];
+    let one = root.join("in").join("01.flac");
+    let two = root.join("in").join("02.flac");
+    assert!(tone(&one, 440, &meta("Sleep/Swim", "1"), &["-c:a", "flac"]));
+    assert!(tone(&two, 550, &meta("Green Grass of Tunnel", "2"), &["-c:a", "flac"]));
+    let enrich_jobs = || q_i64(&s, "SELECT COUNT(*) FROM jobs WHERE kind = 'enrich.album'");
+
+    // First run: one track in, then the process dies (no finish()).
+    let first = ImportSession::new(&s, "upload", "run-1");
+    let p1 = first.import(&one, None).await.unwrap();
+    assert!(p1.new_album);
+    drop(first);
+    assert_eq!(enrich_jobs().await, 0, "nothing scheduled before finish()");
+
+    // Resumed run: the first track is a duplicate, the second lands on the existing album.
+    let resumed = ImportSession::new(&s, "upload", "run-2");
+    assert!(resumed.import(&one, None).await.unwrap().duplicate);
+    let p2 = resumed.import(&two, None).await.unwrap();
+    assert!(!p2.new_album && p2.album_id == p1.album_id);
+    assert!(resumed.finish().await.is_empty(), "no album is new in the resumed run");
+    assert_eq!(enrich_jobs().await, 1, "the pending album is enriched anyway");
+
+    // Jellyfin-style resume: every track was already imported and is only touched.
+    s.db.write(|tx| Ok(tx.execute("DELETE FROM jobs", [])?)).await.unwrap();
+    let touched = ImportSession::new(&s, "jellyfin", "run-3");
+    touched.touch(&p1.album_id);
+    touched.finish().await;
+    assert_eq!(enrich_jobs().await, 1, "touched pending album is enriched");
+
+    // Albums that were enriched before are not re-identified by a re-import.
+    s.db.write(|tx| Ok(tx.execute("DELETE FROM jobs", [])?)).await.unwrap();
+    let id = p1.album_id.clone();
+    s.db.write(move |tx| Ok(tx.execute("UPDATE albums SET metadata_state = 'unmatched' WHERE id = ?1", [id])?)).await.unwrap();
+    let again = ImportSession::new(&s, "upload", "run-4");
+    assert!(again.import(&two, None).await.unwrap().duplicate);
+    again.finish().await;
+    assert_eq!(enrich_jobs().await, 0, "already-enriched album left alone");
+}

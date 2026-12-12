@@ -149,6 +149,9 @@ pub struct ImportSession {
     origin: String,
     batch: String,
     new_albums: Mutex<Vec<String>>,
+    /// Every album this session placed a track on, including tracks that were already in the
+    /// library (see [`ImportSession::touch`]).
+    touched: Mutex<HashSet<String>>,
     /// Albums known to have a cover.
     covered: Mutex<HashSet<String>>,
     /// Best cover image found next to audio files, per directory.
@@ -164,6 +167,7 @@ impl ImportSession {
             origin: origin.to_string(),
             batch: batch.to_string(),
             new_albums: Mutex::new(Vec::new()),
+            touched: Mutex::new(HashSet::new()),
             covered: Mutex::new(HashSet::new()),
             dir_covers: tokio::sync::Mutex::new(HashMap::new()),
             analyse: true,
@@ -179,10 +183,46 @@ impl ImportSession {
         self.new_albums.lock().unwrap().clone()
     }
 
-    /// Schedule metadata enrichment once per album created in this session.
+    /// Record that a track of `album_id` is part of this import even though it was not placed by
+    /// [`ImportSession::import`] (e.g. a Jellyfin item already imported by an earlier run).
+    pub fn touch(&self, album_id: &str) {
+        self.touched.lock().unwrap().insert(album_id.to_string());
+    }
+
+    /// Schedule metadata enrichment once per album created in this session — after all of its
+    /// tracks are in, because identification matches the whole tracklist.
+    ///
+    /// Also covers albums this session only added to (or found complete) that were never
+    /// enriched: an import interrupted mid-album (pod restart, crash) created the album but died
+    /// before reaching this point, and the resumed run sees it as existing, not new. Albums that
+    /// were enriched before (matched, unmatched, review, manual) are left alone so re-running an
+    /// import doesn't re-identify the whole library.
     pub async fn finish(self) -> Vec<String> {
         let albums = self.new_albums();
-        for a in &albums {
+        let others: Vec<String> = {
+            let touched = self.touched.lock().unwrap();
+            touched.iter().filter(|a| !albums.contains(a)).cloned().collect()
+        };
+        let mut pending = Vec::new();
+        for chunk in others.chunks(500) {
+            let ids = chunk.to_vec();
+            let found = self
+                .state
+                .db
+                .read(move |c| {
+                    let mut p = jammie_core::db::util::Params::new();
+                    let list = p.push_list(ids);
+                    let mut st = c.prepare(&format!("SELECT id FROM albums WHERE metadata_state = 'pending' AND id IN ({list})"))?;
+                    let rows = st.query_map(&p.as_params()[..], |r| r.get::<_, String>(0))?;
+                    Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
+                })
+                .await;
+            match found {
+                Ok(f) => pending.extend(f),
+                Err(e) => tracing::warn!(error = %e, "could not look up albums pending enrichment"),
+            }
+        }
+        for a in albums.iter().chain(&pending) {
             crate::enrich::schedule_album(&self.state, a, false).await;
         }
         albums
@@ -389,6 +429,7 @@ impl ImportSession {
                 na.push(placed.album_id.clone());
             }
         }
+        self.touch(&placed.album_id);
         self.ensure_cover(&placed.album_id, orig_path, pictures, h).await;
         Ok(placed)
     }

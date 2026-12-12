@@ -602,6 +602,8 @@ pub async fn job_album(ctx: JobCtx) -> Result<Option<Value>> {
         let hints = hints_for(t, client.base(), job.import_play_counts, job.import_favorites);
         let res: Result<super::Placed> = async {
             if let Some((track_id, album_id)) = imported_track(&s, &t.id).await? {
+                // Imported by an earlier, interrupted run: finish() must still see the album.
+                session.touch(&album_id);
                 let placed = super::Placed { album_id, track_id, duplicate: true, ..Default::default() };
                 let (p, h) = (placed.clone(), hints.clone());
                 s.db.write(move |tx| file::apply_extras(tx, &p, &h, "jellyfin")).await?;
