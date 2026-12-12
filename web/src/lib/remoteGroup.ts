@@ -1,13 +1,21 @@
 // Collapse the same song / album found on several providers into one result.
 import type { RemoteAlbum, RemoteProvider, RemoteTrack } from "@/api/types";
 
-const NOISE = /[([{【]([^)\]}】]*(official|video|audio|lyric|lyrics|visuali[sz]er|hd|hq|4k|mv|m\/v|full album|explicit|topic)[^)\]}】]*)[)\]}】]/giu;
+// Bracketed parts of a title: "(Official Video)", "[HD]", "【MV】".
+const BRACKETED = /[([{【][^)\]}】]*[)\]}】]/gu;
+// Whole words only (letters/digits around a keyword don't count): "hd" must not match the end of
+// "sheshsheshsehsehd", nor "mv" the start of "Mvula".
+const word = (alts: string) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${alts})(?![\\p{L}\\p{N}])`, "iu");
+const NOISE_WORD = word("official|video|audio|lyrics?|visuali[sz]er|hd|hq|4k|mv|m/v|full album|explicit|topic");
+// A bracket naming another version is part of the title even next to a noise word:
+// "(Official Remix)" is not the original song.
+const VERSION_WORD = word("remix|mix|edit|live|cover|acoustic|instrumental|version|rework|bootleg|flip|vip|demo|sped up|slowed|nightcore|reverb");
 
 export function normalizeTitle(s: string): string {
   return s
     .normalize("NFKC")
     .toLocaleLowerCase()
-    .replace(NOISE, " ")
+    .replace(BRACKETED, (b) => (NOISE_WORD.test(b) && !VERSION_WORD.test(b) ? " " : b))
     .replace(/\s+-\s+topic$/u, "")
     .replace(/vevo$/u, "")
     .replace(/[\p{P}\p{S}]+/gu, " ")

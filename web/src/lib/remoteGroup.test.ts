@@ -31,6 +31,17 @@ describe("normalizeTitle", () => {
     expect(normalizeTitle("夜に駆ける【Official Music Video】")).toBe("夜に駆ける");
     expect(normalizeTitle("Кино — Группа крови")).toBe("кино группа крови");
   });
+  it("matches noise words only as whole words", () => {
+    // "…sehd" ends in "hd", "Mvula" starts with "mv": neither bracket is noise.
+    expect(normalizeTitle("money machine (sheshsheshsehsehd Remix)")).toBe("money machine sheshsheshsehsehd remix");
+    expect(normalizeTitle("Song (Mvula Remix)")).toBe("song mvula remix");
+    expect(normalizeTitle("Song [HD]")).toBe("song");
+    expect(normalizeTitle("Song (Lyrics)")).toBe("song");
+  });
+  it("keeps brackets that name another version", () => {
+    expect(normalizeTitle("Song (Official Remix)")).toBe("song official remix");
+    expect(normalizeTitle("Song (Live Video)")).toBe("song live video");
+  });
 });
 
 describe("groupTracks", () => {
@@ -43,6 +54,14 @@ describe("groupTracks", () => {
     expect(g).toHaveLength(1);
     expect(g[0].primary.provider).toBe("bandcamp");
     expect(g[0].all.map((x) => x.provider)).toEqual(["bandcamp", "youtube", "spotify"]);
+  });
+  it("keeps a remix apart from the original when the remix has no duration", () => {
+    const g = groupTracks([
+      t({ provider: "youtube", title: "money machine", artist: "100 gecs", artists: ["100 gecs", "Laura Les", "Dylan Brady"], duration_ms: 115_000 }),
+      t({ provider: "bandcamp", title: "money machine (sheshsheshsehsehd Remix)", artist: "100 gecs", artists: ["100 gecs"], duration_ms: null }),
+    ]);
+    expect(g).toHaveLength(2);
+    expect(g[0].primary.title).toBe("money machine");
   });
   it("keeps different durations apart (live vs studio)", () => {
     const g = groupTracks([

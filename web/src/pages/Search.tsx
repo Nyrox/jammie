@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Download, Globe, Library, Link2, Play, Search as SearchIcon, X } from "lucide-react";
 import { api, type ParsedUrlPreview } from "@/api/endpoints";
 import { qk } from "@/api/queryClient";
 import type { RemoteProvider, SearchResponse } from "@/api/types";
-import { describeFilter, removeParsedFilter, FILTER_FIELDS } from "@/lib/query";
+import { describeFilter, freeText, removeParsedFilter, FILTER_FIELDS } from "@/lib/query";
 import { groupAlbums, groupTracks } from "@/lib/remoteGroup";
 import { playRemote } from "@/lib/playback";
 import { providerLabel } from "@/lib/format";
@@ -43,15 +43,21 @@ const isUrl = (s: string) => /^https?:\/\/\S+$/i.test(s.trim());
 export function SearchPage() {
   const [params, setParams] = useSearchParams();
   const q = params.get("q") ?? "";
-  const tab = (params.get("tab") as Tab | null) ?? "library";
+  // No `tab` = search everywhere; `tab=library` / `tab=remote` = only that one.
+  const tab = params.get("tab") as Tab | null;
+  const showLibrary = tab !== "remote";
+  const showOnline = tab !== "library";
   const offline = useOffline();
-  const setTab = (t: Tab) =>
+  const setScope = (library: boolean, online: boolean) =>
     setParams((p) => {
       const n = new URLSearchParams(p);
-      if (t === "library") n.delete("tab");
-      else n.set("tab", t);
+      if (library && online) n.delete("tab");
+      else n.set("tab", library ? "library" : "remote");
       return n;
     });
+  // Each toggle switches its side off or on; at least one side always stays on.
+  const toggleLibrary = () => (showLibrary ? showOnline && setScope(false, true) : setScope(true, true));
+  const toggleOnline = () => (showOnline ? showLibrary && setScope(true, false) : setScope(true, true));
   const setQ = (v: string) =>
     setParams((p) => {
       const n = new URLSearchParams(p);
@@ -71,25 +77,64 @@ export function SearchPage() {
     <div>
       <div className="mb-6 flex flex-wrap items-center gap-3">
         <h1 className="text-3xl font-extrabold tracking-tight">Search</h1>
-        <Tabs<Tab>
-          value={tab}
-          onChange={setTab}
-          tabs={[
-            { value: "library", label: <span className="inline-flex items-center gap-1.5"><Library className="size-3.5" /> Library</span> },
-            { value: "remote", label: <span className="inline-flex items-center gap-1.5"><Globe className="size-3.5" /> Online</span> },
-          ]}
-        />
+        <div className="flex items-center gap-2" role="group" aria-label="Where to search">
+          <ScopeToggle active={showLibrary} onClick={toggleLibrary} icon={<Library className="size-3.5" />} label="Library" />
+          <ScopeToggle active={showOnline} onClick={toggleOnline} icon={<Globe className="size-3.5" />} label="Online" />
+        </div>
       </div>
       {isUrl(q) && !offline ? (
         <UrlPreview url={q.trim()} />
       ) : !q.trim() ? (
         <SearchHome onPick={setQ} />
-      ) : tab === "remote" ? (
+      ) : !showLibrary ? (
         offline ? <Empty title="Online search needs a connection" /> : <RemoteResults q={q} />
       ) : offline ? (
         <OfflineResults q={q} />
+      ) : showOnline ? (
+        <EverywhereResults q={q} setQ={setQ} />
       ) : (
         <LocalResults q={q} setQ={setQ} />
+      )}
+    </div>
+  );
+}
+
+function ScopeToggle({ active, onClick, icon, label }: { active: boolean; onClick: () => void; icon: ReactNode; label: string }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      title={active ? `Don't search ${label.toLowerCase()}` : `Also search ${label.toLowerCase()}`}
+      className={cn(
+        "inline-flex h-8 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition",
+        active ? "border-accent bg-accent-soft text-white" : "border-line bg-white/5 text-muted hover:bg-white/10 hover:text-white",
+      )}
+    >
+      {icon} {label}
+    </button>
+  );
+}
+
+/** Library results first, then online. Field filters (genre:, year:…) only mean something in the
+ *  library, so online gets the free-text part, and is skipped when there is none. */
+function EverywhereResults({ q, setQ }: { q: string; setQ: (v: string) => void }) {
+  const text = freeText(q).trim();
+  return (
+    <div className="space-y-10">
+      <div>
+        <h2 className="mb-4 flex items-center gap-2 text-xs font-semibold tracking-wider text-muted uppercase">
+          <Library className="size-3.5" /> In your library
+        </h2>
+        <LocalResults q={q} setQ={setQ} withOnline />
+      </div>
+      {text && (
+        <div>
+          <h2 className="mb-4 flex items-center gap-2 text-xs font-semibold tracking-wider text-muted uppercase">
+            <Globe className="size-3.5" /> Online
+          </h2>
+          <RemoteResults q={text} />
+        </div>
       )}
     </div>
   );
@@ -167,7 +212,7 @@ function SearchHome({ onPick }: { onPick: (q: string) => void }) {
   );
 }
 
-function LocalResults({ q, setQ }: { q: string; setQ: (v: string) => void }) {
+function LocalResults({ q, setQ, withOnline = false }: { q: string; setQ: (v: string) => void; withOnline?: boolean }) {
   const r = useQuery({ queryKey: qk.search(q), queryFn: ({ signal }) => api.search.local({ q, limit: 30 }, signal), placeholderData: (prev) => prev });
   if (r.isPending) return <Loading />;
   if (r.isError) return <ErrorState error={r.error} retry={() => void r.refetch()} />;
@@ -176,7 +221,9 @@ function LocalResults({ q, setQ }: { q: string; setQ: (v: string) => void }) {
   return (
     <div className={cn(r.isFetching && "opacity-70 transition-opacity")}>
       <QueryChips d={d} q={q} setQ={setQ} />
-      {nothing ? (
+      {nothing && withOnline ? (
+        <p className="text-sm text-muted">No matches in your library.</p>
+      ) : nothing ? (
         <Empty icon={<SearchIcon className="size-10" />} title="No matches in your library" action={
             <LinkButton to={`/search?tab=remote&q=${encodeURIComponent(q)}`} icon={<Globe className="size-4" />}>
               Search online
@@ -237,10 +284,15 @@ function LocalResults({ q, setQ }: { q: string; setQ: (v: string) => void }) {
           )}
           <p className="text-xs text-faint">
             {d.fuzzy ? "No exact matches — showing similar results. " : ""}
-            {d.took_ms} ms ·{" "}
-            <Link to={`/search?tab=remote&q=${encodeURIComponent(q)}`} className="hover:underline">
-              Search online instead
-            </Link>
+            {d.took_ms} ms
+            {!withOnline && (
+              <>
+                {" · "}
+                <Link to={`/search?tab=remote&q=${encodeURIComponent(q)}`} className="hover:underline">
+                  Search online instead
+                </Link>
+              </>
+            )}
           </p>
         </>
       )}

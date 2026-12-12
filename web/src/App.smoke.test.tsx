@@ -253,6 +253,15 @@ describe("app smoke", () => {
     expect(text).toContain("Understood as");
     expect(text).toContain("genre:shoegaze");
     expect(text).toContain("Top result");
+    // Library and online by default; online gets only the free text (no genre: filter).
+    expect(text).toContain("In your library");
+    expect(container.querySelector('[aria-label="Where to search"]')?.querySelectorAll('[aria-pressed="true"]')).toHaveLength(2);
+  });
+
+  it("searches only the library or only online when asked", async () => {
+    await render("/search?tab=library&q=kino");
+    expect(container.textContent).not.toContain("In your library");
+    expect(container.querySelector('[aria-label="Where to search"]')?.querySelectorAll('[aria-pressed="true"]')).toHaveLength(1);
   });
 
   it("renders the albums list", async () => {
