@@ -226,6 +226,75 @@ pub fn load(c: &Connection, table: &str, key: &str, owner_id: &str) -> Result<Ve
         .collect::<Result<_, _>>()?)
 }
 
+/// Credits of an album or track, in order (`table`: album_artists / track_artists).
+fn current_credits(c: &Connection, table: &str, key: &str, owner: &str) -> Result<Vec<(String, Credit)>> {
+    let mut st = c.prepare(&format!(
+        "SELECT a.id, a.name, a.mbid, x.join_phrase, x.role FROM {table} x JOIN artists a ON a.id = x.artist_id WHERE x.{key} = ?1 ORDER BY x.position"
+    ))?;
+    let rows = st.query_map([owner], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            Credit { name: r.get(1)?, mbid: r.get(2)?, join_phrase: r.get::<_, Option<String>>(3)?.unwrap_or_default(), featured: r.get::<_, String>(4)? == "featured", ..Default::default() },
+        ))
+    })?;
+    Ok(rows.collect::<std::result::Result<_, _>>()?)
+}
+
+/// Repair artists created before credits were split on the full-width comma: every album and
+/// track crediting "A， B" credits A and B instead, and the joined artist is folded away (without
+/// handing its name or MusicBrainz id, which may belong to only one of them, to anyone).
+/// Returns the albums whose credits changed (to identify them again).
+pub fn repair_joined_artists(c: &Connection) -> Result<Vec<String>> {
+    let joined: Vec<(String, String)> = {
+        let mut st = c.prepare("SELECT id, name FROM artists WHERE instr(name, '，') > 0")?;
+        st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<std::result::Result<_, _>>()?
+    };
+    let mut albums_changed: Vec<String> = Vec::new();
+    for (artist_id, name) in joined {
+        let parts: Vec<String> = name.split(FULLWIDTH_COMMA).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+        if parts.len() < 2 {
+            continue;
+        }
+        for (table, key, owner_table) in [("track_artists", "track_id", "tracks"), ("album_artists", "album_id", "albums")] {
+            let owners: Vec<String> = {
+                let mut st = c.prepare(&format!("SELECT DISTINCT {key} FROM {table} WHERE artist_id = ?1"))?;
+                st.query_map([&artist_id], |r| r.get(0))?.collect::<std::result::Result<_, _>>()?
+            };
+            for owner in owners {
+                let new: Vec<Credit> = current_credits(c, table, key, &owner)?
+                    .into_iter()
+                    .flat_map(|(id, cr)| {
+                        if id == artist_id {
+                            parts.iter().map(|p| Credit { name: p.clone(), featured: cr.featured, ..Default::default() }).collect::<Vec<_>>()
+                        } else {
+                            vec![cr]
+                        }
+                    })
+                    .collect();
+                if owner_table == "tracks" {
+                    set_track_credits(c, &owner, &new)?;
+                } else {
+                    set_album_credits(c, &owner, &new)?;
+                    albums_changed.push(owner.clone());
+                }
+                c.execute(&format!("UPDATE {owner_table} SET artist_credit = ?1, updated_at = ?2 WHERE id = ?3"), params![credit_string(&new), time::now_ms(), owner])?;
+            }
+        }
+        // Nothing credits it now; move whatever else hangs off it to the first artist.
+        c.execute("UPDATE artists SET mbid = NULL, aliases = '[]' WHERE id = ?1", [&artist_id])?;
+        let into = find_or_create_artist(c, &Credit::named(parts[0].clone()))?;
+        crate::library::merge::merge_artists(c, &into, std::slice::from_ref(&artist_id))?;
+        let aliases: String = c.query_row("SELECT aliases FROM artists WHERE id = ?1", [&into], |r| r.get(0))?;
+        let mut list: Vec<String> = serde_json::from_str(&aliases).unwrap_or_default();
+        list.retain(|a| a != &name);
+        c.execute("UPDATE artists SET aliases = ?1 WHERE id = ?2", params![serde_json::to_string(&list)?, into])?;
+        tracing::info!(artist = %name, into = ?parts, "split a joined artist credit");
+    }
+    albums_changed.sort();
+    albums_changed.dedup();
+    Ok(albums_changed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -250,6 +319,48 @@ mod tests {
         assert!(!c[0].featured && c[1].featured);
         let c = credits_from_tags(None, &[], &[]);
         assert_eq!(c[0].name, "Unknown Artist");
+    }
+
+    #[tokio::test]
+    async fn joined_artists_are_split_in_place() {
+        let (_d, db) = crate::enrich::testutil::db().await;
+        db.write(|tx| {
+            let now = time::now_ms();
+            let album = ids::new_id();
+            let track = ids::new_id();
+            tx.execute(
+                "INSERT INTO albums (id, title, title_fold, sort_key, artist_credit, added_at, created_at, updated_at) VALUES (?1, 'Heroin', 'heroin', 'heroin', 'x', ?2, ?2, ?2)",
+                params![album, now],
+            )?;
+            tx.execute(
+                "INSERT INTO tracks (id, album_id, disc_number, track_number, title, title_fold, sort_key, artist_credit, song_group, added_at, created_at, updated_at)
+                 VALUES (?1, ?2, 1, 1, 'Heroin', 'heroin', 'heroin', 'x', ?1, ?3, ?3, ?3)",
+                params![track, album, now],
+            )?;
+            // As ingested before the fix, with a MusicBrainz id adopted from a match.
+            let joined = Credit { name: "The Velvet Underground， Nico".into(), mbid: Some("37c61bf2-5fb1-47ae-9605-80025d956958".into()), ..Default::default() };
+            set_album_credits(tx, &album, std::slice::from_ref(&joined))?;
+            set_track_credits(tx, &track, &[joined])?;
+
+            assert_eq!(repair_joined_artists(tx)?, vec![album.clone()]);
+            let names = |table: &str, key: &str, owner: &str| -> Vec<String> {
+                current_credits(tx, table, key, owner).unwrap().into_iter().map(|(_, c)| c.name).collect()
+            };
+            assert_eq!(names("album_artists", "album_id", &album), ["The Velvet Underground", "Nico"]);
+            assert_eq!(names("track_artists", "track_id", &track), ["The Velvet Underground", "Nico"]);
+            let credit: String = tx.query_row("SELECT artist_credit FROM tracks WHERE id = ?1", [&track], |r| r.get(0))?;
+            assert_eq!(credit, "The Velvet Underground & Nico");
+            let left: i64 = tx.query_row("SELECT COUNT(*) FROM artists WHERE instr(name, '，') > 0", [], |r| r.get(0))?;
+            assert_eq!(left, 0);
+            let (mbid, aliases): (Option<String>, String) =
+                tx.query_row("SELECT mbid, aliases FROM artists WHERE name = 'The Velvet Underground'", [], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            assert_eq!(mbid, None, "Nico's id must not end up on The Velvet Underground");
+            assert!(!aliases.contains('，'));
+            assert!(repair_joined_artists(tx)?.is_empty(), "idempotent");
+            Ok(())
+        })
+        .await
+        .unwrap();
     }
 
     #[test]

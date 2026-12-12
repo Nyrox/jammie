@@ -50,14 +50,15 @@ async fn open_db(cfg: &Config, storage: &Storage) -> anyhow::Result<Db> {
 pub async fn build_state(cfg: Config) -> anyhow::Result<AppState> {
     let storage = Storage::from_config(&cfg).context("configuring storage")?;
     let db = open_db(&cfg, &storage).await?;
-    db.write(|tx| {
-        let n = crate::library::genres::seed_builtin(tx)?;
-        if n > 0 {
-            tracing::info!(genres = n, "seeded genre taxonomy");
-        }
-        Ok(())
-    })
-    .await?;
+    let repaired = db
+        .write(|tx| {
+            let n = crate::library::genres::seed_builtin(tx)?;
+            if n > 0 {
+                tracing::info!(genres = n, "seeded genre taxonomy");
+            }
+            crate::library::credits::repair_joined_artists(tx)
+        })
+        .await?;
     let settings = SettingsStore::load(db.clone()).await?;
     let cache = DiskCache::new(cfg.cache_dir.clone(), cfg.cache_max_bytes)?;
     let media = MediaTools::new(cfg.ffmpeg.clone(), cfg.ffprobe.clone());
@@ -87,6 +88,12 @@ pub async fn build_state(cfg: Config) -> anyhow::Result<AppState> {
         started_at: time::now_ms(),
     });
     refresh_tools(&state).await;
+    // Albums whose joined artist credits were just split: identify them again with the real artists.
+    for album in repaired {
+        if let Err(e) = crate::enrich::enqueue_album(&state, &album, true, false).await {
+            tracing::warn!(album = %album, error = %e, "could not queue identification after splitting credits");
+        }
+    }
     Ok(state)
 }
 
