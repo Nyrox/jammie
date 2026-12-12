@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { ReactNode } from "react";
-import type { AlbumSummary, ArtistSummary, EntityType, RemoteTrack, TrackSummary } from "@/api/types";
+import type { AlbumSummary, ArtistSummary, EntityType, RemoteTrack, SortOrder, TrackSummary } from "@/api/types";
 
 export interface MenuItem {
   key?: string;
@@ -63,6 +63,8 @@ interface UiStore {
   albumView: "grid" | "list";
   /** Albums page: include singles (hidden by default; artist pages always show them). */
   albumSingles: boolean;
+  /** Last sort picked on each library list (albums, artists, songs), per device. */
+  listSorts: Record<string, { sort: string; order: SortOrder }>;
   setQueueOpen(v: boolean): void;
   toggleQueue(): void;
   setNowPlaying(v: boolean): void;
@@ -76,6 +78,7 @@ interface UiStore {
   setConfirm(c: ConfirmRequest | null): void;
   setAlbumView(v: "grid" | "list"): void;
   setAlbumSingles(v: boolean): void;
+  setListSort(list: string, sort: string, order: SortOrder): void;
 }
 
 export const useUi = create<UiStore>()(
@@ -93,6 +96,7 @@ export const useUi = create<UiStore>()(
       radioSeed: null,
       albumView: "grid",
       albumSingles: false,
+      listSorts: {},
       setQueueOpen: (v) => set({ queueOpen: v }),
       toggleQueue: () => set({ queueOpen: !get().queueOpen }),
       setNowPlaying: (v) => set({ nowPlayingOpen: v }),
@@ -106,10 +110,11 @@ export const useUi = create<UiStore>()(
       setConfirm: (c) => set({ confirm: c }),
       setAlbumView: (v) => set({ albumView: v }),
       setAlbumSingles: (v) => set({ albumSingles: v }),
+      setListSort: (list, sort, order) => set({ listSorts: { ...get().listSorts, [list]: { sort, order } } }),
     }),
     {
       name: "jammie-ui",
-      partialize: (s) => ({ queueOpen: s.queueOpen, albumView: s.albumView, albumSingles: s.albumSingles }),
+      partialize: (s) => ({ queueOpen: s.queueOpen, albumView: s.albumView, albumSingles: s.albumSingles, listSorts: s.listSorts }),
     },
   ),
 );

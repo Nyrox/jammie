@@ -355,9 +355,9 @@ function SortableRow({
 
 const SMART_SORTS: { value: TrackSort | ""; label: string }[] = [
   { value: "", label: "Default" },
-  { value: "added", label: "Recently added" },
+  { value: "added", label: "Date added" },
   { value: "played", label: "Most played" },
-  { value: "last_played", label: "Recently played" },
+  { value: "last_played", label: "Date played" },
   { value: "rating", label: "Rating" },
   { value: "year", label: "Year" },
   { value: "artist", label: "Artist" },

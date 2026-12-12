@@ -2,6 +2,8 @@ import { useCallback, useMemo, useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
 import type { Page, SortOrder } from "@/api/types";
+import { naturalOrder } from "@/lib/sortOrder";
+import { useUi } from "@/stores/ui";
 
 /** Cursor-paginated list backed by TanStack infinite queries. */
 export function useInfiniteList<T>(
@@ -25,11 +27,18 @@ export function useInfiniteList<T>(
   return { query: q, items, total, loadMore };
 }
 
-/** List state (sort, order, filter, letter) kept in the URL so back/forward restores it. */
-export function useListParams<S extends string>(defaultSort: S, defaultOrder: SortOrder = "asc") {
+/**
+ * List state (sort, order, filter, letter) kept in the URL so back/forward restores it. Without a
+ * sort in the URL the list opens with the last sort picked on it (remembered per device under
+ * `list`), else `defaultSort`; a sort without an order starts in its natural direction.
+ */
+export function useListParams<S extends string>(list: string, defaultSort: S) {
   const [params, setParams] = useSearchParams();
-  const sort = (params.get("sort") as S | null) ?? defaultSort;
-  const order = (params.get("order") as SortOrder | null) ?? defaultOrder;
+  const remembered = useUi((st) => st.listSorts[list]);
+  const urlSort = params.get("sort") as S | null;
+  const sort = urlSort ?? (remembered?.sort as S | undefined) ?? defaultSort;
+  const order =
+    (params.get("order") as SortOrder | null) ?? (!urlSort && remembered?.sort === sort ? remembered.order : naturalOrder(sort));
   const q = params.get("q") ?? "";
   const letter = params.get("letter");
   // Stable random seed per visit so pages of `sort=random` line up.
@@ -57,7 +66,10 @@ export function useListParams<S extends string>(defaultSort: S, defaultOrder: So
     letter,
     seed,
     reshuffle: () => setSeed(Math.floor(Math.random() * 2 ** 31)),
-    setSort: (s: S, o: SortOrder) => update({ sort: s === defaultSort ? null : s, order: o === defaultOrder ? null : o, letter: null }),
+    setSort: (s: S, o: SortOrder) => {
+      useUi.getState().setListSort(list, s, o);
+      update({ sort: s, order: o, letter: null });
+    },
     setQ: (v: string) => update({ q: v || null }),
     setLetter: (l: string | null) => update({ letter: l }),
   };

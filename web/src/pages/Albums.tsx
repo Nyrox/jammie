@@ -27,9 +27,9 @@ const SORTS: { value: AlbumSort; label: string }[] = [
   { value: "title", label: "Title" },
   { value: "artist", label: "Artist" },
   { value: "year", label: "Year" },
-  { value: "added", label: "Recently added" },
+  { value: "added", label: "Date added" },
   { value: "played", label: "Most played" },
-  { value: "last_played", label: "Recently played" },
+  { value: "last_played", label: "Date played" },
   { value: "rating", label: "Rating" },
   { value: "duration", label: "Duration" },
   { value: "complete", label: "Completeness" },
@@ -38,7 +38,7 @@ const SORTS: { value: AlbumSort; label: string }[] = [
 
 export function AlbumsPage() {
   const offline = useOffline();
-  const p = useListParams<AlbumSort>("artist");
+  const p = useListParams<AlbumSort>("albums", "artist");
   const view = useUi((s) => s.albumView);
   const showSingles = useUi((s) => s.albumSingles);
   const q = albumQuery(p.q, showSingles);

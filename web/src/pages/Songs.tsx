@@ -21,9 +21,9 @@ const SORTS: { value: TrackSort; label: string }[] = [
   { value: "artist", label: "Artist" },
   { value: "album", label: "Album" },
   { value: "year", label: "Year" },
-  { value: "added", label: "Recently added" },
+  { value: "added", label: "Date added" },
   { value: "played", label: "Most played" },
-  { value: "last_played", label: "Recently played" },
+  { value: "last_played", label: "Date played" },
   { value: "rating", label: "Rating" },
   { value: "duration", label: "Duration" },
   { value: "random", label: "Random" },
@@ -31,7 +31,7 @@ const SORTS: { value: TrackSort; label: string }[] = [
 
 export function SongsPage() {
   const offline = useOffline();
-  const p = useListParams<TrackSort>("artist");
+  const p = useListParams<TrackSort>("songs", "artist");
   const params = { sort: p.sort, order: p.order, q: p.q || undefined, letter: p.letter ?? undefined, seed: p.sort === "random" ? p.seed : undefined, limit: 200 };
   const list = useInfiniteList(qk.tracks(params), (cursor) => api.tracks.list({ ...params, cursor }), !offline);
   const downloaded = useDownloads((s) => s.downloaded);

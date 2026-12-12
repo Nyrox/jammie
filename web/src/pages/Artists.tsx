@@ -17,17 +17,18 @@ import { plural } from "@/lib/format";
 
 const SORTS: { value: ArtistSort; label: string }[] = [
   { value: "name", label: "Name" },
-  { value: "added", label: "Recently added" },
+  { value: "added", label: "Date added" },
   { value: "played", label: "Most played" },
-  { value: "last_played", label: "Recently played" },
+  { value: "last_played", label: "Date played" },
   { value: "album_count", label: "Album count" },
+  { value: "track_count", label: "Track count" },
   { value: "rating", label: "Rating" },
   { value: "random", label: "Random" },
 ];
 
 export function ArtistsPage() {
   const offline = useOffline();
-  const p = useListParams<ArtistSort>("name");
+  const p = useListParams<ArtistSort>("artists", "name");
   const params = { sort: p.sort, order: p.order, q: p.q || undefined, letter: p.letter ?? undefined, seed: p.sort === "random" ? p.seed : undefined, limit: 120 };
   const list = useInfiniteList(qk.artists(params), (cursor) => api.artists.list({ ...params, cursor }), !offline);
   const letters = useQuery({

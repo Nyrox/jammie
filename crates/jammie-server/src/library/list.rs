@@ -136,6 +136,11 @@ pub fn artists(c: &Connection, lp: &ListParams) -> Result<Page<ArtistSummary>> {
             "(SELECT COUNT(*) FROM album_artists aa2 WHERE aa2.artist_id = ar.id AND aa2.role = 'main') {}, ar.sort_key",
             dir(lp.order, true)
         ),
+        // Same count as the artist's `track_count`: distinct tracks credited to them.
+        "track_count" => format!(
+            "(SELECT COUNT(DISTINCT ta2.track_id) FROM track_artists ta2 WHERE ta2.artist_id = ar.id) {}, ar.sort_key",
+            dir(lp.order, true)
+        ),
         "rating" => format!("ar.rating IS NULL, ar.rating {}, ar.sort_key", dir(lp.order, true)),
         "random" => random_order("ar", lp.seed),
         _ => format!("ar.sort_key {}", dir(lp.order, false)),
@@ -291,5 +296,46 @@ mod tests {
         let (albums_by_completeness, singles) = c.await.unwrap();
         assert_eq!(albums_by_completeness, vec!["full", "half", "streamed", "one of ten"]);
         assert_eq!(singles, vec!["lone song", "remix single", "typed single"]);
+    }
+
+    #[tokio::test]
+    async fn artists_by_track_count() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = crate::app::build_state(crate::api::metadata::tests::config(dir.path())).await.expect("state");
+        s.db.write(|tx| {
+            let now = time::now_ms();
+            for (name, tracks) in [("Few", 1), ("Many", 3), ("Some", 2)] {
+                let (ar, al) = (ids::new_id(), ids::new_id());
+                tx.execute(
+                    "INSERT INTO artists (id, name, name_fold, sort_name, sort_key, created_at, updated_at) VALUES (?1, ?2, ?2, ?2, ?2, ?3, ?3)",
+                    params![ar, name, now],
+                )?;
+                tx.execute(
+                    "INSERT INTO albums (id, title, title_fold, sort_key, artist_credit, added_at, created_at, updated_at) VALUES (?1, ?2, ?2, ?2, ?2, ?3, ?3, ?3)",
+                    params![al, name, now],
+                )?;
+                for i in 0..tracks {
+                    let t = ids::new_id();
+                    tx.execute(
+                        "INSERT INTO tracks (id, album_id, title, title_fold, sort_key, artist_credit, song_group, added_at, created_at, updated_at)
+                         VALUES (?1, ?2, ?3, ?3, ?3, ?4, ?1, ?5, ?5, ?5)",
+                        params![t, al, format!("{name} {i}"), name, now],
+                    )?;
+                    tx.execute("INSERT INTO track_artists (track_id, artist_id) VALUES (?1, ?2)", params![t, ar])?;
+                }
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+        let names = s
+            .db
+            .read(|c| {
+                let lp = ListParams { limit: 10, offset: 0, sort: Some("track_count".into()), order: None, q: None, seed: 1, letter: None };
+                Ok(artists(c, &lp)?.items.into_iter().map(|a| (a.name, a.track_count)).collect::<Vec<_>>())
+            })
+            .await
+            .unwrap();
+        assert_eq!(names, vec![("Many".to_string(), 3), ("Some".to_string(), 2), ("Few".to_string(), 1)]);
     }
 }

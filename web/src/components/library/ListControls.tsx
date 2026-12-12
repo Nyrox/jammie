@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowDownAZ, ArrowUpAZ, Filter, HelpCircle, X } from "lucide-react";
 import type { LetterIndex, SortOrder } from "@/api/types";
 import { FILTER_FIELDS } from "@/lib/query";
+import { naturalOrder } from "@/lib/sortOrder";
 import { cn, debounce } from "@/lib/utils";
 import { Select, TextInput } from "@/components/ui/Inputs";
 import { IconButton } from "@/components/ui/Button";
@@ -20,7 +21,8 @@ export function SortControls<T extends string>({
 }) {
   return (
     <div className="flex items-center gap-1">
-      <Select aria-label="Sort by" value={sort} onChange={(e) => onChange(e.target.value as T, order)} className="w-auto">
+      {/* A newly picked sort starts in its natural direction (dates and counts newest/biggest first). */}
+      <Select aria-label="Sort by" value={sort} onChange={(e) => onChange(e.target.value as T, naturalOrder(e.target.value))} className="w-auto">
         {options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
