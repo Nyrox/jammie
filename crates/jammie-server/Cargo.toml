@@ -43,7 +43,8 @@ tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.7", features = ["fs", "trace", "cors", "compression-gzip", "compression-br", "set-header", "timeout", "catch-panic"] }
 utoipa-axum = "0.3"
 utoipa-scalar = { version = "0.4", features = ["axum"] }
-object_store = { version = "0.14", features = ["aws"] }
+# `aws` minus its aws-lc-rs provider (see reqwest in the workspace manifest).
+object_store = { version = "0.14", features = ["aws-base", "reqwest", "ring"] }
 argon2 = "0.6"
 hmac = "0.13"
 rust-embed = { version = "8", features = ["mime-guess"] }

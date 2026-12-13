@@ -241,7 +241,7 @@ mod tests {
 
     #[tokio::test]
     async fn quick_connect_flow() {
-        let http = reqwest::Client::new();
+        let http = jammie_core::http::build_client("test");
         let oauth = OauthState::new();
         let base = jellyfin(Mock { enabled: true, ..Default::default() }).await;
 
@@ -268,7 +268,7 @@ mod tests {
 
     #[tokio::test]
     async fn quick_connect_disabled_and_legacy_servers() {
-        let http = reqwest::Client::new();
+        let http = jammie_core::http::build_client("test");
         let oauth = OauthState::new();
         let off = jellyfin(Mock::default()).await;
         assert!(matches!(start(&http, &oauth, "d", &off).await, Err(Error::NotConfigured(_))));

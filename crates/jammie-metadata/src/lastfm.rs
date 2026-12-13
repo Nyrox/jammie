@@ -796,7 +796,7 @@ mod tests {
 
     #[test]
     fn auth_url_is_encoded() {
-        let l = LastFm::new(reqwest::Client::new(), ProviderCache::memory_only(), "KEY".into(), Some("s".into()));
+        let l = LastFm::new(jammie_core::http::build_client("test"), ProviderCache::memory_only(), "KEY".into(), Some("s".into()));
         let u = l.auth_url("https://jammie.example/api/v1/integrations/lastfm/callback");
         assert!(u.starts_with("https://www.last.fm/api/auth/?api_key=KEY&cb=https%3A%2F%2Fjammie.example"));
     }

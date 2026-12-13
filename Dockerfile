@@ -24,7 +24,7 @@ RUN pnpm build
 # Server (dependency layer cached with cargo-chef)
 # ---------------------------------------------------------------------------------------------
 FROM rust:${RUST_VERSION}-slim-${DEBIAN} AS chef
-RUN apt-get update && apt-get install -y --no-install-recommends cmake pkg-config clang && rm -rf /var/lib/apt/lists/*
+# No extra packages: the only C code (bundled SQLite, ring) builds with the image's gcc.
 RUN cargo install cargo-chef --locked
 WORKDIR /src
 

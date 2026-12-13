@@ -23,7 +23,15 @@ pub fn user_agent(contact: Option<&str>) -> String {
 pub const BROWSER_UA: &str =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36";
 
+/// reqwest is built with `rustls-no-provider`: select ring as the process-wide rustls
+/// provider. Must run before any reqwest client is built (object_store builds its own).
+/// Idempotent.
+pub fn install_crypto_provider() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+}
+
 pub fn build_client(ua: &str) -> reqwest::Client {
+    install_crypto_provider();
     reqwest::Client::builder()
         .user_agent(ua)
         .connect_timeout(Duration::from_secs(10))

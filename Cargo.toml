@@ -28,7 +28,11 @@ serde_json = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 rusqlite = { version = "0.44", features = ["bundled", "functions", "serde_json", "backup", "blob"] }
-reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "gzip", "brotli", "cookies", "query", "form", "rustls"] }
+# TLS through rustls with the ring provider (installed at startup by
+# jammie_core::http::install_crypto_provider). reqwest's default `rustls` feature pulls in
+# aws-lc-rs, whose C build dominates a cold dependency build on the arm64 builder.
+reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "gzip", "brotli", "cookies", "query", "form", "rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 url = "2"
 ulid = "3"
 moka = { version = "0.12", features = ["future", "sync"] }
@@ -51,3 +55,4 @@ rusty-chromaprint = "0.3"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }
 ts-rs = { version = "12", features = ["serde-json-impl", "no-serde-warnings"] }
 utoipa = { version = "6", features = ["preserve_order", "non_strict_integers"] }
+

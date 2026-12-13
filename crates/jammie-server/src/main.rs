@@ -53,6 +53,7 @@ enum Command {
 }
 
 fn main() -> anyhow::Result<()> {
+    jammie_core::http::install_crypto_provider();
     let cli = Cli::parse();
     if let Some(Command::Openapi) = cli.command {
         println!("{}", api::openapi_json());
