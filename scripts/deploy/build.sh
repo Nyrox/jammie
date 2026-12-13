@@ -134,11 +134,28 @@ docker buildx create --name "$BUILDER" --driver remote \
 # Compiling the workspace crates two at a time got rustc OOM-killed (signal 9), so the
 # final compile runs one job at a time. Dependencies still build in parallel.
 # JAMMIE_CARGO_JOBS overrides this.
+#
+# buildkitd keeps its cache on a persistent volume, but the registry cache below covers a
+# lost volume or a fresh daemon. mode=max exports the intermediate stages too (the
+# cargo-chef dependency layer lives in the build stage). image-manifest/oci-mediatypes
+# because Forgejo rejects the legacy cache index format. ignore-error so a cache export
+# problem never fails an otherwise good push. Cache mounts (cargo registry) are not
+# exported. JAMMIE_NO_REGISTRY_CACHE=1 skips both.
+CACHE_REF="$REGISTRY/$IMAGE:buildcache"
+CACHE_ARGS=()
+if [[ -z "${JAMMIE_NO_REGISTRY_CACHE:-}" ]]; then
+  CACHE_ARGS=(
+    --cache-from "type=registry,ref=$CACHE_REF"
+    --cache-to "type=registry,ref=$CACHE_REF,mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true"
+  )
+fi
+
 build() {
   docker buildx build \
     --builder "$BUILDER" \
     --platform linux/arm64 \
     --build-arg "CARGO_JOBS=${JAMMIE_CARGO_JOBS:-1}" \
+    "${CACHE_ARGS[@]}" \
     --push \
     -t "$REGISTRY/$IMAGE:latest" \
     -t "$REGISTRY/$IMAGE:$SHA" \
@@ -146,11 +163,11 @@ build() {
     "$(native_path "$ROOT")"
 }
 
-# buildkitd has no persistent volume, so after a pod restart the cache is empty and a
-# cold Rust release build takes a long time on two arm64 cores. That outlives the
-# client session carrying the registry credential, and the push then fails with "no
-# active session". The first attempt has cached every layer by then, so the retry is
-# short. Bounded at two attempts so real errors still surface promptly.
+# The push needs the client session (it carries the registry credential). If the
+# port-forward drops during a long build (API server or pod restart, laptop sleep), the
+# push fails with "no active session". The first attempt has cached every layer by then
+# (buildkitd's state is on a persistent volume), so the retry is short. Bounded at two
+# attempts so real errors still surface promptly.
 if ! build "$@"; then
   echo
   echo "-----------------------------------------------------------------------"

@@ -34,16 +34,22 @@ RUN cargo chef prepare --recipe-path recipe.json
 
 FROM chef AS build
 COPY --from=planner /src/recipe.json recipe.json
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
+RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,id=cargo-git,target=/usr/local/cargo/git,sharing=locked \
     cargo chef cook --release --locked -p jammie-server --recipe-path recipe.json
-COPY . .
+# Only what the Rust build reads, so edits to docs, scripts, deploy or web sources (the
+# latter arrive via web/dist) don't invalidate the workspace compile below.
+COPY .cargo .cargo
+COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
+COPY crates crates
 COPY --from=web /web/dist web/dist
 # Parallel rustc jobs for the workspace crates. The server crate alone needs a lot of memory
 # in release mode, so builders with little RAM (the 4 GB arm64 nodes, see
 # scripts/deploy/build.sh) pass CARGO_JOBS=1. Declared here so changing it keeps the
 # dependency layer above cached.
 ARG CARGO_JOBS
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
+RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,id=cargo-git,target=/usr/local/cargo/git,sharing=locked \
     cargo build --release --locked ${CARGO_JOBS:+-j $CARGO_JOBS} -p jammie-server \
  && cp target/release/jammie /jammie
 
