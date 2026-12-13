@@ -12,6 +12,7 @@ import * as Q from "@/stores/queue";
 import { AudioEngine, type EngineCallbacks, type LoadSpec } from "./engine";
 import { PlayReporter } from "./reporter";
 import { YouTubePlayer } from "./youtube";
+import { initEndless } from "./endless";
 
 let engine: AudioEngine | null = null;
 /** YouTube tracks play in YouTube's own (hidden) player; everything else in `engine`. */
@@ -288,4 +289,5 @@ export function initAudio(): void {
   });
 
   window.addEventListener("pagehide", () => reporter.persist());
+  initEndless();
 }

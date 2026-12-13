@@ -138,7 +138,7 @@ Client → server: `ping`, `state {state: PlaybackState}` (on every change, thro
 `idle`, `command {target_device_id, command}`.
 
 The server persists each device's `PlaybackState` (queue, index, position, shuffle,
-repeat, context), so another device can **take over**: read
+repeat: `off` | `all` | `endless`, context), so another device can **take over**: read
 `GET /sessions/{device_id}`, start playing that queue at that position, and send `stop` to
 the old device. Commands (`play`, `pause`, `toggle`, `next`, `previous`, `seek`,
 `set_volume`, `set_shuffle`, `set_repeat`, `play_queue`, `enqueue`, `take_over`, `stop`) can

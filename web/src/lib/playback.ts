@@ -139,7 +139,8 @@ export function playRemote(tracks: RemoteTrack[], mode: EnqueueMode = "now", sta
   }
 }
 
-function radioEntries(tracks: RadioTrack[]): { entries: QueueEntry[]; lib: TrackSummary[] } {
+/** Queue entries for radio tracks (remote ones only when streamable). */
+export function radioEntries(tracks: RadioTrack[]): { entries: QueueEntry[]; lib: TrackSummary[] } {
   const entries: QueueEntry[] = [];
   const lib: TrackSummary[] = [];
   for (const t of tracks) {
@@ -157,7 +158,7 @@ export async function startRadio(seeds: Seed[], extra: Partial<RadioRequest> = {
   try {
     const req: RadioRequest = { seeds, size: 60, exclude_track_ids: [], ...extra };
     const res = await api.radio.generate(req);
-    useRadio.getState().setLast(res, seeds);
+    useRadio.getState().setLast(res, seeds, req);
     const { entries, lib } = radioEntries(res.tracks);
     if (entries.length === 0) {
       toast.error("The radio came back empty — try other seeds", { id });

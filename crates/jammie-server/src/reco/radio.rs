@@ -458,6 +458,14 @@ pub fn local(c: &Connection, req: &RadioRequest) -> Result<LocalRadio> {
     };
 
     let excluded: HashSet<&str> = req.exclude_track_ids.iter().map(String::as_str).collect();
+    // Other versions (remasters, live cuts, compilation copies) of excluded tracks are left out too.
+    let excluded_groups: HashSet<String> = if excluded.is_empty() {
+        HashSet::new()
+    } else {
+        let mut ps = Params::new();
+        let list = ps.push_list(excluded.iter().map(|s| s.to_string()));
+        ids_query(c, &format!("SELECT DISTINCT song_group FROM tracks WHERE id IN ({list})"), &ps)?.into_iter().collect()
+    };
     let now = time::now_ms();
     let mut filtered = Filtered::new();
     let mut scored: Vec<(f32, Cand, Vec<Reason>)> = Vec::new();
@@ -466,6 +474,10 @@ pub fn local(c: &Connection, req: &RadioRequest) -> Result<LocalRadio> {
     for cand in cands {
         if excluded.contains(cand.id.as_str()) {
             filtered.add("already queued");
+            continue;
+        }
+        if excluded_groups.contains(&cand.song_group) {
+            filtered.add("another version of a queued track");
             continue;
         }
         if p.seed_tracks.contains(&cand.id) {

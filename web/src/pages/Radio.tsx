@@ -103,7 +103,7 @@ export function RadioPage() {
     try {
       const res = await api.radio.generate(req);
       setResult({ res, req });
-      useRadio.getState().setLast(res, req.seeds);
+      useRadio.getState().setLast(res, req.seeds, req);
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {

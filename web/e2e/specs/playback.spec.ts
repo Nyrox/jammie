@@ -94,15 +94,12 @@ test("queue: play next, add to end, reorder view, shuffle and repeat", async ({ 
   await bar(page).getByRole("button", { name: "Shuffle on" }).click();
   await expect(bar(page).getByRole("button", { name: "Shuffle off" })).toBeVisible();
 
-  // Repeat cycles off → all → one; "repeat one" restarts the same track on next track end.
+  // Repeat cycles off → all → endless → off.
   await bar(page).getByRole("button", { name: "Repeat off" }).click();
   await expect(bar(page).getByRole("button", { name: "Repeat all" })).toBeVisible();
   await bar(page).getByRole("button", { name: "Repeat all" }).click();
-  await expect(bar(page).getByRole("button", { name: "Repeat one" })).toBeVisible();
-  await expect.poll(async () => (await activeAudio(page))?.currentTime ?? 0, { timeout: 20_000 }).toBeGreaterThan(6.5);
-  await expect.poll(async () => (await activeAudio(page))?.currentTime ?? 99, { timeout: 15_000 }).toBeLessThan(3);
-  await expect(nowPlaying(page)).toHaveText("Кукушка");
-  await bar(page).getByRole("button", { name: "Repeat one" }).click();
+  await expect(bar(page).getByRole("button", { name: /^Endless/ })).toBeVisible();
+  await bar(page).getByRole("button", { name: /^Endless/ }).click();
   await expect(bar(page).getByRole("button", { name: "Repeat off" })).toBeVisible();
 
   // Remove an upcoming entry.

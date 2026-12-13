@@ -17,7 +17,7 @@ weights?: RadioWeights,
  */
 include_remote?: boolean, 
 /**
- * Already queued/played — never returned.
+ * Already queued/played — never returned, nor are other versions of the same song.
  */
 exclude_track_ids: Array<string>, 
 /**

@@ -124,21 +124,20 @@ function clearPriority(items: QueueEntry[], idx: number): QueueEntry[] {
 
 export interface AdvanceResult {
   state: QueueState;
-  /** Reached the end with repeat off — playback should stop. */
+  /** Reached the end (repeat off, or endless before it topped the queue up) — playback should stop. */
   ended: boolean;
-  /** Same entry again (repeat one) — restart it. */
+  /** Same entry again (repeat all with a single entry) — restart it. */
   restart: boolean;
 }
 
 /** Go to the next entry. `auto` = the current track finished by itself. */
-export function advance(q: QueueState, auto: boolean, rng: () => number = Math.random): AdvanceResult {
+export function advance(q: QueueState, rng: () => number = Math.random): AdvanceResult {
   if (q.items.length === 0) return { state: q, ended: true, restart: false };
-  if (auto && q.repeat === "one") return { state: q, ended: false, restart: true };
   const next = q.index + 1;
   if (next < q.items.length) {
     return { state: { ...q, index: next, items: clearPriority(q.items, next) }, ended: false, restart: false };
   }
-  if (q.repeat === "all" || (q.repeat === "one" && !auto)) {
+  if (q.repeat === "all") {
     if (q.shuffle && q.items.length > 2) {
       // New random order for the next round; avoid repeating the last track immediately.
       const last = q.items[q.items.length - 1];
@@ -190,9 +189,20 @@ export function toggleShuffle(q: QueueState, rng: () => number = Math.random): Q
   };
 }
 
+/** off → all → endless → off. */
 export function cycleRepeat(q: QueueState): QueueState {
-  const next: RepeatMode = q.repeat === "off" ? "all" : q.repeat === "all" ? "one" : "off";
+  const next: RepeatMode = q.repeat === "off" ? "all" : q.repeat === "all" ? "endless" : "off";
   return { ...q, repeat: next };
+}
+
+/** Repeat modes from older clients/storage ("one" was retired; it reads as "all"). */
+export function normalizeRepeat(r: string | null | undefined): RepeatMode {
+  return r === "all" || r === "one" ? "all" : r === "endless" ? "endless" : "off";
+}
+
+/** Entries after the current one. */
+export function remaining(q: QueueState): number {
+  return q.index < 0 ? 0 : q.items.length - q.index - 1;
 }
 
 /** Drop everything after the current entry. */
@@ -209,7 +219,6 @@ export function clearAll(q: QueueState): QueueState {
 /** The entry that will play after the current one (for preloading), honouring repeat. */
 export function peekNext(q: QueueState): QueueEntry | null {
   if (q.items.length === 0) return null;
-  if (q.repeat === "one") return current(q);
   if (q.index + 1 < q.items.length) return q.items[q.index + 1];
   if (q.repeat === "all" && !q.shuffle) return q.items[0];
   return null;

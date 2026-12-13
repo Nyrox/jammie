@@ -10,8 +10,10 @@ import {
   cycleRepeat,
   emptyQueue,
   move,
+  normalizeRepeat,
   peekNext,
   playNext,
+  remaining,
   removeAt,
   setQueue,
   toggleShuffle,
@@ -30,26 +32,47 @@ describe("queue basics", () => {
 
   it("advances, stops at the end with repeat off", () => {
     let q = setQueue(emptyQueue, list("a", "b"), 0);
-    let r = advance(q, true);
+    let r = advance(q);
     expect(current(r.state)?.track_id).toBe("b");
     q = r.state;
-    r = advance(q, true);
+    r = advance(q);
     expect(r.ended).toBe(true);
   });
 
-  it("wraps with repeat all and restarts with repeat one", () => {
+  it("cycles off → all → endless → off", () => {
     let q = setQueue(emptyQueue, list("a", "b"), 1);
-    q = cycleRepeat(q); // all
+    q = cycleRepeat(q);
     expect(q.repeat).toBe("all");
-    let r = advance(q, true);
+    q = cycleRepeat(q);
+    expect(q.repeat).toBe("endless");
+    q = cycleRepeat(q);
+    expect(q.repeat).toBe("off");
+  });
+
+  it("wraps with repeat all; a single entry restarts", () => {
+    let q = setQueue({ ...emptyQueue, repeat: "all" }, list("a", "b"), 1);
+    const r = advance(q);
+    expect(r.ended).toBe(false);
     expect(current(r.state)?.track_id).toBe("a");
-    q = cycleRepeat(r.state); // one
-    r = advance(q, true);
-    expect(r.restart).toBe(true);
-    expect(current(r.state)?.track_id).toBe("a");
-    // a manual skip still moves on with repeat one
-    r = advance(q, false);
-    expect(current(r.state)?.track_id).toBe("b");
+    q = setQueue({ ...emptyQueue, repeat: "all" }, list("a"), 0);
+    expect(advance(q).restart).toBe(true);
+  });
+
+  it("endless does not wrap: the end is reached until more is appended", () => {
+    let q = setQueue({ ...emptyQueue, repeat: "endless" }, list("a", "b"), 1);
+    expect(remaining(q)).toBe(0);
+    expect(advance(q).ended).toBe(true);
+    expect(current(back({ ...q, index: 0 }))?.track_id).toBe("a");
+    q = addToEnd(q, list("c"));
+    expect(remaining(q)).toBe(1);
+    expect(current(advance(q).state)?.track_id).toBe("c");
+  });
+
+  it("reads the retired repeat-one mode as repeat all", () => {
+    expect(normalizeRepeat("one")).toBe("all");
+    expect(normalizeRepeat("endless")).toBe("endless");
+    expect(normalizeRepeat("bogus")).toBe("off");
+    expect(normalizeRepeat(undefined)).toBe("off");
   });
 
   it("goes back and wraps backwards only with repeat all", () => {
@@ -78,7 +101,7 @@ describe("play next", () => {
   it("priority clears once the entry plays", () => {
     let q = setQueue(emptyQueue, list("a", "b"), 0);
     q = playNext(q, [e("x")]);
-    q = advance(q, true).state;
+    q = advance(q).state;
     expect(current(q)?.priority).toBe(false);
     q = playNext(q, [e("y")]);
     expect(ids(q)).toEqual(["a", "x", "y", "b"]);
@@ -98,7 +121,7 @@ describe("shuffle", () => {
     expect(q.shuffle).toBe(true);
     expect(ids(q).slice(0, 3)).toEqual(["a", "b", "x"]);
     expect([...ids(q)].sort()).toEqual(["a", "b", "c", "d", "e", "f", "x"]);
-    q = advance(q, false).state; // now on x
+    q = advance(q).state; // now on x
     q = toggleShuffle(q);
     expect(q.shuffle).toBe(false);
     expect(ids(q)).toEqual(["a", "b", "x", "c", "d", "e", "f"]);
@@ -157,7 +180,7 @@ describe("editing", () => {
     expect(peekNext(q)).toBeNull();
     q = { ...q, repeat: "all" };
     expect(peekNext(q)?.track_id).toBe("a");
-    q = { ...q, repeat: "one" };
-    expect(peekNext(q)?.track_id).toBe("b");
+    q = { ...q, repeat: "endless" };
+    expect(peekNext(q)).toBeNull();
   });
 });

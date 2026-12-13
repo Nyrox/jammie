@@ -46,8 +46,11 @@ interface PlayerStore {
   youtubeEmbed: boolean;
   /** Seek requests consumed by the audio engine. */
   seek: { ms: number; nonce: number } | null;
-  /** Incremented to restart the current entry (repeat one / replay). */
+  /** Incremented to restart the current entry (replay). */
   restartNonce: number;
+  /** Endless mode ran off the end of the queue on this entry before it was topped up:
+   *  once more arrives, playback carries on from here. */
+  endlessWait: string | null;
   error: string | null;
 
   playTracks(tracks: TrackSummary[], start?: number, context?: PlayContext | null, opts?: { shuffle?: boolean }): void;
@@ -109,6 +112,7 @@ export const usePlayer = create<PlayerStore>()(
       youtubeEmbed: true,
       seek: null,
       restartNonce: 0,
+      endlessWait: null,
       error: null,
 
       playTracks(tracks, start = 0, context = null, opts) {
@@ -195,9 +199,9 @@ export const usePlayer = create<PlayerStore>()(
       },
 
       next() {
-        const r = Q.advance(get().queue, false);
+        const r = Q.advance(get().queue);
         if (r.ended) {
-          set({ playing: false });
+          set({ playing: false, endlessWait: waitFor(r.state) });
           return;
         }
         set({
@@ -224,9 +228,15 @@ export const usePlayer = create<PlayerStore>()(
       },
 
       ended() {
-        const r = Q.advance(get().queue, true);
+        const r = Q.advance(get().queue);
         if (r.ended) {
-          set({ playing: false, positionMs: 0, queue: { ...get().queue }, seek: { ms: 0, nonce: Date.now() } });
+          set({
+            playing: false,
+            positionMs: 0,
+            queue: { ...get().queue },
+            seek: { ms: 0, nonce: Date.now() },
+            endlessWait: waitFor(r.state),
+          });
           return;
         }
         set({
@@ -269,7 +279,7 @@ export const usePlayer = create<PlayerStore>()(
         set({ queue: Q.cycleRepeat(get().queue) });
       },
       setRepeat(r) {
-        set({ queue: { ...get().queue, repeat: r } });
+        set({ queue: { ...get().queue, repeat: Q.normalizeRepeat(r) } });
       },
       clearUpcoming() {
         set({ queue: Q.clearUpcoming(get().queue) });
@@ -331,7 +341,7 @@ export const usePlayer = create<PlayerStore>()(
             index: Math.min(state.index, state.queue.length - 1),
             shuffle: state.shuffle,
             original: null,
-            repeat: state.repeat,
+            repeat: Q.normalizeRepeat(state.repeat),
           },
           context: state.context,
           volume: state.volume,
@@ -344,8 +354,14 @@ export const usePlayer = create<PlayerStore>()(
     }),
     {
       name: "jammie-player",
-      version: 1,
+      version: 2,
       storage: createJSONStorage(() => localStorage),
+      migrate: (persisted, version) => {
+        const s = persisted as { queue?: Q.QueueState };
+        // v1 had repeat-one; it is now read as repeat all.
+        if (version < 2 && s?.queue) s.queue = { ...s.queue, repeat: Q.normalizeRepeat(s.queue.repeat) };
+        return s as PlayerStore;
+      },
       partialize: (s) => {
         const ids = new Set(s.queue.items.map((e) => e.track_id).filter(Boolean) as string[]);
         const tracks: Record<string, TrackSummary> = {};
@@ -370,6 +386,11 @@ export const usePlayer = create<PlayerStore>()(
     },
   ),
 );
+
+/** In endless mode, the entry to resume after once the queue is topped up. */
+function waitFor(q: Q.QueueState): string | null {
+  return q.repeat === "endless" ? (Q.current(q)?.uid ?? null) : null;
+}
 
 export function currentEntry(): QueueEntry | null {
   return Q.current(usePlayer.getState().queue);

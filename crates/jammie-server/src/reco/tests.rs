@@ -132,3 +132,24 @@ async fn artist_radio_leaves_out_other_genres() {
     assert!(ids.iter().all(|t| !t.starts_with("metal")), "{ids:?}");
     assert!(r.filtered.iter().any(|f| f.reason == "different genre from the seeds"), "{:?}", r.filtered);
 }
+
+#[tokio::test]
+async fn excluded_tracks_also_exclude_their_other_versions() {
+    let (_dir, db) = library().await;
+    // edm-t1 is another version (same song group) of edm-t0.
+    db.write(|c| Ok(c.execute("UPDATE tracks SET song_group = 'edm-t0' WHERE id = 'edm-t1'", [])?)).await.unwrap();
+    let req = RadioRequest {
+        seeds: vec![Seed { kind: SeedKind::Genre, id: "edm".into() }],
+        size: Some(50),
+        random_seed: Some(7),
+        exclude_track_ids: vec!["edm-t0".into(), "edm-t2".into()],
+        ..Default::default()
+    };
+    let r = db.read(move |c| radio::local(c, &req)).await.unwrap();
+    let ids: Vec<String> = r.tracks.iter().filter_map(|t| t.track.as_ref().map(|t| t.id.clone())).collect();
+    assert!(!ids.is_empty());
+    for gone in ["edm-t0", "edm-t1", "edm-t2"] {
+        assert!(!ids.iter().any(|t| t == gone), "{gone} in {ids:?}");
+    }
+    assert!(r.filtered.iter().any(|f| f.reason == "another version of a queued track" && f.count == 1), "{:?}", r.filtered);
+}

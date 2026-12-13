@@ -64,7 +64,7 @@ seed genre, strongest first.
 
 ### 3. Filters (counted in `explain.filtered`)
 
-Already queued, another version of a seed song, played within the last
+Already queued (`exclude_track_ids`), another version of a queued or seed song, played within the last
 `avoid_recent_hours` (default 6), rated 1½ stars or lower (unless loved), skipped more often
 than finished (3+ skips), outside the seed genre, seed genre is only a minor genre (fit
 < 0.45), different genre from the seeds (non-genre radios: genre similarity < 0.15 and not by
@@ -131,6 +131,17 @@ you don't have**: their best-known track (Last.fm top tracks, or the provider's 
 is matched on a streamable provider (YouTube, SoundCloud, Bandcamp; never Spotify). It is
 added only when the match confidence is at least 0.72. These are streamed, not downloaded,
 and carry the reasons `similar_artist` plus "Not in your library (streamed)".
+
+### 8. Endless mode (client)
+
+The player's repeat button cycles **off → repeat all → endless**. In endless mode, whenever
+fewer than 5 entries are left after the current one, the web client asks for a radio of 25
+and appends it. Seeds: the radio or mix that is playing (with its preset and weights, if the
+client still has them), else the album, artist, playlist, genre or tag the queue was started
+from; if that yields nothing new, the last 5 library tracks in the queue. Every library track
+queued so far (and everything endless mode added since the queue was started, even if removed
+again) goes into `exclude_track_ids`; the client additionally drops remote tracks already
+queued and songs matching a queued one by main artist + title without version notes.
 
 ## Mixes (home screen)
 

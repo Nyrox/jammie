@@ -7,7 +7,15 @@ dto_enum! {
     /// transcode (Opus by default, AAC for clients that ask for it).
     pub enum StreamQuality { Original, High, Medium, Low }
 
-    pub enum RepeatMode { Off, All, One }
+    /// `endless` keeps the queue going: when it runs low, the client appends a radio built
+    /// from the queue's context (or its latest tracks), never repeating anything already queued.
+    pub enum RepeatMode {
+        Off,
+        /// Repeat the whole queue. (`one` is the retired repeat-one mode, read as `all`.)
+        #[serde(alias = "one")]
+        All,
+        Endless,
+    }
 }
 
 dto! {

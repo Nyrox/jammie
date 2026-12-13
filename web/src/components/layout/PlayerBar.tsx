@@ -2,13 +2,13 @@ import { useRef, useState } from "react";
 import { Link } from "react-router";
 import {
   ChevronUp,
+  Infinity as InfinityIcon,
   ListMusic,
   Loader2,
   MonitorSpeaker,
   Pause,
   Play,
   Repeat,
-  Repeat1,
   Shuffle,
   SkipBack,
   SkipForward,
@@ -97,11 +97,11 @@ export function TransportControls({ big }: { big?: boolean }) {
         <SkipForward className={cn(big ? "size-6" : "size-5", "fill-current")} />
       </IconButton>
       <IconButton
-        label={repeat === "off" ? "Repeat off" : repeat === "all" ? "Repeat all" : "Repeat one"}
+        label={repeat === "off" ? "Repeat off" : repeat === "all" ? "Repeat all" : "Endless: keeps adding similar tracks"}
         active={repeat !== "off"}
         onClick={() => p().cycleRepeat()}
       >
-        {repeat === "one" ? <Repeat1 className="size-4" /> : <Repeat className="size-4" />}
+        {repeat === "endless" ? <InfinityIcon className="size-4" /> : <Repeat className="size-4" />}
       </IconButton>
     </div>
   );

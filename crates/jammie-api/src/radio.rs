@@ -63,7 +63,7 @@ dto! {
         pub weights: Option<RadioWeights>,
         /// Also suggest tracks by similar artists that are not in the library (streamed remotely).
         pub include_remote: Option<bool>,
-        /// Already queued/played — never returned.
+        /// Already queued/played — never returned, nor are other versions of the same song.
         pub exclude_track_ids: Vec<Id>,
         /// Skip tracks played within this many hours (default 6).
         pub avoid_recent_hours: Option<u32>,
