@@ -130,10 +130,10 @@ docker buildx create --name "$BUILDER" --driver remote \
 # --- build ------------------------------------------------------------------
 # buildkitd only has an arm64 worker (cax11 nodes); be explicit so a mismatch fails clearly.
 #
-# buildkitd shares a 4 GB node with other workloads and has no memory limit of its own.
-# Compiling the workspace crates two at a time got rustc OOM-killed (signal 9), so the
-# final compile runs one job at a time. Dependencies still build in parallel.
-# JAMMIE_CARGO_JOBS overrides this.
+# buildkitd runs on a 4 GB node with a 2.5 GiB memory limit. The final compile runs two
+# jobs: the jobserver also caps rustc's codegen threads, so -j1 left one of the two cores
+# idle. The server crate peaks near 2 GB at -j2 (with lto = "off"); if it gets OOM-killed
+# (signal 9), set JAMMIE_CARGO_JOBS=1. Dependencies build in parallel either way.
 #
 # buildkitd keeps its cache on a persistent volume, but the registry cache below covers a
 # lost volume or a fresh daemon. mode=max exports the intermediate stages too (the
@@ -154,7 +154,7 @@ build() {
   docker buildx build \
     --builder "$BUILDER" \
     --platform linux/arm64 \
-    --build-arg "CARGO_JOBS=${JAMMIE_CARGO_JOBS:-1}" \
+    --build-arg "CARGO_JOBS=${JAMMIE_CARGO_JOBS:-2}" \
     "${CACHE_ARGS[@]}" \
     --push \
     -t "$REGISTRY/$IMAGE:latest" \

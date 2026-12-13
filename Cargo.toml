@@ -56,3 +56,8 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 ts-rs = { version = "12", features = ["serde-json-impl", "no-serde-warnings"] }
 utoipa = { version = "6", features = ["preserve_order", "non_strict_integers"] }
 
+[profile.release]
+# The default `lto = false` still runs "thin-local" LTO across each crate's codegen units:
+# about half of jammie-server's release compile. "off" skips it; the runtime cost is
+# negligible for an I/O-bound server.
+lto = "off"

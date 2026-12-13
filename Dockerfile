@@ -43,10 +43,10 @@ COPY .cargo .cargo
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY crates crates
 COPY --from=web /web/dist web/dist
-# Parallel rustc jobs for the workspace crates. The server crate alone needs a lot of memory
-# in release mode, so builders with little RAM (the 4 GB arm64 nodes, see
-# scripts/deploy/build.sh) pass CARGO_JOBS=1. Declared here so changing it keeps the
-# dependency layer above cached.
+# Parallel jobs for the workspace crates. The jobserver also caps rustc's codegen threads,
+# so -j1 leaves a core idle. The server crate peaks near 2 GB in release mode; builders with
+# little RAM (the 4 GB arm64 nodes, see scripts/deploy/build.sh) pass a small value.
+# Declared here so changing it keeps the dependency layer above cached.
 ARG CARGO_JOBS
 RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,id=cargo-git,target=/usr/local/cargo/git,sharing=locked \
