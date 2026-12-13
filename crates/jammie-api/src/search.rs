@@ -5,7 +5,7 @@ use crate::playlists::PlaylistSummary;
 dto! {
     #[derive(Default, utoipa::IntoParams)]
     #[serde(default)]
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     #[into_params(parameter_in = Query)]
     pub struct SearchQuery {
         pub q: String,

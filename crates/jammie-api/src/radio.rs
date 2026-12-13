@@ -53,7 +53,7 @@ dto! {
 
     #[derive(Default)]
     #[serde(default)]
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     pub struct RadioRequest {
         pub seeds: Vec<Seed>,
         /// Number of tracks (default 50, max 500).

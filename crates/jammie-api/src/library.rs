@@ -211,7 +211,7 @@ dto! {
     /// List query for artists/albums/tracks. `q` accepts the search query language as a filter.
     #[derive(Default, utoipa::IntoParams)]
     #[serde(default)]
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     #[into_params(parameter_in = Query)]
     pub struct ListQuery {
         pub limit: Option<u32>,
@@ -237,7 +237,7 @@ dto! {
     }
 
     /// Credit input used when editing artists of an album/track.
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     pub struct CreditInput {
         /// Existing artist id. When absent, the artist is looked up by name or created.
         pub artist_id: Option<Id>,
@@ -250,7 +250,7 @@ dto! {
     /// Send `""` to clear a text field.
     #[derive(Default)]
     #[serde(default)]
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     pub struct ArtistPatch {
         pub name: Option<String>,
         pub sort_name: Option<String>,
@@ -265,7 +265,7 @@ dto! {
 
     #[derive(Default)]
     #[serde(default)]
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     pub struct AlbumPatch {
         pub title: Option<String>,
         pub artists: Option<Vec<CreditInput>>,
@@ -281,7 +281,7 @@ dto! {
 
     #[derive(Default)]
     #[serde(default)]
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     pub struct TrackPatch {
         pub title: Option<String>,
         pub artists: Option<Vec<CreditInput>>,
@@ -344,7 +344,7 @@ dto! {
         pub created_at: i64,
     }
 
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     pub struct CreateTag {
         pub name: String,
         pub color: Option<String>,
@@ -352,7 +352,7 @@ dto! {
 
     #[derive(Default)]
     #[serde(default)]
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     pub struct UpdateTag {
         pub name: Option<String>,
         pub color: Option<String>,
@@ -387,7 +387,7 @@ dto! {
         pub top_tracks: Vec<TrackSummary>,
     }
 
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     pub struct CreateGenre {
         pub name: String,
         pub parent_id: Option<String>,
@@ -395,7 +395,7 @@ dto! {
 
     #[derive(Default)]
     #[serde(default)]
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     pub struct UpdateGenre {
         pub name: Option<String>,
         /// `""` makes it a root genre.

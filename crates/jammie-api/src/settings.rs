@@ -116,7 +116,7 @@ dto! {
     /// Partial update. Secrets: send a value to set, `""` to clear, omit to keep.
     #[derive(Default)]
     #[serde(default)]
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     pub struct SettingsPatch {
         pub library: Option<LibrarySettings>,
         pub playback: Option<PlaybackSettings>,

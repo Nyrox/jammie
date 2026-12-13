@@ -1,6 +1,8 @@
 //! Jammie wire protocol: every JSON type exchanged between server and clients.
 //!
 //! * `cargo test -p jammie-api` regenerates the TypeScript bindings in `web/src/api/gen/`.
+//!   ts-rs is a dev-dependency: the `TS` derives and `#[ts(...)]` attributes only exist
+//!   under `cfg(test)`, so write them as `#[cfg_attr(test, ts(...))]`.
 //! * Types also derive `utoipa::ToSchema`; the server publishes an OpenAPI document at
 //!   `/api/v1/openapi.json` for native clients.
 //!
@@ -10,8 +12,8 @@
 /// Apply the standard derives to DTO items.
 macro_rules! dto {
     ($($item:item)*) => { $(
-        #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, ts_rs::TS, utoipa::ToSchema)]
-        #[ts(export)]
+        #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+        #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
         $item
     )* };
 }
@@ -19,9 +21,9 @@ macro_rules! dto {
 /// Apply the standard derives to simple string enums.
 macro_rules! dto_enum {
     ($($item:item)*) => { $(
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, ts_rs::TS, utoipa::ToSchema)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
         #[serde(rename_all = "snake_case")]
-        #[ts(export)]
+        #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
         $item
     )* };
 }

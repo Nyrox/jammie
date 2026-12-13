@@ -2,7 +2,7 @@ use crate::common::*;
 use crate::playback::StreamQuality;
 
 dto! {
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     pub struct SetupRequest {
         pub username: String,
         pub password: String,
@@ -10,7 +10,7 @@ dto! {
         pub platform: Option<String>,
     }
 
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     pub struct LoginRequest {
         pub username: String,
         pub password: String,
@@ -49,7 +49,7 @@ dto! {
 
     #[derive(Default)]
     #[serde(default)]
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     pub struct UpdateDevice {
         pub name: Option<String>,
         pub settings: Option<DeviceSettings>,

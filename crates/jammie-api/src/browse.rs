@@ -9,7 +9,7 @@ dto_enum! {
 dto! {
     #[derive(Default, utoipa::IntoParams)]
     #[serde(default)]
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     #[into_params(parameter_in = Query)]
     pub struct StatsQuery {
         pub range: Option<StatsRange>,

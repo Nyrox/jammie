@@ -44,7 +44,7 @@ dto! {
         pub current_release_id: Option<String>,
     }
 
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     pub struct IdentifyRequest {
         /// Override search terms (manual search).
         pub artist: Option<String>,
@@ -79,7 +79,7 @@ dto! {
 
     /// Take albums out of the review queue and keep their tags as they are (`manual`, so
     /// identification leaves them alone). `undo: true` puts dismissed albums back.
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     pub struct DismissReviewRequest {
         pub album_ids: Vec<Id>,
         #[serde(default)]

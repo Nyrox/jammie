@@ -42,8 +42,8 @@ dto_enum! {
 }
 
 /// Cursor-paginated list.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, ts_rs::TS, utoipa::ToSchema)]
-#[ts(export)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct Page<T> {
     pub items: Vec<T>,
     /// Pass as `cursor` to fetch the next page. `null` = no more items.

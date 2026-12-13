@@ -2,7 +2,7 @@ dto! {
     /// Connection details for a Jellyfin server. Either an API key, or username + password.
     #[derive(Default)]
     #[serde(default)]
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     pub struct JellyfinConnect {
         pub url: String,
         pub api_key: Option<String>,
@@ -42,7 +42,7 @@ dto! {
     }
 
     /// Import audio files from a directory on the server (must be under `JAMMIE_IMPORT_ROOTS`).
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     pub struct FolderImportRequest {
         pub path: String,
         #[serde(default)]
@@ -98,7 +98,7 @@ dto! {
     }
 
     /// Write the library as `Artist/Album/NN Title.ext` with tags to a server directory.
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     pub struct ExportRequest {
         pub path: String,
         /// Restrict to these album ids (default: everything).

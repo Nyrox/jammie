@@ -36,7 +36,7 @@ dto! {
 
     #[derive(Default, utoipa::IntoParams)]
     #[serde(default)]
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     #[into_params(parameter_in = Query)]
     pub struct StreamQuery {
         pub quality: Option<StreamQuality>,
@@ -55,7 +55,7 @@ dto! {
     }
 
     /// A finished (or abandoned) listen, reported by the client. Idempotent by `id`.
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     pub struct PlayReport {
         /// Client-generated ULID.
         pub id: Id,
@@ -93,7 +93,7 @@ dto! {
     }
 
     /// One entry in a play queue. `uid` is unique per entry (the same track can be queued twice).
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     pub struct QueueEntry {
         pub uid: String,
         pub track_id: Option<Id>,

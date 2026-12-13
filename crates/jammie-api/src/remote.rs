@@ -75,7 +75,7 @@ dto! {
 
     #[derive(Default, utoipa::IntoParams)]
     #[serde(default)]
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     #[into_params(parameter_in = Query)]
     pub struct RemoteSearchQuery {
         pub q: String,
@@ -126,7 +126,7 @@ dto! {
     }
 
     /// Find a track on external providers.
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     pub struct ResolveTrackRequest {
         pub title: String,
         pub artist: String,
@@ -144,7 +144,7 @@ dto! {
         pub reasons: Vec<String>,
     }
 
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     pub struct ResolveAlbumRequest {
         pub title: String,
         pub artist: String,
@@ -160,7 +160,7 @@ dto! {
     }
 
     /// Download something into the library.
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     pub struct AcquireRequest {
         pub provider: RemoteProvider,
         pub kind: AcquireKind,
@@ -178,7 +178,7 @@ dto! {
 
     /// Download a discography entry using its best source, or the one picked by `provider` (and
     /// `source_id`: that exact album on `provider`, even when it isn't a stored source).
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     pub struct AcquireDiscographyRequest {
         pub entry_id: Id,
         pub provider: Option<RemoteProvider>,

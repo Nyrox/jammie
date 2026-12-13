@@ -51,7 +51,7 @@ dto! {
 
     #[derive(Default)]
     #[serde(default)]
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     pub struct CreatePlaylist {
         /// Client-generated id (offline creation). Server generates one when absent.
         pub id: Option<Id>,
@@ -67,7 +67,7 @@ dto! {
 
     #[derive(Default)]
     #[serde(default)]
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     pub struct UpdatePlaylist {
         pub name: Option<String>,
         pub description: Option<String>,
@@ -77,7 +77,7 @@ dto! {
         pub pinned: Option<bool>,
     }
 
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     pub struct InsertPosition {
         pub mode: InsertMode,
         /// Anchor item for before/after.
@@ -86,7 +86,7 @@ dto! {
 
     #[derive(Default)]
     #[serde(default)]
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     pub struct AddPlaylistItems {
         pub track_ids: Vec<Id>,
         pub remote: Vec<RemoteTrack>,
@@ -106,7 +106,7 @@ dto! {
     }
 
     /// Import a playlist from Spotify / YouTube / SoundCloud / Bandcamp by URL.
-    #[ts(optional_fields)]
+    #[cfg_attr(test, ts(optional_fields))]
     pub struct ImportPlaylistRequest {
         pub url: String,
         pub name: Option<String>,
