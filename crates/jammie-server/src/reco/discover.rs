@@ -1,10 +1,19 @@
 //! Discover: music by your artists that you don't have, and music new to you.
 
+use std::time::Duration;
+
+use futures::future::join_all;
 use jammie_api::*;
-use jammie_core::Result;
+use jammie_core::{Result, text, time};
+use jammie_sources::matcher::{CONFIDENT, TrackQuery, resolve_track};
 use rusqlite::{Connection, params};
 
+use crate::api::remote::{annotate_tracks, library_track_by_name};
 use crate::library::summary::parse_album_type;
+use crate::state::AppState;
+
+/// Song lists need many lookups: they are kept for a few hours.
+const SONGS_TTL: Duration = Duration::from_secs(6 * 3600);
 
 /// Releases by library artists the library doesn't have (from the background-refreshed
 /// discographies), dismissed ones left out. Interleaved across artists: each artist's albums
@@ -61,10 +70,206 @@ pub fn missing_releases(c: &Connection, limit: usize) -> Result<MissingReleases>
     Ok(MissingReleases { releases, artists_checked: checked as i32, artists_total: total as i32 })
 }
 
+/// Your artists by affinity (plays + 20 × loved tracks), most first.
+fn top_artists(c: &Connection, limit: usize) -> Result<Vec<(String, f32)>> {
+    let mut st = c.prepare(
+        "SELECT a.name, SUM(COALESCE(ts.play_count, 0) + COALESCE(ts.imported_plays, 0)) + 20 * COUNT(t.loved_at) AS w
+         FROM track_artists ta JOIN tracks t ON t.id = ta.track_id JOIN artists a ON a.id = ta.artist_id
+         LEFT JOIN track_stats ts ON ts.track_id = ta.track_id
+         WHERE ta.role = 'main' GROUP BY ta.artist_id ORDER BY w DESC, COUNT(*) DESC LIMIT ?1",
+    )?;
+    let rows = st.query_map([limit as i64], |r| Ok((r.get::<_, String>(0)?, r.get::<_, f64>(1)? as f32)))?;
+    let mut out: Vec<(String, f32)> = rows.collect::<std::result::Result<_, _>>()?;
+    let n = out.len().max(1) as f32;
+    // Affinity 1.0 for the first down to 0.3 for the last, like recommended artists.
+    for (i, a) in out.iter_mut().enumerate() {
+        a.1 = 1.0 - 0.7 * i as f32 / n;
+    }
+    Ok(out)
+}
+
+/// The two song lists on Discover.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SongList {
+    /// Best-known songs (Last.fm) by your most played artists that you don't have.
+    Missing,
+    /// A song by each artist new to you.
+    New,
+}
+
+impl SongList {
+    fn key(self) -> &'static str {
+        match self {
+            SongList::Missing => "discover:missing-songs",
+            SongList::New => "discover:new-songs",
+        }
+    }
+
+    fn running(self) -> &'static std::sync::atomic::AtomicBool {
+        static FLAGS: [std::sync::atomic::AtomicBool; 2] = [std::sync::atomic::AtomicBool::new(false), std::sync::atomic::AtomicBool::new(false)];
+        &FLAGS[self as usize]
+    }
+}
+
+/// A Discover song list. Finding the songs takes a while (many lookups), so a list older than
+/// a few hours is made again in the background: meanwhile the previous one is returned with
+/// `pending`.
+pub async fn songs(s: &AppState, list: SongList) -> Result<DiscoverSongs> {
+    if let Some(songs) = s.provider_cache.get::<Vec<RadioTrack>>(&format!("{}:fresh", list.key())).await {
+        return Ok(DiscoverSongs { songs, pending: false });
+    }
+    refresh(s, list);
+    let songs = s.provider_cache.get::<Vec<RadioTrack>>(&format!("{}:last", list.key())).await.unwrap_or_default();
+    Ok(DiscoverSongs { songs, pending: true })
+}
+
+/// Make the lists that are older than a few hours again, in the background (hourly maintenance).
+pub async fn warm(s: &AppState) {
+    for list in [SongList::Missing, SongList::New] {
+        if s.provider_cache.get::<Vec<RadioTrack>>(&format!("{}:fresh", list.key())).await.is_none() {
+            refresh(s, list);
+        }
+    }
+}
+
+/// Start making a list unless that is already under way.
+fn refresh(s: &AppState, list: SongList) {
+    use std::sync::atomic::Ordering;
+    if list.running().compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).is_err() {
+        return;
+    }
+    let s = s.clone();
+    tokio::spawn(async move {
+        let result = match list {
+            SongList::Missing => compute_missing_songs(&s).await,
+            SongList::New => compute_new_songs(&s).await,
+        };
+        match result {
+            Ok(songs) => {
+                s.provider_cache.put(&format!("{}:fresh", list.key()), &songs, Some(SONGS_TTL)).await;
+                s.provider_cache.put(&format!("{}:last", list.key()), &songs, Some(Duration::from_secs(30 * 24 * 3600))).await;
+                tracing::info!(list = list.key(), songs = songs.len(), "discover songs ready");
+            }
+            Err(e) => tracing::warn!(list = list.key(), error = %e, "could not find discover songs"),
+        }
+        list.running().store(false, Ordering::Release);
+    });
+}
+
+async fn compute_missing_songs(s: &AppState) -> Result<Vec<RadioTrack>> {
+    let integ = s.integrations.get(&s.settings);
+    let Some(lastfm) = integ.meta.lastfm.clone() else { return Ok(vec![]) };
+    let sources = integ.sources.clone();
+    let artists = s.db.read(|c| top_artists(c, 15)).await?;
+    let jobs = artists.into_iter().map(|(name, affinity)| {
+        let (lastfm, sources, s) = (lastfm.clone(), sources.clone(), s.clone());
+        async move {
+            let top = lastfm.artist_top_tracks(&name, 10).await.ok()?;
+            // Songs the library doesn't have (by name; the match below is checked again).
+            let (n2, titles): (String, Vec<String>) = (name.clone(), top.iter().map(|t| t.name.clone()).collect());
+            let have: Vec<bool> = s
+                .db
+                .read(move |c| titles.iter().map(|t| Ok(library_track_by_name(c, &n2, t)?.is_some())).collect::<Result<Vec<_>>>())
+                .await
+                .ok()?;
+            let mut out = Vec::new();
+            for (rank, t) in top.iter().enumerate().filter(|(i, _)| !have[*i]) {
+                if out.len() >= 2 {
+                    break;
+                }
+                let q = TrackQuery { title: t.name.clone(), artist: t.artist.clone(), duration_ms: t.duration_ms, ..Default::default() };
+                let Ok(found) = resolve_track(&sources, &q, &[], 1).await else { continue };
+                // Uploads of the song by someone else (covers, bootlegs) don't count.
+                let Some(m) = found.into_iter().find(|r| r.score >= CONFIDENT && r.track.streamable && text::same_artist(&r.track.artist, &name)) else {
+                    continue;
+                };
+                let popularity = 1.0 - rank as f32 / 10.0;
+                let reason = Reason {
+                    feature: "popularity".into(),
+                    label: format!("One of {name}'s best-known songs (#{} on Last.fm)", rank + 1),
+                    contribution: affinity * popularity,
+                    value: popularity,
+                };
+                out.push(RadioTrack { track: None, remote: Some(m.track), score: affinity * popularity, reasons: vec![reason] });
+            }
+            Some(out)
+        }
+    });
+    let mut out: Vec<RadioTrack> = join_all(jobs).await.into_iter().flatten().flatten().collect();
+    drop_owned(s, &mut out).await?;
+    Ok(out)
+}
+
+/// A song by each of the artists new to you (similar to the ones you play, not in the
+/// library), matched to a streamable source, with why the artist was suggested.
+async fn compute_new_songs(s: &AppState) -> Result<Vec<RadioTrack>> {
+    let artists = s.db.read(|c| super::similar::recommended(c, 24)).await?;
+    let picks: Vec<(String, f32, String)> = artists
+        .into_iter()
+        .filter(|a| a.artist.is_none())
+        .map(|a| {
+            let why = a.reasons.first().map(|r| r.label.clone()).unwrap_or_else(|| "Similar to artists you play".into());
+            (a.name, a.score.min(1.0), format!("{why}, new to you"))
+        })
+        .collect();
+    let weights = super::preset_weights(RadioPreset::Discovery);
+    let seed = time::now_ms() / time::DAY;
+    let mut out = super::remote_suggestions(s, &picks, picks.len(), &weights, seed).await;
+    drop_owned(s, &mut out).await?;
+    Ok(out)
+}
+
+/// Leave out songs the library has after all (matched by provider id or artist + title).
+async fn drop_owned(s: &AppState, tracks: &mut Vec<RadioTrack>) -> Result<()> {
+    let mut remote: Vec<RemoteTrack> = tracks.iter().filter_map(|t| t.remote.clone()).collect();
+    let remote = s
+        .db
+        .read(move |c| {
+            annotate_tracks(c, &mut remote)?;
+            Ok(remote)
+        })
+        .await?;
+    let owned: std::collections::HashSet<String> = remote.into_iter().filter(|t| t.library_track_id.is_some()).map(|t| t.id).collect();
+    tracks.retain(|t| t.remote.as_ref().is_none_or(|r| !owned.contains(&r.id)));
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use jammie_core::{ids, time};
     use rusqlite::params;
+
+    #[tokio::test]
+    async fn recommended_artists_leave_out_ones_you_have() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = crate::app::build_state(crate::api::metadata::tests::config(dir.path())).await.expect("state");
+        let names = s
+            .db
+            .write(|c| {
+                let now = time::now_ms();
+                let mut ids_ = vec![];
+                for name in ["underscores", "purity://filter"] {
+                    let (ar, al, t) = (ids::new_id(), ids::new_id(), ids::new_id());
+                    c.execute("INSERT INTO artists (id, name, name_fold, sort_name, sort_key, created_at, updated_at) VALUES (?1, ?2, ?2, ?2, ?2, ?3, ?3)", params![ar, name, now])?;
+                    c.execute("INSERT INTO albums (id, title, title_fold, sort_key, artist_credit, added_at, created_at, updated_at) VALUES (?1, 'x', 'x', 'x', ?2, ?3, ?3, ?3)", params![al, name, now])?;
+                    c.execute("INSERT INTO tracks (id, album_id, title, title_fold, sort_key, artist_credit, song_group, added_at, created_at, updated_at) VALUES (?1, ?2, 't', 't', 't', ?3, ?1, ?4, ?4, ?4)", params![t, al, name, now])?;
+                    c.execute("INSERT INTO track_artists (track_id, artist_id) VALUES (?1, ?2)", params![t, ar])?;
+                    c.execute("INSERT INTO track_stats (track_id, play_count) VALUES (?1, 5)", [&t])?;
+                    ids_.push(ar);
+                }
+                // A stale row: "Purity Filter" is purity://filter, which the library has.
+                for (other, score) in [("Purity Filter", 0.9), ("Jane Remover", 0.8)] {
+                    c.execute(
+                        "INSERT INTO artist_similarity (artist_id, source, other_name, score, updated_at) VALUES (?1, 'lastfm', ?2, ?3, ?4)",
+                        params![ids_[0], other, score, now],
+                    )?;
+                }
+                Ok(crate::reco::similar::recommended(c, 10)?.into_iter().map(|a| a.name).collect::<Vec<_>>())
+            })
+            .await
+            .unwrap();
+        assert_eq!(names, vec!["Jane Remover"]);
+    }
 
     #[tokio::test]
     async fn missing_releases_interleave_artists_and_skip_owned_or_dismissed() {

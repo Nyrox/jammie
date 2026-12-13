@@ -19,6 +19,8 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(mixes))
         .routes(routes!(recommended_artists))
         .routes(routes!(missing_releases))
+        .routes(routes!(missing_songs))
+        .routes(routes!(new_songs))
         .routes(routes!(similar_artists))
 }
 
@@ -57,6 +59,18 @@ async fn recommended_artists(State(s): State<AppState>, _d: AuthDevice, Query(q)
 async fn missing_releases(State(s): State<AppState>, _d: AuthDevice, Query(q): Query<LimitQuery>) -> ApiResult<MissingReleases> {
     let limit = crate::util::clamp_limit(q.limit, 120, 500) as usize;
     Ok(Json(rd(&s, move |c| reco::discover::missing_releases(c, limit)).await?))
+}
+
+/// Best-known songs by your most played artists that you don't have, playable (cached a few hours).
+#[utoipa::path(get, path = "/recommendations/missing-songs", tag = "radio", responses((status = 200, body = DiscoverSongs)))]
+async fn missing_songs(State(s): State<AppState>, _d: AuthDevice) -> ApiResult<DiscoverSongs> {
+    Ok(Json(reco::discover::songs(&s, reco::discover::SongList::Missing).await?))
+}
+
+/// A playable song by each artist new to you (similar to the ones you play), with why.
+#[utoipa::path(get, path = "/recommendations/new-songs", tag = "radio", responses((status = 200, body = DiscoverSongs)))]
+async fn new_songs(State(s): State<AppState>, _d: AuthDevice) -> ApiResult<DiscoverSongs> {
+    Ok(Json(reco::discover::songs(&s, reco::discover::SongList::New).await?))
 }
 
 #[utoipa::path(get, path = "/artists/{id}/similar", tag = "library", params(LimitQuery), responses((status = 200, body = SimilarArtists)))]

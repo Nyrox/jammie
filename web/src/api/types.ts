@@ -48,6 +48,7 @@ export type * from "./gen/Discography";
 export type * from "./gen/DiscographyEntry";
 export type * from "./gen/DiscographySource";
 export type * from "./gen/DiscogsSettings";
+export type * from "./gen/DiscoverSongs";
 export type * from "./gen/DismissReviewRequest";
 export type * from "./gen/DismissReviewResult";
 export type * from "./gen/DistancePart";

@@ -59,6 +59,7 @@ export const qk = {
   mixes: ["mixes"] as const,
   recArtists: ["rec-artists"] as const,
   missing: ["rec-missing"] as const,
+  discoverSongs: (list: "missing" | "new") => ["rec-songs", list] as const,
   presets: ["radio-presets"] as const,
   pins: ["pins"] as const,
   backups: ["backups"] as const,

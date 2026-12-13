@@ -159,7 +159,7 @@ pub async fn generate(s: &AppState, req: RadioRequest) -> Res<RadioResponse> {
     })
 }
 
-async fn remote_suggestions(s: &AppState, artists: &[(String, f32, String)], want: usize, w: &RadioWeights, seed: i64) -> Vec<RadioTrack> {
+pub(crate) async fn remote_suggestions(s: &AppState, artists: &[(String, f32, String)], want: usize, w: &RadioWeights, seed: i64) -> Vec<RadioTrack> {
     let integ = s.integrations.get(&s.settings);
     let sources = integ.sources.clone();
     let lastfm = integ.meta.lastfm.clone();
@@ -177,7 +177,8 @@ async fn remote_suggestions(s: &AppState, artists: &[(String, f32, String)], wan
                 let t = &top[idx.min(top.len() - 1)];
                 let q = TrackQuery { title: t.name.clone(), artist: t.artist.clone(), duration_ms: t.duration_ms, ..Default::default() };
                 let found = resolve_track(&sources, &q, &[], 1).await.ok()?;
-                found.into_iter().find(|r| r.score >= CONFIDENT).map(|r| r.track)
+                // Uploads of the song by someone else (covers, bootlegs) don't count.
+                found.into_iter().find(|r| r.score >= CONFIDENT && text::same_artist(&r.track.artist, name)).map(|r| r.track)
             } else {
                 let key = text::match_key(name);
                 let providers = sources.enabled();

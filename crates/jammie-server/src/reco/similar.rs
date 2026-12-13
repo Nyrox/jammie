@@ -195,8 +195,19 @@ pub fn recommended(c: &Connection, limit: usize) -> Result<Vec<SimilarArtist>> {
             e.4.push(Reason { feature: "similar_artist".into(), label: format!("Similar to {name} ({:.0}%)", score * 100.0), contribution, value: score });
         }
     }
+    // Similarity rows can predate an artist joining the library ("daine"), or spell it
+    // differently ("Purity Filter" for "purity://filter"): leave out anyone you have.
+    let mine_now: std::collections::HashSet<String> = {
+        let mut st = c.prepare("SELECT a.name FROM artists a WHERE EXISTS (SELECT 1 FROM track_artists ta WHERE ta.artist_id = a.id)")?;
+        st.query_map([], |r| r.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?
+            .iter()
+            .map(|n| jammie_core::text::compact_artist_key(n))
+            .collect()
+    };
     let mut out: Vec<SimilarArtist> = agg
         .into_values()
+        .filter(|(name, ..)| !mine_now.contains(&jammie_core::text::compact_artist_key(name)))
         .map(|(name, mbid, image_url, score, mut reasons)| {
             reasons.sort_by(|a, b| b.contribution.total_cmp(&a.contribution));
             reasons.truncate(4);

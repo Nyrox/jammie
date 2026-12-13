@@ -9,6 +9,7 @@ import { useOffline } from "@/stores/net";
 import { AlbumCard, ArtistCard, CardGrid } from "@/components/library/Cards";
 import { MixCard } from "@/components/library/Mixes";
 import { MissingReleasesSection } from "@/components/discover/MissingReleases";
+import { DiscoverSongsSection } from "@/components/discover/DiscoverSongs";
 import { ReasonList } from "@/components/library/Reasons";
 import { IconButton } from "@/components/ui/Button";
 import { ArtistImage, Empty, ErrorState, HScroll, Loading, PageHeader, Section } from "@/components/ui/Misc";
@@ -40,17 +41,9 @@ export function DiscoverPage() {
     <div>
       <PageHeader title="Discover" subtitle="Recommendations from your listening, ratings, tags and genre profile — each one explains itself." />
       <MissingReleasesSection />
-      {mixes.data.length > 0 && (
-        <Section title="Your mixes">
-          <CardGrid>
-            {mixes.data.map((m) => (
-              <MixCard key={m.id} mix={m} />
-            ))}
-          </CardGrid>
-        </Section>
-      )}
+      <DiscoverSongsSection list="missing" title="Popular songs you don't have" subtitle="Best-known songs by the artists you play most" />
       {notInLib.length > 0 && (
-        <Section title="Artists you might like" subtitle="Not in your library yet">
+        <Section title="Artists new to you" subtitle="Similar to the artists you play, not in your library">
           <HScroll>
             {notInLib.map((a) => (
               <div key={a.name} className="w-40 shrink-0">
@@ -58,6 +51,16 @@ export function DiscoverPage() {
               </div>
             ))}
           </HScroll>
+        </Section>
+      )}
+      <DiscoverSongsSection list="new" title="Songs new to you" subtitle="A song by each of those artists" />
+      {mixes.data.length > 0 && (
+        <Section title="Your mixes">
+          <CardGrid>
+            {mixes.data.map((m) => (
+              <MixCard key={m.id} mix={m} />
+            ))}
+          </CardGrid>
         </Section>
       )}
       {inLib.length > 0 && (

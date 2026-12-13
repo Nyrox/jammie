@@ -167,6 +167,13 @@ dto! {
         pub artists_total: i32,
     }
 
+    /// Songs for Discover. They take a while to find: `pending` means a fresh list is being
+    /// made (ask again shortly); `songs` holds the previous list meanwhile, if any.
+    pub struct DiscoverSongs {
+        pub songs: Vec<RadioTrack>,
+        pub pending: bool,
+    }
+
     pub struct SimilarArtists {
         pub in_library: Vec<SimilarArtist>,
         pub not_in_library: Vec<SimilarArtist>,

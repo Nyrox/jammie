@@ -155,6 +155,21 @@ artist's albums and EPs come before its singles and other releases, newest first
 round starts with the artists you play most (plays + 20 × loved tracks). Releases you dismiss
 (here or on the artist's Discography tab) stay hidden.
 
+**Popular songs you don't have** (`/recommendations/missing-songs`): for your 15 most played
+artists (affinity 1.0 down to 0.3), their ten best-known songs on Last.fm; up to two per artist
+that the library doesn't have (by artist + title, then by the matched source) are matched to a
+streamable source. Score = affinity × (1 − rank/10).
+
+**New to you** (`/recommendations/new-songs`): the recommended artists below (minus any the
+library has, compared without punctuation: "Purity Filter" is "purity://filter"), one song each,
+picked like radio's remote suggestions.
+
+Both song lists need dozens of lookups, so they are made in the background (hourly, and when
+asked for after six hours) and served from the cache; meanwhile the previous list is returned
+with `pending`. A match only counts when its artist is the one asked for, so someone else's
+upload of the song (a cover, a bootleg) is skipped; radio's remote suggestions apply the same
+check.
+
 ## Mixes (home screen)
 
 `GET /recommendations/mixes` builds named radio requests from the last 60 days of

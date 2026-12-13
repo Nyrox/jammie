@@ -114,6 +114,22 @@ pub fn match_key(s: &str) -> String {
 }
 
 /// Match key for artist names: also drops a leading English article ("The Beatles" ≡ "Beatles").
+/// [`artist_key`] with only letters and digits: "purity://filter" and "Purity Filter" agree.
+pub fn compact_artist_key(s: &str) -> String {
+    artist_key(s).chars().filter(|c| c.is_alphanumeric()).collect()
+}
+
+/// Whether two artist credits name the same artist, ignoring case, punctuation and spacing
+/// ("purity://filter" = "Purity Filter"); a credit that contains the other counts
+/// ("Kim Petras & SOPHIE" names Kim Petras).
+pub fn same_artist(a: &str, b: &str) -> bool {
+    let (a, b) = (compact_artist_key(a), compact_artist_key(b));
+    if a.is_empty() || b.is_empty() {
+        return false;
+    }
+    a == b || (b.chars().count() >= 3 && a.contains(&b)) || (a.chars().count() >= 3 && b.contains(&a))
+}
+
 pub fn artist_key(s: &str) -> String {
     let k = match_key(s);
     k.strip_prefix("the ").map(str::to_string).unwrap_or(k)
@@ -342,6 +358,16 @@ pub fn slug(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn same_artist_ignores_punctuation_and_accepts_credits_naming_them() {
+        assert!(same_artist("purity://filter", "Purity Filter"));
+        assert!(same_artist("The Chats", "Chats"));
+        assert!(same_artist("Kim Petras & SOPHIE", "Kim Petras"));
+        assert!(!same_artist("Jonathan Cloud", "Charli XCX"));
+        assert!(!same_artist("DJ Mza", "Gorillaz"));
+        assert!(!same_artist("", "X"));
+    }
 
     #[test]
     fn folding() {
