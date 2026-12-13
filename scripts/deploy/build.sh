@@ -10,6 +10,11 @@
 #   bash scripts/deploy/rollout.sh
 #
 # Works in Git Bash on Windows as well as Linux/macOS (no nc or python needed).
+
+# The whole script is one { ...; exit; } block so bash parses it completely before running
+# anything. Bash otherwise reads a script as it goes, so editing or checking out this file
+# during a long build made the run fail with a bogus syntax error after the push.
+{
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -183,3 +188,5 @@ if ! build "$@"; then
 fi
 
 echo "pushed $REGISTRY/$IMAGE:{latest,$SHA}"
+exit
+}
