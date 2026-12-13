@@ -299,21 +299,11 @@ pub fn rediscover(c: &Connection, limit: u32) -> Result<Vec<AlbumSummary>> {
     summary::album_summaries(c, &ids)
 }
 
-pub fn loved_tracks(c: &Connection, limit: u32) -> Result<Vec<TrackSummary>> {
-    let mut st = c.prepare("SELECT id FROM tracks WHERE loved_at IS NOT NULL ORDER BY loved_at DESC LIMIT ?1")?;
-    let ids: Vec<String> = st.query_map([limit], |r| r.get(0))?.collect::<Result<_, _>>()?;
-    summary::track_summaries(c, &ids)
-}
-
 pub fn home(c: &Connection, mixes: Vec<MixSummary>) -> Result<HomeFeed> {
     Ok(HomeFeed {
         recently_added: recently_added(c, 18, 0)?.items,
         random_albums: random_albums(c, 18, crate::util::period_seed(6))?,
-        recent: recent_contexts(c, 12)?,
-        top_albums_month: top_albums(c, StatsRange::Month, 12)?,
-        top_tracks_month: top_tracks(c, StatsRange::Month, 12)?,
         rediscover: rediscover(c, 12)?,
-        loved_tracks: loved_tracks(c, 12)?,
         mixes,
     })
 }

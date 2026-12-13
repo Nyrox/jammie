@@ -127,11 +127,7 @@ const me: Me = { username: "owner", device };
 const home: HomeFeed = {
   recently_added: [album],
   random_albums: [album],
-  recent: [],
-  top_albums_month: [{ album, plays: 4, ms_played: 1 }],
-  top_tracks_month: [{ track: track("t1", 1), plays: 4, ms_played: 1 }],
   rediscover: [],
-  loved_tracks: [track("t2", 2)],
   mixes: [],
 };
 

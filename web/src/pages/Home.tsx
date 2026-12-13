@@ -9,8 +9,7 @@ import { useAuth } from "@/stores/auth";
 import { offlineAlbums } from "@/offline/library";
 import { useLiveQuery } from "@/components/layout/useLiveQuery";
 import { AlbumCard, CardGrid } from "@/components/library/Cards";
-import { MixCard, RecentTile } from "@/components/library/Mixes";
-import { TrackList } from "@/components/library/TrackList";
+import { MixCard } from "@/components/library/Mixes";
 import { IconButton, LinkButton } from "@/components/ui/Button";
 import { Empty, ErrorState, HScroll, Loading, Section } from "@/components/ui/Misc";
 import { plural } from "@/lib/format";
@@ -81,14 +80,6 @@ function OnlineHome() {
         </Empty>
       )}
 
-      {h.recent.length > 0 && (
-        <section className="mb-8 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
-          {h.recent.slice(0, 8).map((r, i) => (
-            <RecentTile key={`${r.kind}-${r.id ?? i}`} r={r} />
-          ))}
-        </section>
-      )}
-
       {h.mixes.length > 0 && (
         <Section title="Made for you" subtitle="Radios built from your listening — every track explains why it's there.">
           <Shelf>
@@ -113,24 +104,6 @@ function OnlineHome() {
         </Section>
       )}
 
-      {h.top_albums_month.length > 0 && (
-        <Section title="On repeat this month" action={<SeeAll to="/stats" />}>
-          <Shelf>
-            {h.top_albums_month.map((t) => (
-              <ShelfItem key={t.album.id}>
-                <AlbumCard album={t.album} subtitle={`${plural(t.plays, "play")}`} />
-              </ShelfItem>
-            ))}
-          </Shelf>
-        </Section>
-      )}
-
-      {h.top_tracks_month.length > 0 && (
-        <Section title="Top tracks this month">
-          <TrackList tracks={h.top_tracks_month.slice(0, 10).map((t) => t.track)} context={{ kind: "queue", id: null }} showPlays />
-        </Section>
-      )}
-
       {h.rediscover.length > 0 && (
         <Section title="Rediscover" subtitle="Albums you loved but haven't played in a while">
           <Shelf>
@@ -140,12 +113,6 @@ function OnlineHome() {
               </ShelfItem>
             ))}
           </Shelf>
-        </Section>
-      )}
-
-      {h.loved_tracks.length > 0 && (
-        <Section title="Loved tracks" action={<SeeAll to="/songs?q=loved:true" />}>
-          <TrackList tracks={h.loved_tracks.slice(0, 10)} />
         </Section>
       )}
 

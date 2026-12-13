@@ -76,12 +76,8 @@ dto! {
     pub struct HomeFeed {
         pub recently_added: Vec<AlbumSummary>,
         pub random_albums: Vec<AlbumSummary>,
-        pub recent: Vec<RecentContext>,
-        pub top_albums_month: Vec<TopAlbum>,
-        pub top_tracks_month: Vec<TopTrack>,
         /// Highly rated / often played, but not heard in a long time.
         pub rediscover: Vec<AlbumSummary>,
-        pub loved_tracks: Vec<TrackSummary>,
         pub mixes: Vec<crate::radio::MixSummary>,
     }
 }
