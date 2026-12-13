@@ -143,6 +143,18 @@ queued so far (and everything endless mode added since the queue was started, ev
 again) goes into `exclude_track_ids`; the client additionally drops remote tracks already
 queued and songs matching a queued one by main artist + title without version notes.
 
+## Discover: missing from your artists
+
+`GET /recommendations/missing` lists releases by library artists that the library doesn't
+have, from each artist's discography (MusicBrainz release groups plus streaming providers'
+album lists). Discographies are refreshed in the background: every hour, artists whose
+discography is unknown or older than 30 days are queued (most played first, at low priority).
+
+Ordering is round-robin across artists so one prolific artist doesn't fill the page: each
+artist's albums and EPs come before its singles and other releases, newest first, and every
+round starts with the artists you play most (plays + 20 × loved tracks). Releases you dismiss
+(here or on the artist's Discography tab) stay hidden.
+
 ## Mixes (home screen)
 
 `GET /recommendations/mixes` builds named radio requests from the last 60 days of

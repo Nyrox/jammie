@@ -101,6 +101,8 @@ export type * from "./gen/Me";
 export type * from "./gen/MediaToken";
 export type * from "./gen/MergeRequest";
 export type * from "./gen/MetadataState";
+export type * from "./gen/MissingRelease";
+export type * from "./gen/MissingReleases";
 export type * from "./gen/MissingTrack";
 export type * from "./gen/MixSummary";
 export type * from "./gen/MovePlaylistItems";

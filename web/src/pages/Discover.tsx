@@ -8,6 +8,7 @@ import type { SimilarArtist } from "@/api/types";
 import { useOffline } from "@/stores/net";
 import { AlbumCard, ArtistCard, CardGrid } from "@/components/library/Cards";
 import { MixCard } from "@/components/library/Mixes";
+import { MissingReleasesSection } from "@/components/discover/MissingReleases";
 import { ReasonList } from "@/components/library/Reasons";
 import { IconButton } from "@/components/ui/Button";
 import { ArtistImage, Empty, ErrorState, HScroll, Loading, PageHeader, Section } from "@/components/ui/Misc";
@@ -38,6 +39,7 @@ export function DiscoverPage() {
   return (
     <div>
       <PageHeader title="Discover" subtitle="Recommendations from your listening, ratings, tags and genre profile — each one explains itself." />
+      <MissingReleasesSection />
       {mixes.data.length > 0 && (
         <Section title="Your mixes">
           <CardGrid>

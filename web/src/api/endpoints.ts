@@ -227,6 +227,8 @@ export const api = {
   recommendations: {
     mixes: () => http.get<T.MixSummary[]>("/recommendations/mixes"),
     artists: () => http.get<T.SimilarArtist[]>("/recommendations/artists"),
+    /** Releases by your artists that you don't have (Discover). */
+    missing: (limit = 200) => http.get<T.MissingReleases>("/recommendations/missing", { limit }),
   },
 
   media: {

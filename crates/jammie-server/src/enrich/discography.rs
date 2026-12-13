@@ -637,3 +637,39 @@ mod tests {
         assert!(is_stale(Some(time::now_ms() - 15 * time::DAY), 14));
     }
 }
+
+/// Keep the discographies of library artists fresh in the background, so Discover can list
+/// what's missing across the whole library. Most-played artists first, at low priority (a
+/// refresh someone asks for runs before these). Returns the number queued.
+pub async fn enqueue_stale(s: &AppState) -> Result<usize> {
+    let cutoff = time::now_ms() - super::FRESH_DAYS * time::DAY;
+    let stale: Vec<(String, String)> = s
+        .db
+        .read(move |c| {
+            let mut st = c.prepare(
+                "SELECT a.id, a.name FROM artists a
+                 WHERE EXISTS (SELECT 1 FROM album_artists aa WHERE aa.artist_id = a.id AND aa.role = 'main')
+                   AND (a.discography_refreshed_at IS NULL OR a.discography_refreshed_at < ?1)
+                   AND (a.mbid IS NULL OR a.mbid != ?2)
+                 ORDER BY (SELECT COALESCE(SUM(ts.play_count + ts.imported_plays), 0) FROM track_artists ta JOIN track_stats ts ON ts.track_id = ta.track_id
+                           WHERE ta.artist_id = a.id) DESC, a.created_at
+                 LIMIT 500",
+            )?;
+            Ok(st
+                .query_map(params![cutoff, crate::ingest::place::VARIOUS_ARTISTS_MBID], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<std::result::Result<Vec<_>, _>>()?)
+        })
+        .await?;
+    let mut queued = 0;
+    for (id, name) in stale {
+        if super::is_various(&name) {
+            continue;
+        }
+        let job = super::DiscographyJob { artist_id: id.clone(), force: false };
+        let opts = crate::jobs::EnqueueOpts { dedupe_key: Some(super::discography_dedupe(&id)), priority: -5, ..Default::default() };
+        if s.jobs.enqueue("discography.refresh", format!("Discography of {name}"), job, opts).await.is_ok() {
+            queued += 1;
+        }
+    }
+    Ok(queued)
+}

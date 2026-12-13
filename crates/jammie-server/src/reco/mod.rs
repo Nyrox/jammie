@@ -4,6 +4,7 @@
 //! ten named features, each scored 0..1 and multiplied by a visible weight. Tracks carry the
 //! contributions that put them in the list.
 
+pub mod discover;
 pub mod genre_vec;
 pub mod mixes;
 pub mod profile;

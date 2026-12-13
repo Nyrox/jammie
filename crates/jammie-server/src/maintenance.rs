@@ -53,6 +53,12 @@ pub fn spawn_scheduler(s: crate::state::AppState) {
                 last_hourly = now;
                 let _ = s.provider_cache.purge_expired().await;
                 let _ = s.db.write(|tx| Ok(crate::library::edit::gc_artists(tx)?)).await;
+                // Discover lists what's missing across the library: keep discographies fresh.
+                match crate::enrich::discography::enqueue_stale(&s).await {
+                    Ok(n) if n > 0 => tracing::info!(artists = n, "queued discography refreshes"),
+                    Ok(_) => {}
+                    Err(e) => tracing::warn!(error = %e, "could not queue discography refreshes"),
+                }
                 let _ = s
                     .db
                     .write(|tx| {

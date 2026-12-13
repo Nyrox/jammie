@@ -181,6 +181,7 @@ Legend: `→` response type. `204` = empty response.
 | GET | `/radio/presets` | | `{ preset: RadioPreset, weights: RadioWeights }[]` |
 | GET | `/recommendations/mixes` | | `MixSummary[]` |
 | GET | `/recommendations/artists` | | `SimilarArtist[]` (not in library, aggregated over your top artists) |
+| GET | `/recommendations/missing?limit=` | `MissingReleases`: releases by library artists the library doesn't have (all types; dismissed ones left out), interleaved across artists, plus how many artists' discographies have been checked |
 
 ## Media (accept `?token=`)
 

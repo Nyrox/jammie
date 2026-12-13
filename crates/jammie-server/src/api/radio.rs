@@ -18,6 +18,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(presets))
         .routes(routes!(mixes))
         .routes(routes!(recommended_artists))
+        .routes(routes!(missing_releases))
         .routes(routes!(similar_artists))
 }
 
@@ -48,6 +49,14 @@ async fn mixes(State(s): State<AppState>, _d: AuthDevice) -> ApiResult<Vec<MixSu
 async fn recommended_artists(State(s): State<AppState>, _d: AuthDevice, Query(q): Query<LimitQuery>) -> ApiResult<Vec<SimilarArtist>> {
     let limit = crate::util::clamp_limit(q.limit, 40, 200) as usize;
     Ok(Json(rd(&s, move |c| reco::similar::recommended(c, limit)).await?))
+}
+
+/// Releases by your artists that you don't have (all types), interleaved across artists.
+/// Discographies are refreshed in the background; `artists_checked` shows how far.
+#[utoipa::path(get, path = "/recommendations/missing", tag = "radio", params(LimitQuery), responses((status = 200, body = MissingReleases)))]
+async fn missing_releases(State(s): State<AppState>, _d: AuthDevice, Query(q): Query<LimitQuery>) -> ApiResult<MissingReleases> {
+    let limit = crate::util::clamp_limit(q.limit, 120, 500) as usize;
+    Ok(Json(rd(&s, move |c| reco::discover::missing_releases(c, limit)).await?))
 }
 
 #[utoipa::path(get, path = "/artists/{id}/similar", tag = "library", params(LimitQuery), responses((status = 200, body = SimilarArtists)))]

@@ -2,13 +2,10 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Check,
   CloudDownload,
   Download,
-  EyeOff,
   GitMerge,
   ListEnd,
-  ListChecks,
   ListPlus,
   ListStart,
   MoreHorizontal,
@@ -23,11 +20,10 @@ import { toast } from "sonner";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { qk } from "@/api/queryClient";
-import type { AlbumSummary, ArtistDetail, DiscographyEntry, DiscographySource, SimilarArtist } from "@/api/types";
+import type { AlbumSummary, ArtistDetail, SimilarArtist } from "@/api/types";
 import { albumTypeLabel, plural, providerLabel, relativeTime } from "@/lib/format";
 import { artistTrackList, playArtist, startRadio } from "@/lib/playback";
 import { cn } from "@/lib/utils";
-import { CONFIDENT } from "@/lib/albumSources";
 import { useOffline } from "@/stores/net";
 import { useDownloads } from "@/stores/downloads";
 import { useUi } from "@/stores/ui";
@@ -43,10 +39,10 @@ import { ProviderBadge } from "@/components/library/Badges";
 import { openMenuAt } from "@/components/ui/ContextMenu";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Switch } from "@/components/ui/Inputs";
-import { ArtistImage, Badge, Cover, Empty, ErrorState, Loading, LoveButton, Rating, Section, Tabs } from "@/components/ui/Misc";
+import { ArtistImage, Empty, ErrorState, Loading, LoveButton, Rating, Section, Tabs } from "@/components/ui/Misc";
 import { MergeDialog } from "@/components/metadata/MergeDialog";
-import { remoteAlbumPath, remoteArtistPath } from "@/components/remote/RemoteItems";
-import { DiscographySourcesDialog, acquireEntry, confidentSource, rankSources } from "@/components/remote/DiscographySources";
+import { remoteArtistPath } from "@/components/remote/RemoteItems";
+import { DiscographyItem } from "@/components/remote/DiscographyItem";
 
 type Tab = "overview" | "discography" | "similar" | "about";
 
@@ -304,112 +300,6 @@ function DiscographyTab({ artistId, artistName }: { artistId: string; artistName
           </div>
         </Section>
       ))}
-    </div>
-  );
-}
-
-function DiscographyItem({ e, artistId, artistName }: { e: DiscographyEntry; artistId: string; artistName: string }) {
-  const qc = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  // The source picker, opened on a given source (null = closed).
-  const [inspect, setInspect] = useState<{ source?: DiscographySource } | null>(null);
-  const get = async () => {
-    setBusy(true);
-    await acquireEntry(e);
-    setBusy(false);
-  };
-  const dismiss = async () => {
-    try {
-      await api.artists.dismissEntry(artistId, e.id);
-      void qc.invalidateQueries({ queryKey: qk.discography(artistId) });
-    } catch (err) {
-      toast.error(errorMessage(err));
-    }
-  };
-  const lib = e.library_album;
-  const best = rankSources(e.sources);
-  const sure = confidentSource(e.sources);
-  // Where the release opens: the library album, the confidently matched online album, or the
-  // source picker when no match can be trusted blindly.
-  const to = lib ? `/albums/${lib.id}` : sure ? remoteAlbumPath(sure) : null;
-  const pick = () => setInspect({});
-  const cover = lib ? (
-    <Cover hash={lib.cover} alt={e.title} seed={e.id} size={128} className="size-16" />
-  ) : (
-    <Cover url={e.cover_url} alt={e.title} seed={e.id} size={128} className="size-16 grayscale-[40%] transition hover:grayscale-0" />
-  );
-  return (
-    <div className={cn("flex items-center gap-3 rounded-xl border border-line p-2", lib ? "bg-surface" : "bg-transparent", e.dismissed && "opacity-50")}>
-      {to ? (
-        <Link to={to} className="shrink-0" aria-label={`Open ${e.title}`}>
-          {cover}
-        </Link>
-      ) : (
-        <button type="button" className="shrink-0" aria-label={`Choose a source for ${e.title}`} onClick={pick}>
-          {cover}
-        </button>
-      )}
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5">
-          {to ? (
-            <Link to={to} dir="auto" className="truncate text-sm font-semibold hover:underline">
-              {e.title}
-            </Link>
-          ) : (
-            <button type="button" dir="auto" className="truncate text-left text-sm font-semibold hover:underline" onClick={pick}>
-              {e.title}
-            </button>
-          )}
-          {lib && <Check className="size-4 shrink-0 text-emerald-400" aria-label="In library" />}
-        </div>
-        <div className="truncate text-xs text-muted">
-          {[e.year ?? e.release_date, e.track_count ? `${e.track_count} tracks` : null, ...e.secondary_types].filter(Boolean).join(" · ")}
-          {lib && lib.track_count < (e.track_count ?? 0) ? ` · have ${lib.track_count}` : ""}
-        </div>
-        {!lib && (
-          <div className="mt-1 flex flex-wrap gap-1">
-            {best.length === 0 && <span className="text-[11px] text-faint">No sources found</span>}
-            {best.map((s) => (
-              <button
-                key={`${s.provider}:${s.id}`}
-                type="button"
-                title={`${s.title} — ${Math.round(s.confidence * 100)}% match. Click to inspect.`}
-                aria-label={`Inspect ${providerLabel(s.provider)} source (${Math.round(s.confidence * 100)}% match)`}
-                onClick={() => setInspect({ source: s })}
-                className="inline-flex items-center gap-1 rounded px-0.5 transition hover:bg-white/10"
-              >
-                <ProviderBadge provider={s.provider} />
-                <span className={cn("text-[10px]", s.confidence >= CONFIDENT ? "text-faint" : "text-amber-300/80")}>{Math.round(s.confidence * 100)}%</span>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-      {!lib && (
-        <div className="flex shrink-0 flex-col gap-1">
-          {sure ? (
-            <Button size="sm" variant="primary" icon={<Download className="size-3.5" />} loading={busy} onClick={() => void get()}>
-              Get
-            </Button>
-          ) : (
-            <Button
-              size="sm"
-              icon={best.length ? <ListChecks className="size-3.5" /> : <Search className="size-3.5" />}
-              title={best.length ? "No confident match — inspect the sources first" : "Search for a source"}
-              onClick={pick}
-            >
-              {best.length ? "Choose" : "Find"}
-            </Button>
-          )}
-          {!e.dismissed && (
-            <IconButton size="sm" label="Dismiss (hide from missing)" onClick={() => void dismiss()}>
-              <EyeOff className="size-3.5" />
-            </IconButton>
-          )}
-        </div>
-      )}
-      {e.mb_release_group_id && lib && <Badge title="MusicBrainz release group">MB</Badge>}
-      {inspect && <DiscographySourcesDialog open onClose={() => setInspect(null)} entry={e} artist={artistName} initial={inspect.source} />}
     </div>
   );
 }

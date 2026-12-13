@@ -1,6 +1,6 @@
 use crate::common::*;
 use crate::library::{ArtistSummary, TrackSummary};
-use crate::remote::RemoteTrack;
+use crate::remote::{DiscographyEntry, RemoteTrack};
 
 dto_enum! {
     pub enum SeedKind { Artist, Album, Track, Genre, Tag, Playlist }
@@ -151,6 +151,20 @@ dto! {
         pub image_url: Option<String>,
         pub score: f32,
         pub reasons: Vec<Reason>,
+    }
+
+    /// A release by a library artist that the library doesn't have.
+    pub struct MissingRelease {
+        pub artist: ArtistRef,
+        pub entry: DiscographyEntry,
+    }
+
+    /// Missing releases across the library (Discover). Discographies are fetched in the
+    /// background, so the list grows as `artists_checked` approaches `artists_total`.
+    pub struct MissingReleases {
+        pub releases: Vec<MissingRelease>,
+        pub artists_checked: i32,
+        pub artists_total: i32,
     }
 
     pub struct SimilarArtists {
