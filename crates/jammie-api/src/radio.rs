@@ -62,7 +62,12 @@ dto! {
         /// Overrides preset weights.
         pub weights: Option<RadioWeights>,
         /// Also suggest tracks by similar artists that are not in the library (streamed remotely).
+        /// Same as `discovery: 1/6`.
         pub include_remote: Option<bool>,
+        /// Share of the radio (0..=0.5) for music you don't have, streamed: songs by the seeds'
+        /// artists that you're missing and songs by similar artists new to you. Overrides
+        /// `include_remote`.
+        pub discovery: Option<f32>,
         /// Already queued/played — never returned, nor are other versions of the same song.
         pub exclude_track_ids: Vec<Id>,
         /// Skip tracks played within this many hours (default 6).

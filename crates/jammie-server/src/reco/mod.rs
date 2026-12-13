@@ -13,6 +13,7 @@ pub mod similar;
 #[cfg(test)]
 mod tests;
 
+use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use futures::future::join_all;
@@ -107,6 +108,28 @@ pub fn presets() -> Vec<PresetInfo> {
     .collect()
 }
 
+/// Put `remote` tracks evenly among the library `tracks`, keeping the radio at `size`
+/// (fewer library tracks).
+fn spread(mut tracks: Vec<RadioTrack>, remote: Vec<RadioTrack>, size: usize) -> Vec<RadioTrack> {
+    tracks.truncate(size.saturating_sub(remote.len()).max(1));
+    let total = tracks.len() + remote.len();
+    let every = total as f32 / remote.len().max(1) as f32;
+    let mut out = Vec::with_capacity(total);
+    let (mut lib, mut rem) = (tracks.into_iter(), remote.into_iter().peekable());
+    let mut next_at = every / 2.0;
+    for i in 0..total {
+        if (i as f32) >= next_at && rem.peek().is_some() {
+            out.extend(rem.next());
+            next_at += every;
+        } else if let Some(t) = lib.next() {
+            out.push(t);
+        } else {
+            out.extend(rem.next());
+        }
+    }
+    out
+}
+
 /// Generate a radio: library part from the DB, plus optional remote suggestions from similar
 /// artists you don't have yet (streamed, not downloaded).
 pub async fn generate(s: &AppState, req: RadioRequest) -> Res<RadioResponse> {
@@ -119,30 +142,47 @@ pub async fn generate(s: &AppState, req: RadioRequest) -> Res<RadioResponse> {
     let mut tracks = local.tracks;
     let mut filtered = local.filtered;
 
-    if req.include_remote.unwrap_or(false) && !local.remote_artists.is_empty() {
-        let size = req.size.unwrap_or(radio::DEFAULT_SIZE).clamp(1, radio::MAX_SIZE) as usize;
-        let want = (size / 6).clamp(1, 10);
-        match tokio::time::timeout(Duration::from_secs(20), remote_suggestions(s, &local.remote_artists, want, &local.weights, local.random_seed)).await {
-            Ok(remote) => {
-                if !remote.is_empty() {
-                    // Interleave: one remote track every `step` library tracks, keeping the total size.
-                    let step = (tracks.len() / (remote.len() + 1)).max(2);
-                    let mut out = Vec::with_capacity(tracks.len() + remote.len());
-                    let mut rem = remote.into_iter();
-                    for (i, t) in tracks.into_iter().enumerate() {
-                        out.push(t);
-                        if (i + 1) % step == 0
-                            && let Some(r) = rem.next()
-                        {
-                            out.push(r);
-                        }
+    // Music you don't have: the seeds' artists' songs you're missing and songs by similar
+    // artists new to you, about half each, spread through the radio.
+    let size = req.size.unwrap_or(radio::DEFAULT_SIZE).clamp(1, radio::MAX_SIZE) as usize;
+    let share = radio::discovery_share(&req);
+    let want = if share > 0.0 { ((size as f32 * share).round() as usize).clamp(1, size / 2 + 1) } else { 0 };
+    if want > 0 && !(local.remote_artists.is_empty() && local.anchor_artists.is_empty()) {
+        let n_missing = if local.remote_artists.is_empty() { want } else if local.anchor_artists.is_empty() { 0 } else { want / 2 };
+        let n_new = want - n_missing;
+        let per_artist = n_missing.div_ceil(local.anchor_artists.len().max(1)).clamp(1, 3);
+        // Each artist's lookups have their own time limit; this only guards against a hang.
+        let found = tokio::time::timeout(Duration::from_secs(40), async {
+            let (missing, new) = futures::join!(
+                async { if n_missing > 0 { discover::popular_missing(s, &local.anchor_artists, per_artist).await } else { vec![] } },
+                async { if n_new > 0 { remote_suggestions(s, &local.remote_artists, n_new, &local.weights, local.random_seed).await } else { vec![] } },
+            );
+            (missing, new)
+        })
+        .await;
+        match found {
+            Ok((mut missing, new)) => {
+                missing.sort_by(|a, b| b.score.total_cmp(&a.score));
+                missing.truncate(n_missing.max(want - new.len().min(want)));
+                // Alternate the two kinds, without the same song twice.
+                let mut remote: Vec<RadioTrack> = Vec::with_capacity(want);
+                let (mut m, mut n) = (missing.into_iter(), new.into_iter());
+                loop {
+                    let (a, b) = (m.next(), n.next());
+                    if a.is_none() && b.is_none() {
+                        break;
                     }
-                    out.extend(rem);
-                    out.truncate(size.max(out.len().min(size + want)));
-                    tracks = out;
+                    remote.extend(a.into_iter().chain(b));
+                }
+                let mut seen = HashSet::new();
+                remote.retain(|t| t.remote.as_ref().is_some_and(|r| seen.insert((r.provider, r.id.clone()))));
+                let _ = discover::drop_owned(s, &mut remote).await;
+                remote.truncate(want);
+                if !remote.is_empty() {
+                    tracks = spread(tracks, remote, size);
                 }
             }
-            Err(_) => filtered.push(FilterCount { reason: "remote suggestions timed out".into(), count: 1 }),
+            Err(_) => filtered.push(FilterCount { reason: "music you don't have: lookups timed out".into(), count: 1 }),
         }
     }
 
@@ -192,7 +232,8 @@ pub(crate) async fn remote_suggestions(s: &AppState, artists: &[(String, f32, St
             Some(RadioTrack { track: None, remote: Some(t), score: sim.contribution + nov.contribution, reasons: vec![sim, nov] })
         }
     });
-    let mut out: Vec<RadioTrack> = join_all(jobs).await.into_iter().flatten().collect();
+    // A slow artist only costs its own song.
+    let mut out: Vec<RadioTrack> = join_all(jobs.map(|j| tokio::time::timeout(discover::LOOKUP_TIMEOUT, j))).await.into_iter().flatten().flatten().collect();
     out.truncate(want);
     out
 }

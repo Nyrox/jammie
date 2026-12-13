@@ -19,7 +19,7 @@ import { ArtistLinks } from "@/components/library/ArtistLinks";
 import { useMenus } from "@/components/menus/menus";
 import { fromInteractive, isCoarsePointer, useDismiss } from "@/components/ui/hooks";
 import { Button, IconButton } from "@/components/ui/Button";
-import { Field, Select, Slider, Switch, TextInput } from "@/components/ui/Inputs";
+import { Field, Select, Slider, TextInput } from "@/components/ui/Inputs";
 import { ArtistImage, Chip, Cover, Empty, PageHeader } from "@/components/ui/Misc";
 
 const DEFAULT_WEIGHTS: RadioWeights = {
@@ -58,7 +58,8 @@ export function RadioPage() {
   const [weights, setWeights] = useState<RadioWeights>(DEFAULT_WEIGHTS);
   const [custom, setCustom] = useState(false);
   const [size, setSize] = useState(50);
-  const [includeRemote, setIncludeRemote] = useState(false);
+  // Share of the radio for music you don't have (0..0.5).
+  const [discovery, setDiscovery] = useState(0);
   const [variety, setVariety] = useState(0.3);
   const [avoidHours, setAvoidHours] = useState(6);
   const [maxPerArtist, setMaxPerArtist] = useState(3);
@@ -94,7 +95,7 @@ export function RadioPage() {
       size,
       preset,
       ...(custom ? { weights } : {}),
-      include_remote: includeRemote,
+      discovery,
       exclude_track_ids: [],
       avoid_recent_hours: avoidHours,
       max_per_artist: maxPerArtist,
@@ -236,7 +237,12 @@ export function RadioPage() {
               <Slider label="Variety" value={variety} min={0} max={1} step={0.05} onChange={setVariety} className="mt-3" />
             </Field>
           </div>
-          <Switch checked={includeRemote} onChange={setIncludeRemote} label="Include music you don't have" description="Adds tracks by similar artists, streamed from YouTube/SoundCloud/Bandcamp." />
+          <Field label={`Music you don't have: ${Math.round(discovery * 100)}%`}>
+            <Slider label="Music you don't have" value={discovery} min={0} max={0.5} step={0.05} onChange={setDiscovery} className="mt-3" />
+            <p className="mt-1.5 text-xs text-muted">
+              Songs by these artists that you're missing, and songs by similar artists new to you, streamed from YouTube, SoundCloud or Bandcamp.
+            </p>
+          </Field>
           <Button variant="primary" size="lg" className="w-full" icon={<Sparkles className="size-4" />} loading={busy} onClick={() => void generate()}>
             Generate radio
           </Button>

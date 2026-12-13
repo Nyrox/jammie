@@ -12,6 +12,9 @@ use crate::api::remote::{annotate_tracks, library_track_by_name};
 use crate::library::summary::parse_album_type;
 use crate::state::AppState;
 
+/// Longest one artist's lookups may take before its songs are left out.
+pub(crate) const LOOKUP_TIMEOUT: Duration = Duration::from_secs(12);
+
 /// Song lists need many lookups: they are kept for a few hours.
 const SONGS_TTL: Duration = Duration::from_secs(6 * 3600);
 
@@ -157,11 +160,19 @@ fn refresh(s: &AppState, list: SongList) {
 }
 
 async fn compute_missing_songs(s: &AppState) -> Result<Vec<RadioTrack>> {
-    let integ = s.integrations.get(&s.settings);
-    let Some(lastfm) = integ.meta.lastfm.clone() else { return Ok(vec![]) };
-    let sources = integ.sources.clone();
     let artists = s.db.read(|c| top_artists(c, 15)).await?;
-    let jobs = artists.into_iter().map(|(name, affinity)| {
+    let mut out = popular_missing(s, &artists, 2).await;
+    drop_owned(s, &mut out).await?;
+    Ok(out)
+}
+
+/// Best-known songs (Last.fm top ten) of these artists (name, affinity) that the library
+/// doesn't have, up to `per_artist` each, matched to a streamable source by that artist.
+pub(crate) async fn popular_missing(s: &AppState, artists: &[(String, f32)], per_artist: usize) -> Vec<RadioTrack> {
+    let integ = s.integrations.get(&s.settings);
+    let Some(lastfm) = integ.meta.lastfm.clone() else { return vec![] };
+    let sources = integ.sources.clone();
+    let jobs = artists.iter().cloned().map(|(name, affinity)| {
         let (lastfm, sources, s) = (lastfm.clone(), sources.clone(), s.clone());
         async move {
             let top = lastfm.artist_top_tracks(&name, 10).await.ok()?;
@@ -174,7 +185,7 @@ async fn compute_missing_songs(s: &AppState) -> Result<Vec<RadioTrack>> {
                 .ok()?;
             let mut out = Vec::new();
             for (rank, t) in top.iter().enumerate().filter(|(i, _)| !have[*i]) {
-                if out.len() >= 2 {
+                if out.len() >= per_artist {
                     break;
                 }
                 let q = TrackQuery { title: t.name.clone(), artist: t.artist.clone(), duration_ms: t.duration_ms, ..Default::default() };
@@ -186,7 +197,7 @@ async fn compute_missing_songs(s: &AppState) -> Result<Vec<RadioTrack>> {
                 let popularity = 1.0 - rank as f32 / 10.0;
                 let reason = Reason {
                     feature: "popularity".into(),
-                    label: format!("One of {name}'s best-known songs (#{} on Last.fm)", rank + 1),
+                    label: format!("One of {name}'s best-known songs (#{} on Last.fm), not in your library", rank + 1),
                     contribution: affinity * popularity,
                     value: popularity,
                 };
@@ -195,9 +206,8 @@ async fn compute_missing_songs(s: &AppState) -> Result<Vec<RadioTrack>> {
             Some(out)
         }
     });
-    let mut out: Vec<RadioTrack> = join_all(jobs).await.into_iter().flatten().flatten().collect();
-    drop_owned(s, &mut out).await?;
-    Ok(out)
+    // A slow artist only costs its own songs.
+    join_all(jobs.map(|j| tokio::time::timeout(LOOKUP_TIMEOUT, j))).await.into_iter().flatten().flatten().flatten().collect()
 }
 
 /// A song by each of the artists new to you (similar to the ones you play, not in the
@@ -220,7 +230,7 @@ async fn compute_new_songs(s: &AppState) -> Result<Vec<RadioTrack>> {
 }
 
 /// Leave out songs the library has after all (matched by provider id or artist + title).
-async fn drop_owned(s: &AppState, tracks: &mut Vec<RadioTrack>) -> Result<()> {
+pub(crate) async fn drop_owned(s: &AppState, tracks: &mut Vec<RadioTrack>) -> Result<()> {
     let mut remote: Vec<RemoteTrack> = tracks.iter().filter_map(|t| t.remote.clone()).collect();
     let remote = s
         .db

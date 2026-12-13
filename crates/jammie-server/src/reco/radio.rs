@@ -6,8 +6,8 @@ use std::collections::{HashMap, HashSet};
 
 use jammie_api::*;
 use jammie_core::db::util::Params;
-use jammie_core::{Result, time};
-use rusqlite::Connection;
+use jammie_core::{Result, text, time};
+use rusqlite::{Connection, OptionalExtension};
 
 use super::genre_vec::{self, Lookup};
 use super::profile::{self, Profile};
@@ -111,6 +111,8 @@ pub struct LocalRadio {
     pub filtered: Vec<FilterCount>,
     /// Similar artists that are not in the library (name, score, why) for remote suggestions.
     pub remote_artists: Vec<(String, f32, String)>,
+    /// The radio's own artists (name, affinity 1..0.3): their songs you're missing.
+    pub anchor_artists: Vec<(String, f32)>,
     pub random_seed: i64,
 }
 
@@ -668,17 +670,31 @@ pub fn local(c: &Connection, req: &RadioRequest) -> Result<LocalRadio> {
         by_count.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
         by_count.into_iter().take(6).map(|(a, _)| a.to_string()).collect()
     };
-    if req.include_remote.unwrap_or(false) && !anchors.is_empty() {
+    let mut anchor_artists = Vec::new();
+    if discovery_share(req) > 0.0 && !anchors.is_empty() {
         let mut ps = Params::new();
         let list = ps.push_list(anchors.iter().cloned());
         let mut st = c.prepare(&format!(
             "SELECT s.other_name, MAX(s.score), a.name FROM artist_similarity s JOIN artists a ON a.id = s.artist_id
              WHERE s.artist_id IN ({list}) AND s.other_artist_id IS NULL
-             GROUP BY jm_match_key(s.other_name) ORDER BY 2 DESC LIMIT 12"
+             GROUP BY jm_match_key(s.other_name) ORDER BY 2 DESC LIMIT 30"
         ))?;
+        // Similarity rows can predate an artist joining the library: leave out anyone you have.
+        let mine: HashSet<String> = {
+            let mut st = c.prepare("SELECT a.name FROM artists a WHERE EXISTS (SELECT 1 FROM track_artists ta WHERE ta.artist_id = a.id)")?;
+            st.query_map([], |r| r.get::<_, String>(0))?.collect::<std::result::Result<Vec<_>, _>>()?.iter().map(|n| text::compact_artist_key(n)).collect()
+        };
         for r in st.query_map(&ps.as_params()[..], |r| Ok((r.get::<_, String>(0)?, r.get::<_, f64>(1)? as f32, r.get::<_, String>(2)?)))? {
             let (name, score, of) = r?;
-            remote_artists.push((name, score, format!("Similar to {of} ({:.0}%), not in your library", score * 100.0)));
+            if !mine.contains(&text::compact_artist_key(&name)) {
+                remote_artists.push((name, score, format!("Similar to {of} ({:.0}%), not in your library", score * 100.0)));
+            }
+        }
+        let n = anchors.len().max(1) as f32;
+        for (i, id) in anchors.iter().enumerate() {
+            if let Some(name) = c.query_row("SELECT name FROM artists WHERE id = ?1", [id], |r| r.get::<_, String>(0)).optional()? {
+                anchor_artists.push((name, 1.0 - 0.7 * i as f32 / n));
+            }
         }
     }
 
@@ -690,8 +706,19 @@ pub fn local(c: &Connection, req: &RadioRequest) -> Result<LocalRadio> {
         candidates,
         filtered: filtered.into_api(),
         remote_artists,
+        anchor_artists,
         random_seed,
     })
+}
+
+/// Share of a radio for music you don't have (0..=0.5): `discovery`, else 1/6 with
+/// `include_remote`, else none.
+pub fn discovery_share(req: &RadioRequest) -> f32 {
+    match req.discovery {
+        Some(d) if d.is_finite() => d.clamp(0.0, 0.5),
+        _ if req.include_remote.unwrap_or(false) => 1.0 / 6.0,
+        _ => 0.0,
+    }
 }
 
 #[cfg(test)]

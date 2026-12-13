@@ -153,3 +153,23 @@ async fn excluded_tracks_also_exclude_their_other_versions() {
     }
     assert!(r.filtered.iter().any(|f| f.reason == "another version of a queued track" && f.count == 1), "{:?}", r.filtered);
 }
+
+#[test]
+fn discovery_share_and_spread() {
+    use super::radio::discovery_share;
+    let req = |d: Option<f32>, r: Option<bool>| RadioRequest { discovery: d, include_remote: r, ..Default::default() };
+    assert_eq!(discovery_share(&req(None, None)), 0.0);
+    assert!((discovery_share(&req(None, Some(true))) - 1.0 / 6.0).abs() < 1e-6);
+    assert_eq!(discovery_share(&req(Some(0.9), Some(false))), 0.5, "clamped");
+    assert_eq!(discovery_share(&req(Some(0.0), Some(true))), 0.0, "discovery overrides include_remote");
+
+    let lib = |i: usize| RadioTrack { track: None, remote: None, score: i as f32, reasons: vec![] };
+    let rem = |i: usize| RadioTrack { track: None, remote: None, score: -(i as f32) - 1.0, reasons: vec![] };
+    let out = super::spread((0..10).map(lib).collect(), (0..3).map(rem).collect(), 10);
+    assert_eq!(out.len(), 10, "same length");
+    let remote_at: Vec<usize> = out.iter().enumerate().filter(|(_, t)| t.score < 0.0).map(|(i, _)| i).collect();
+    assert_eq!(remote_at.len(), 3);
+    assert!(remote_at.windows(2).all(|w| w[1] - w[0] >= 2), "spread out: {remote_at:?}");
+    let kept: Vec<f32> = out.iter().filter(|t| t.score >= 0.0).map(|t| t.score).collect();
+    assert_eq!(kept, vec![0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0], "best library tracks kept, in order");
+}

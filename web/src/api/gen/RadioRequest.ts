@@ -14,8 +14,15 @@ size?: number, preset?: RadioPreset,
 weights?: RadioWeights, 
 /**
  * Also suggest tracks by similar artists that are not in the library (streamed remotely).
+ * Same as `discovery: 1/6`.
  */
 include_remote?: boolean, 
+/**
+ * Share of the radio (0..=0.5) for music you don't have, streamed: songs by the seeds'
+ * artists that you're missing and songs by similar artists new to you. Overrides
+ * `include_remote`.
+ */
+discovery?: number, 
 /**
  * Already queued/played — never returned, nor are other versions of the same song.
  */

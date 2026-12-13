@@ -124,13 +124,23 @@ Custom weights (−2..2) override the preset. `GET /radio/presets` returns this 
 - Reordered so the same artist doesn't play twice in a row when avoidable.
 - A single track seed is played first.
 
-### 7. Remote suggestions (optional)
+### 7. Music you don't have (optional)
 
-With `include_remote: true`, about one in six slots may go to tracks by **similar artists
-you don't have**: their best-known track (Last.fm top tracks, or the provider's top result)
-is matched on a streamable provider (YouTube, SoundCloud, Bandcamp; never Spotify). It is
-added only when the match confidence is at least 0.72. These are streamed, not downloaded,
-and carry the reasons `similar_artist` plus "Not in your library (streamed)".
+`discovery` (0–0.5; `include_remote: true` means 1/6) is the share of the radio for streamed
+music you don't have, about half from each of:
+
+- **songs by the radio's artists that you're missing**: their best-known songs on Last.fm
+  (top ten) that the library doesn't have, up to three per artist, reason "One of X's
+  best-known songs (#n on Last.fm), not in your library";
+- **songs by similar artists new to you**: one best-known track each of the seed artists'
+  similar artists that the library doesn't have (Last.fm top tracks, or the provider's top
+  result), reasons `similar_artist` plus "Not in your library (streamed)".
+
+The radio's artists are the seed artists, or for genre and tag seeds the artists it picked
+most. Matches need a confidence of at least 0.72 on a streamable provider (YouTube,
+SoundCloud, Bandcamp; never Spotify) *and* the artist asked for, so covers and bootleg
+uploads by others don't count. Each artist's lookups have 12 seconds; slow ones are left out.
+The radio keeps its length: fewer library tracks, with these spread evenly between them.
 
 ### 8. Endless mode (client)
 
