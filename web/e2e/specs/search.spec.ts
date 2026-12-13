@@ -72,9 +72,18 @@ test("filters and the 'understood as' chips", async ({ page }) => {
 });
 
 test("nothing found offers an online search", async ({ page }) => {
+  // Searching everywhere (the default) already shows the online results below.
   await search(page, "zzqxnotathing");
-  await expect(page.getByText("No matches in your library")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Search online" })).toBeVisible();
+  await expect(main(page).getByText("No matches in your library.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Search online" })).toHaveCount(0);
+
+  // Library only: nothing found offers to search online instead.
+  await main(page).getByRole("button", { name: "Online", pressed: true }).click();
+  await expect(page).toHaveURL(/tab=library/);
+  const online = page.getByRole("link", { name: "Search online" });
+  await expect(online).toBeVisible();
+  await online.click();
+  await expect(page).toHaveURL(/tab=remote/);
 });
 
 test("top bar suggestions navigate to the item", async ({ page }) => {
