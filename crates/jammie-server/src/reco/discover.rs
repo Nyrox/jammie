@@ -135,20 +135,20 @@ impl SongList {
 /// a few hours is made again in the background: meanwhile the previous one is returned with
 /// `pending`.
 pub async fn songs(s: &AppState, list: SongList) -> Result<DiscoverSongs> {
+    // Both lists come from Last.fm (top tracks, similar artists): nothing to make without it.
+    if !has_lastfm(s) {
+        return Ok(DiscoverSongs { songs: vec![], pending: false });
+    }
     let blocked = s.db.read(super::blocked::Blocked::load).await?;
     let keep = |songs: Vec<RadioTrack>| songs.into_iter().filter(|t| t.remote.as_ref().is_none_or(|r| !blocked.track(r))).collect();
     if let Some(songs) = s.provider_cache.get::<Vec<RadioTrack>>(&format!("{}:fresh", list.key())).await {
-        if !songs.is_empty() {
-            return Ok(DiscoverSongs { songs: keep(songs), pending: false });
+        if songs.is_empty() {
+            // The last attempt found nothing: the previous list (if any) until it is tried
+            // again (when this entry expires), not a new attempt on every look.
+            let last = s.provider_cache.get::<Vec<RadioTrack>>(&format!("{}:last", list.key())).await.unwrap_or_default();
+            return Ok(DiscoverSongs { songs: keep(last), pending: false });
         }
-        // The last attempt found nothing: the previous list until the retry, or (no previous
-        // list either) try again now.
-        let last = s.provider_cache.get::<Vec<RadioTrack>>(&format!("{}:last", list.key())).await.unwrap_or_default();
-        if last.is_empty() {
-            refresh(s, list);
-            return Ok(DiscoverSongs { songs: vec![], pending: true });
-        }
-        return Ok(DiscoverSongs { songs: keep(last), pending: false });
+        return Ok(DiscoverSongs { songs: keep(songs), pending: false });
     }
     refresh(s, list);
     let songs = s.provider_cache.get::<Vec<RadioTrack>>(&format!("{}:last", list.key())).await.unwrap_or_default();
@@ -157,6 +157,9 @@ pub async fn songs(s: &AppState, list: SongList) -> Result<DiscoverSongs> {
 
 /// Make the lists that are older than a few hours again, in the background (hourly maintenance).
 pub async fn warm(s: &AppState) {
+    if !has_lastfm(s) {
+        return;
+    }
     for list in [SongList::Missing, SongList::New] {
         // An empty list counts as stale (the lookups failed last time).
         let fresh = s.provider_cache.get::<Vec<RadioTrack>>(&format!("{}:fresh", list.key())).await;
@@ -204,10 +207,17 @@ fn refresh(s: &AppState, list: SongList) {
                 s.provider_cache.put(&format!("{}:last", list.key()), &songs, Some(Duration::from_secs(30 * 24 * 3600))).await;
                 tracing::info!(list = list.key(), songs = songs.len(), "discover songs ready");
             }
-            Err(e) => tracing::warn!(list = list.key(), error = %e, "could not find discover songs"),
+            Err(e) => {
+                s.provider_cache.put(&format!("{}:fresh", list.key()), &Vec::<RadioTrack>::new(), Some(RETRY_EMPTY)).await;
+                tracing::warn!(list = list.key(), error = %e, "could not find discover songs; trying again in 15 minutes");
+            }
         }
         list.running().store(false, Ordering::Release);
     });
+}
+
+fn has_lastfm(s: &AppState) -> bool {
+    s.integrations.get(&s.settings).meta.lastfm.is_some()
 }
 
 /// Artists per page of "Missing from your artists → Tracks".
