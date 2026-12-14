@@ -11,6 +11,7 @@ pub mod deezer;
 pub mod discogs;
 pub mod genres;
 pub mod lastfm;
+pub mod listenbrainz;
 pub mod matcher;
 pub mod musicbrainz;
 pub mod rym;
@@ -20,7 +21,8 @@ mod de;
 
 pub use acoustid::{AcoustId, AcoustIdMatch, AcoustIdRecording};
 pub use coverart::{CoverArtArchive, CoverImage};
-pub use deezer::Deezer;
+pub use deezer::{Deezer, DzArtist, DzTrack};
+pub use listenbrainz::{LbSimilarArtist, ListenBrainz};
 pub use discogs::{Discogs, DiscogsRelease};
 pub use lastfm::{LastFm, LfmAlbum, LfmArtistInfo, LfmLoved, LfmSession, LfmSimilar, LfmTrack, Scrobble};
 pub use matcher::{DistancePart, LocalAlbum, LocalTrack, MissingTrack, ReleaseMatch, TrackAssignment};

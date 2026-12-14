@@ -206,20 +206,15 @@ pub async fn generate(s: &AppState, req: RadioRequest) -> Res<RadioResponse> {
 pub(crate) async fn remote_suggestions(s: &AppState, artists: &[(String, f32, String)], want: usize, w: &RadioWeights, seed: i64, timeout: Duration) -> Vec<RadioTrack> {
     let integ = s.integrations.get(&s.settings);
     let sources = integ.sources.clone();
-    let lastfm = integ.meta.lastfm.clone();
     let jobs = artists.iter().take(want + 2).map(|(name, score, why)| {
         let sources = sources.clone();
-        let lastfm = lastfm.clone();
         async move {
-            // Pick one of the artist's best-known tracks (Last.fm), else whatever the provider ranks first.
-            let picked: Option<RemoteTrack> = if let Some(lfm) = lastfm.as_ref() {
-                let top = lfm.artist_top_tracks(name, 5).await.ok()?;
-                if top.is_empty() {
-                    return None;
-                }
+            // One of the artist's best-known songs (Last.fm, else Deezer), else whatever the provider ranks first.
+            let top = discover::top_songs(s, name, 5).await;
+            let picked: Option<RemoteTrack> = if !top.is_empty() {
                 let idx = (util::unit_rand(seed, name) * top.len().min(5) as f64) as usize;
                 let t = &top[idx.min(top.len() - 1)];
-                let q = TrackQuery { title: t.name.clone(), artist: t.artist.clone(), duration_ms: t.duration_ms, ..Default::default() };
+                let q = TrackQuery { title: t.title.clone(), artist: t.artist.clone(), duration_ms: t.duration_ms, ..Default::default() };
                 // Uploads of the song by someone else (covers, bootlegs) don't count.
                 resolve_track_first(&sources, &q, |r| r.score >= CONFIDENT && text::same_artist(&r.track.artist, name)).await.map(|r| r.track)
             } else {

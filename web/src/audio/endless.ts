@@ -7,7 +7,7 @@ import type { RadioRequest, Seed } from "@/api/types";
 import { BATCH, LOW_WATER, contextSeeds, emptyKnown, freshTracks, knownFrom, recentSeeds, seedsId, type Known } from "@/lib/endless";
 import { radioEntries } from "@/lib/playback";
 import { isOffline } from "@/stores/net";
-import { usePlayer } from "@/stores/player";
+import { usePlayer, keepsGoing } from "@/stores/player";
 import * as Q from "@/stores/queue";
 import { useRadio } from "@/stores/radio";
 
@@ -40,7 +40,7 @@ function attemptKey(q: Q.QueueState): string {
 }
 
 function wanted(q: Q.QueueState): boolean {
-  return q.repeat === "endless" && q.index >= 0 && Q.remaining(q) < LOW_WATER;
+  return keepsGoing(q) && q.index >= 0 && Q.remaining(q) < LOW_WATER;
 }
 
 async function check(): Promise<void> {
@@ -90,7 +90,7 @@ async function topUp(): Promise<void> {
     const res = await api.radio.generate({ ...rest, size: BATCH, exclude_track_ids: exclude });
     const s = usePlayer.getState();
     // Turned off, or a different queue started, while the radio was being built.
-    if (s.queue.repeat !== "endless" || sessionOf(s.queue) !== session) return;
+    if (!keepsGoing(s.queue) || sessionOf(s.queue) !== session) return;
     const now = knownFrom(s.queue.items, s.tracks, history);
     const fresh = freshTracks(res.tracks, now);
     const { entries, lib } = radioEntries(fresh);

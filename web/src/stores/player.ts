@@ -40,6 +40,8 @@ interface PlayerStore {
   volume: number;
   muted: boolean;
   normalize: boolean;
+  /** With repeat off, keep playing similar music when the queue ends (like Spotify). */
+  autoplay: boolean;
   crossfadeSec: number;
   /** Play YouTube tracks in YouTube's embedded player (instant), falling back to the server stream
    *  (yt-dlp) when a video can't be embedded. Off: always the server stream. Per browser. */
@@ -81,6 +83,7 @@ interface PlayerStore {
   clearUpcoming(): void;
   clear(): void;
   setNormalize(on: boolean): void;
+  setAutoplay(on: boolean): void;
   setCrossfade(sec: number): void;
   setYoutubeEmbed(on: boolean): void;
   // engine → store
@@ -108,6 +111,7 @@ export const usePlayer = create<PlayerStore>()(
       volume: 0.8,
       muted: false,
       normalize: true,
+      autoplay: true,
       crossfadeSec: 0,
       youtubeEmbed: true,
       seek: null,
@@ -290,6 +294,9 @@ export const usePlayer = create<PlayerStore>()(
       setNormalize(on) {
         set({ normalize: on });
       },
+      setAutoplay(on) {
+        set({ autoplay: on });
+      },
       setCrossfade(sec) {
         set({ crossfadeSec: Math.max(0, Math.min(12, sec)) });
       },
@@ -374,6 +381,7 @@ export const usePlayer = create<PlayerStore>()(
           volume: s.volume,
           muted: s.muted,
           normalize: s.normalize,
+          autoplay: s.autoplay,
           crossfadeSec: s.crossfadeSec,
           youtubeEmbed: s.youtubeEmbed,
         };
@@ -387,9 +395,14 @@ export const usePlayer = create<PlayerStore>()(
   ),
 );
 
-/** In endless mode, the entry to resume after once the queue is topped up. */
+/** Whether the queue keeps going on its own: endless mode, or repeat off with autoplay. */
+export function keepsGoing(q: Q.QueueState): boolean {
+  return q.repeat === "endless" || (q.repeat === "off" && usePlayer.getState().autoplay);
+}
+
+/** In endless mode (or autoplay), the entry to resume after once the queue is topped up. */
 function waitFor(q: Q.QueueState): string | null {
-  return q.repeat === "endless" ? (Q.current(q)?.uid ?? null) : null;
+  return keepsGoing(q) ? (Q.current(q)?.uid ?? null) : null;
 }
 
 export function currentEntry(): QueueEntry | null {

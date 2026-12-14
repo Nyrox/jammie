@@ -65,6 +65,7 @@ fn source_label(src: &str) -> &str {
         "lastfm" => "Last.fm",
         "musicbrainz" => "MusicBrainz",
         "deezer" => "Deezer",
+        "listenbrainz" => "ListenBrainz",
         "spotify" => "Spotify",
         "cooccurrence" => "Shared releases",
         other => other,
@@ -175,24 +176,36 @@ pub fn recommended(c: &Connection, limit: usize) -> Result<Vec<SimilarArtist>> {
     }
     let n = mine.len().max(1) as f32;
     let mut agg: HashMap<String, (String, Option<String>, Option<String>, f32, Vec<Reason>)> = HashMap::new();
+    // Several sources (Last.fm, Deezer, ListenBrainz) agreeing make a stronger case:
+    // combined = 1 - Π(1 - score).
     let mut st = c.prepare(
-        "SELECT MIN(other_name), MAX(score), MAX(other_mbid), MAX(other_image_url), jm_match_key(other_name)
-         FROM artist_similarity WHERE artist_id = ?1 AND other_artist_id IS NULL
-         GROUP BY jm_match_key(other_name) ORDER BY MAX(score) DESC LIMIT 40",
+        "SELECT other_name, score, other_mbid, other_image_url, jm_match_key(other_name), source
+         FROM artist_similarity WHERE artist_id = ?1 AND other_artist_id IS NULL",
     )?;
     for (rank, (id, name)) in mine.iter().enumerate() {
         let affinity = 1.0 - 0.7 * rank as f32 / n;
         let rows = st.query_map([id], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, f64>(1)? as f32, r.get::<_, Option<String>>(2)?, r.get::<_, Option<String>>(3)?, r.get::<_, String>(4)?))
+            Ok((r.get::<_, String>(0)?, r.get::<_, f64>(1)? as f32, r.get::<_, Option<String>>(2)?, r.get::<_, Option<String>>(3)?, r.get::<_, String>(4)?, r.get::<_, String>(5)?))
         })?;
+        let mut per: HashMap<String, (String, f32, Option<String>, Option<String>, Vec<String>)> = HashMap::new();
         for row in rows {
-            let (other, score, mbid, image, key) = row?;
+            let (other, score, mbid, image, key, source) = row?;
+            let e = per.entry(key).or_insert((other, 1.0, None, None, vec![]));
+            e.1 *= 1.0 - score.clamp(0.0, 0.999);
+            e.2 = e.2.take().or(mbid);
+            e.3 = e.3.take().or(image);
+            e.4.push(source_label(&source).to_string());
+        }
+        let mut list: Vec<(String, (String, f32, Option<String>, Option<String>, Vec<String>))> = per.into_iter().collect();
+        list.sort_by(|a, b| a.1.1.total_cmp(&b.1.1));
+        for (key, (other, miss, mbid, image, sources)) in list.into_iter().take(60) {
+            let score = 1.0 - miss;
             let e = agg.entry(key).or_insert((other, None, None, 0.0, vec![]));
             e.1 = e.1.take().or(mbid);
             e.2 = e.2.take().or(image);
             let contribution = score * affinity;
             e.3 += contribution;
-            e.4.push(Reason { feature: "similar_artist".into(), label: format!("Similar to {name} ({:.0}%)", score * 100.0), contribution, value: score });
+            e.4.push(Reason { feature: "similar_artist".into(), label: format!("Similar to {name} ({:.0}%, {})", score * 100.0, sources.join(" + ")), contribution, value: score });
         }
     }
     // Similarity rows can predate an artist joining the library ("daine"), or spell it

@@ -5,7 +5,7 @@ use std::time::Duration;
 use jammie_core::cache::ProviderCache;
 use jammie_core::http::Http;
 use jammie_core::{Error, Result, text};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 const TTL: Duration = Duration::from_secs(30 * 24 * 3600);
 
@@ -23,7 +23,7 @@ struct DeezerError {
     message: String,
 }
 
-#[derive(Deserialize, Default, Clone)]
+#[derive(Deserialize, Serialize, Default, Clone, Debug)]
 #[serde(default)]
 pub struct DzArtist {
     pub id: i64,
@@ -43,10 +43,23 @@ pub struct DzAlbum {
     pub artist: DzAlbumArtist,
 }
 
-#[derive(Deserialize, Default, Clone)]
+#[derive(Deserialize, Serialize, Default, Clone, Debug)]
 #[serde(default)]
 pub struct DzAlbumArtist {
     pub name: String,
+}
+
+/// A track from `artist/{id}/top`.
+#[derive(Deserialize, Serialize, Default, Clone, Debug)]
+#[serde(default)]
+pub struct DzTrack {
+    pub id: i64,
+    pub title: String,
+    /// Seconds.
+    pub duration: i64,
+    /// Deezer's popularity rank (higher = more played).
+    pub rank: i64,
+    pub artist: DzAlbumArtist,
 }
 
 fn check<T>(env: Envelope<T>) -> Result<Vec<T>> {
@@ -104,6 +117,47 @@ impl Deezer {
                     .json(|| self.http.client.get("https://api.deezer.com/search/artist").query(&[("q", name), ("limit", "10")]))
                     .await?;
                 Ok(pick_artist_image(name, &check(env)?))
+            })
+            .await
+    }
+
+    /// The Deezer artist with this name (the most followed of the exact matches).
+    pub async fn find_artist(&self, name: &str) -> Result<Option<DzArtist>> {
+        let key = format!("deezer:artist:{}", text::fold(name));
+        self.cache
+            .get_or_fetch(&key, Some(TTL), || async {
+                let env: Envelope<DzArtist> = self
+                    .http
+                    .json(|| self.http.client.get("https://api.deezer.com/search/artist").query(&[("q", name), ("limit", "10")]))
+                    .await?;
+                Ok(check(env)?.into_iter().filter(|a| text::artist_similarity(name, &a.name) >= 0.92).max_by_key(|a| a.nb_fan))
+            })
+            .await
+    }
+
+    /// Artists Deezer relates to this one, most related first (keyless, with pictures).
+    pub async fn related_artists(&self, name: &str) -> Result<Vec<DzArtist>> {
+        let Some(a) = self.find_artist(name).await? else { return Ok(vec![]) };
+        let key = format!("deezer:related:{}", a.id);
+        self.cache
+            .get_or_fetch(&key, Some(TTL), || async {
+                let env: Envelope<DzArtist> =
+                    self.http.json(|| self.http.client.get(format!("https://api.deezer.com/artist/{}/related", a.id)).query(&[("limit", "50")])).await?;
+                check(env)
+            })
+            .await
+    }
+
+    /// An artist's most played tracks on Deezer, with a popularity rank.
+    pub async fn top_tracks(&self, name: &str, limit: usize) -> Result<Vec<DzTrack>> {
+        let Some(a) = self.find_artist(name).await? else { return Ok(vec![]) };
+        let key = format!("deezer:top:{}|{limit}", a.id);
+        let limit_s = limit.to_string();
+        self.cache
+            .get_or_fetch(&key, Some(Duration::from_secs(7 * 24 * 3600)), || async {
+                let env: Envelope<DzTrack> =
+                    self.http.json(|| self.http.client.get(format!("https://api.deezer.com/artist/{}/top", a.id)).query(&[("limit", limit_s.as_str())])).await?;
+                check(env)
             })
             .await
     }

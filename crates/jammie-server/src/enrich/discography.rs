@@ -681,6 +681,26 @@ pub async fn enqueue_stale(s: &AppState) -> Result<usize> {
         let opts = crate::jobs::EnqueueOpts { dedupe_key: Some(format!("discography-popularity:{id}")), priority: -6, ..Default::default() };
         let _ = s.jobs.enqueue("discography.popularity", format!("Popularity of {name}'s releases"), job, opts).await;
     }
+    // Similar artists from Deezer and ListenBrainz for library artists (Discover works without Last.fm).
+    let unsimilar: Vec<(String, String)> = s
+        .db
+        .read(|c| {
+            let mut st = c.prepare(
+                "SELECT a.id, a.name FROM artists a
+                 WHERE EXISTS (SELECT 1 FROM track_artists ta WHERE ta.artist_id = a.id)
+                   AND NOT EXISTS (SELECT 1 FROM artist_similarity x WHERE x.artist_id = a.id AND x.source IN ('deezer', 'listenbrainz'))
+                 LIMIT 500",
+            )?;
+            Ok(st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<std::result::Result<Vec<_>, _>>()?)
+        })
+        .await?;
+    for (id, name) in unsimilar {
+        if s.provider_cache.get::<bool>(&format!("similar-multi:{id}")).await.is_some() {
+            continue;
+        }
+        let opts = crate::jobs::EnqueueOpts { dedupe_key: Some(format!("similar:{id}")), priority: -4, ..Default::default() };
+        let _ = s.jobs.enqueue("similar.refresh", format!("Similar artists of {name}"), serde_json::json!({ "artist_id": id }), opts).await;
+    }
     let mut queued = 0;
     for (id, name) in stale {
         if super::is_various(&name) {

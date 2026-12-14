@@ -224,8 +224,17 @@ pub fn apply_mb_artist(c: &Connection, id: &str, a: &MbArtist) -> Result<bool> {
 
 /// Replace the Last.fm similar-artist list (resolving library artists by MBID or name).
 pub fn store_similar(c: &Connection, artist_id: &str, items: &[LfmSimilar]) -> Result<usize> {
+    // Last.fm's `url` is the artist's page, not a picture.
+    let items: Vec<LfmSimilar> = items.iter().map(|i| LfmSimilar { name: i.name.clone(), mbid: i.mbid.clone(), score: i.score, url: None }).collect();
+    let n = store_similar_from(c, artist_id, "lastfm", &items)?;
+    c.execute("UPDATE artists SET similar_refreshed_at = ?1 WHERE id = ?2", params![time::now_ms(), artist_id])?;
+    Ok(n)
+}
+
+/// Replace one source's similar-artist list (resolving library artists by MBID or name).
+pub fn store_similar_from(c: &Connection, artist_id: &str, source: &str, items: &[LfmSimilar]) -> Result<usize> {
     let now = time::now_ms();
-    c.execute("DELETE FROM artist_similarity WHERE artist_id = ?1 AND source = 'lastfm'", [artist_id])?;
+    c.execute("DELETE FROM artist_similarity WHERE artist_id = ?1 AND source = ?2", params![artist_id, source])?;
     let mut n = 0;
     for it in items {
         let name = it.name.trim();
@@ -251,13 +260,52 @@ pub fn store_similar(c: &Connection, artist_id: &str, items: &[LfmSimilar]) -> R
         }
         c.execute(
             "INSERT OR REPLACE INTO artist_similarity (artist_id, source, other_name, other_artist_id, other_mbid, other_image_url, score, updated_at)
-             VALUES (?1, 'lastfm', ?2, ?3, ?4, NULL, ?5, ?6)",
-            params![artist_id, name, other, mbid, it.score.clamp(0.0, 1.0) as f64, now],
+             VALUES (?1, ?7, ?2, ?3, ?4, ?8, ?5, ?6)",
+            params![artist_id, name, other, mbid, it.score.clamp(0.0, 1.0) as f64, now, source, it.url],
         )?;
         n += 1;
     }
-    c.execute("UPDATE artists SET similar_refreshed_at = ?1 WHERE id = ?2", params![now, artist_id])?;
     Ok(n)
+}
+
+/// `similar.refresh` job: similar artists from Deezer and ListenBrainz (no keys), next to
+/// Last.fm's. `url` carries the picture for Deezer's.
+pub async fn job_similar(ctx: JobCtx) -> Result<Option<Value>> {
+    #[derive(serde::Deserialize)]
+    struct P {
+        artist_id: String,
+    }
+    let p: P = ctx.payload()?;
+    let s = &ctx.state;
+    let id = p.artist_id.clone();
+    let (name, mbid): (String, Option<String>) =
+        s.db.read(move |c| Ok(c.query_row("SELECT name, mbid FROM artists WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))?)).await?;
+    let integ = s.integrations.get(&s.settings);
+    let (dz, lb) = tokio::join!(integ.meta.deezer.related_artists(&name), async {
+        match &mbid {
+            Some(m) => integ.meta.listenbrainz.similar_artists(m).await.map(Some),
+            None => Ok(None),
+        }
+    });
+    let mut stored = (0, 0);
+    if let Ok(list) = dz {
+        let n = list.len().max(1) as f32;
+        // Deezer gives an order, not scores: 1.0 for the most related down to 0.4.
+        let items: Vec<LfmSimilar> = list
+            .into_iter()
+            .enumerate()
+            .map(|(i, a)| LfmSimilar { name: a.name, mbid: None, score: 1.0 - 0.6 * i as f32 / n, url: a.picture_xl.or(a.picture_big) })
+            .collect();
+        let id = p.artist_id.clone();
+        stored.0 = s.db.write(move |c| store_similar_from(c, &id, "deezer", &items)).await?;
+    }
+    if let Ok(Some(list)) = lb {
+        let items: Vec<LfmSimilar> = list.into_iter().take(60).map(|(a, score)| LfmSimilar { name: a.name, mbid: Some(a.artist_mbid), score, url: None }).collect();
+        let id = p.artist_id.clone();
+        stored.1 = s.db.write(move |c| store_similar_from(c, &id, "listenbrainz", &items)).await?;
+    }
+    s.provider_cache.put(&format!("similar-multi:{}", p.artist_id), &true, Some(std::time::Duration::from_secs(30 * 24 * 3600))).await;
+    Ok(Some(serde_json::json!({ "deezer": stored.0, "listenbrainz": stored.1 })))
 }
 
 /// `enrich.artist` job.
