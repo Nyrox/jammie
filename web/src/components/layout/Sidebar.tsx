@@ -1,4 +1,4 @@
-import { Link, NavLink } from "react-router";
+import { NavLink } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
@@ -70,15 +70,6 @@ export function Sidebar() {
 
   return (
     <nav aria-label="Main" className="flex h-full flex-col overflow-y-auto px-3 py-4">
-      <Link
-        to="/"
-        onClick={() => useUi.getState().setMobileNav(false)}
-        className="mb-4 flex items-center gap-2 self-start rounded-lg px-3"
-        aria-label="Jammie — home"
-      >
-        <img src="/favicon.svg" alt="" className="size-7" />
-        <span className="text-lg font-black tracking-tight">Jammie</span>
-      </Link>
       <Item to="/" end icon={<Home />} label="Home" />
       <Item to="/search" icon={<Search />} label="Search" />
       <Item to="/discover" icon={<Compass />} label="Discover" />
