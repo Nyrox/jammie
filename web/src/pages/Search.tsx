@@ -8,6 +8,7 @@ import type { RemoteProvider, SearchResponse } from "@/api/types";
 import { describeFilter, freeText, removeParsedFilter, FILTER_FIELDS } from "@/lib/query";
 import { groupAlbums, groupTracks } from "@/lib/remoteGroup";
 import { playRemote } from "@/lib/playback";
+import { usePlayer } from "@/stores/player";
 import { warmUpYouTube } from "@/audio/bridge";
 import { providerLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -235,7 +236,8 @@ function LocalResults({ q, setQ, withOnline = false }: { q: string; setQ: (v: st
         <>
           {d.tracks.length > 0 && (
             <Section title="Songs">
-              <TrackList tracks={d.tracks} context={{ kind: "search", id: null }} />
+              {/* A search result plays alone; autoplay carries on from it. */}
+              <TrackList tracks={d.tracks} context={{ kind: "search", id: null }} onPlay={(i) => usePlayer.getState().playTracks([d.tracks[i]], 0, { kind: "search", id: null })} />
             </Section>
           )}
           {d.artists.length > 0 && (
@@ -433,8 +435,6 @@ function RemoteResults({ q }: { q: string }) {
             <RemoteTrackRow
               key={g.key}
               t={g.primary}
-              index={streamable.indexOf(g.primary)}
-              list={streamable}
               sources={g.all}
             />
           ))}

@@ -42,6 +42,7 @@ import { ArtistImage, Empty, ErrorState, Loading, LoveButton, Rating, Section, T
 import { MergeDialog } from "@/components/metadata/MergeDialog";
 import { DiscographyItem } from "@/components/remote/DiscographyItem";
 import { OnlineTopTracks } from "@/pages/Remote";
+import { openArtistByName } from "@/components/remote/RemoteItems";
 import { useOnlineArtist } from "@/lib/onlineArtist";
 
 type Tab = "overview" | "discography" | "similar" | "about";
@@ -315,6 +316,7 @@ function DiscographyTab({ artistId, artistName }: { artistId: string; artistName
 }
 
 function SimilarTab({ artistId }: { artistId: string }) {
+  const navigate = useNavigate();
   const q = useQuery({ queryKey: qk.artistSimilar(artistId), queryFn: () => api.artists.similar(artistId), staleTime: 10 * 60_000 });
   if (q.isPending) return <Loading />;
   if (q.isError) return <ErrorState error={q.error} retry={() => void q.refetch()} />;
@@ -333,7 +335,7 @@ function SimilarTab({ artistId }: { artistId: string }) {
         <Section title="Similar artists you don't have">
           <CardGrid size="sm">
             {q.data.not_in_library.map((s) => (
-              <Link key={s.name} to={`/search?tab=remote&q=${encodeURIComponent(s.name)}`} className="group block min-w-0 text-center">
+              <Link key={s.name} to={`/search?tab=remote&q=${encodeURIComponent(s.name)}`} className="group block min-w-0 text-center" onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return; e.preventDefault(); void openArtistByName(undefined, s.name, navigate); }}>
                 <ArtistImage url={s.image_url} name={s.name} className="w-full transition group-hover:brightness-75" />
                 <div dir="auto" className="mt-2 truncate text-sm font-semibold group-hover:underline">
                   {s.name}

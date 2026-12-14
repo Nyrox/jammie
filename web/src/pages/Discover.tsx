@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
+import { openArtistByName } from "@/components/remote/RemoteItems";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Compass, Globe } from "lucide-react";
 import { api } from "@/api/endpoints";
@@ -89,9 +90,18 @@ export function DiscoverPage() {
 
 function RecommendedArtist({ a }: { a: SimilarArtist }) {
   const [why, setWhy] = useState(false);
+  const navigate = useNavigate();
   return (
     <div className="min-w-0 text-center" onContextMenu={(e) => openMenuAt(e, notInterestedArtistItems(a.name), a.name)}>
-      <Link to={`/search?tab=remote&q=${encodeURIComponent(a.name)}`} className="group block">
+      <Link
+        to={`/search?tab=remote&q=${encodeURIComponent(a.name)}`}
+        className="group block"
+        onClick={(e) => {
+          if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+          e.preventDefault();
+          void openArtistByName(undefined, a.name, navigate);
+        }}
+      >
         <ArtistImage url={a.image_url} name={a.name} className="w-full transition group-hover:brightness-75" />
         <div dir="auto" className="mt-2 truncate text-sm font-semibold group-hover:underline">
           {a.name}

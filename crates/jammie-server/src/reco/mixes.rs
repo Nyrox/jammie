@@ -250,7 +250,8 @@ pub fn list(c: &Connection) -> Result<Vec<MixSummary>> {
     let since = time::now_ms() - 60 * time::DAY;
     let mut out = Vec::new();
 
-    for g in top_genres(c, since, 3)? {
+    let genres = top_genres(c, since, 8)?;
+    for g in &genres {
         let (covers, color) = covers_for_albums(c, &g.albums, seed)?;
         let who = genre_artists(c, &g.albums)?;
         let GenrePick { id, name, .. } = g;
@@ -264,8 +265,8 @@ pub fn list(c: &Connection) -> Result<Vec<MixSummary>> {
         });
     }
 
-    let artists = top_artists(c, since, 6)?;
-    for a in artists.iter().take(2) {
+    let artists = top_artists(c, since, 12)?;
+    for a in artists.iter().take(6) {
         let similar: Vec<String> = super::profile::similar_in_library(c, a, 3)?.into_iter().map(|x| x.0).collect();
         let mut cover_src = vec![a.clone()];
         cover_src.extend(similar.iter().cloned());
@@ -308,6 +309,84 @@ pub fn list(c: &Connection) -> Result<Vec<MixSummary>> {
             title: "On repeat".into(),
             subtitle: format!("{} and more", list_names(&names(c, &artists[..artists.len().min(3)])?)),
             request: request(seeds, RadioPreset::Familiar, seed),
+            covers,
+            color,
+        });
+    }
+
+    // New music in the genres you play most.
+    for g in genres.iter().take(4) {
+        let (covers, color) = covers_for_albums(c, &g.albums, seed ^ 0x9e1)?;
+        let mut req = request(vec![Seed { kind: SeedKind::Genre, id: g.id.clone() }], RadioPreset::Discovery, seed);
+        req.discovery = Some(0.5);
+        out.push(MixSummary {
+            id: format!("genre-new:{}", g.id),
+            title: format!("New {}", g.name.to_lowercase()),
+            subtitle: format!("{} you don't have yet", g.name),
+            request: req,
+            covers,
+            color,
+        });
+    }
+
+    // Your other favourites: a discovery mix from the artists after the top five.
+    if artists.len() > 7 {
+        let rest = &artists[5..];
+        let seeds: Vec<Seed> = rest.iter().take(5).map(|a| Seed { kind: SeedKind::Artist, id: a.clone() }).collect();
+        let (covers, color) = covers_for_artists(c, rest, seed ^ 0xd15c2)?;
+        let mut req = request(seeds, RadioPreset::Discovery, seed ^ 2);
+        req.discovery = Some(0.5);
+        out.push(MixSummary {
+            id: "discovery-2".into(),
+            title: "Discovery mix 2".into(),
+            subtitle: format!("With {}", list_names(&names(c, &rest[..rest.len().min(3)])?)),
+            request: req,
+            covers,
+            color,
+        });
+    }
+
+    // Throwback: artists you played a lot, but not lately.
+    let throwback: Vec<String> = {
+        let mut st = c.prepare(
+            "SELECT ta.artist_id FROM track_artists ta JOIN track_stats ts ON ts.track_id = ta.track_id WHERE ta.role = 'main'
+             GROUP BY ta.artist_id
+             HAVING SUM(ts.play_count + ts.imported_plays) >= 10 AND MAX(COALESCE(ts.last_played_at, 0)) < ?1
+             ORDER BY SUM(ts.play_count + ts.imported_plays) DESC LIMIT 8",
+        )?;
+        st.query_map([since], |r| r.get(0))?.collect::<Result<_, _>>()?
+    };
+    if throwback.len() >= 2 {
+        let seeds: Vec<Seed> = throwback.iter().take(6).map(|a| Seed { kind: SeedKind::Artist, id: a.clone() }).collect();
+        let (covers, color) = covers_for_artists(c, &throwback, seed ^ 0x7b)?;
+        let mut req = request(seeds, RadioPreset::Familiar, seed);
+        req.avoid_recent_hours = Some(24 * 30);
+        out.push(MixSummary {
+            id: "throwback".into(),
+            title: "Throwback".into(),
+            subtitle: format!("{} and more", list_names(&names(c, &throwback[..throwback.len().min(3)])?)),
+            request: req,
+            covers,
+            color,
+        });
+    }
+
+    // Recently added: the artists of albums added in the last month.
+    let fresh: Vec<String> = {
+        let mut st = c.prepare(
+            "SELECT aa.artist_id FROM albums a JOIN album_artists aa ON aa.album_id = a.id AND aa.role = 'main'
+             WHERE a.added_at >= ?1 GROUP BY aa.artist_id ORDER BY MAX(a.added_at) DESC LIMIT 8",
+        )?;
+        st.query_map([time::now_ms() - 30 * time::DAY], |r| r.get(0))?.collect::<Result<_, _>>()?
+    };
+    if fresh.len() >= 2 {
+        let seeds: Vec<Seed> = fresh.iter().take(6).map(|a| Seed { kind: SeedKind::Artist, id: a.clone() }).collect();
+        let (covers, color) = covers_for_artists(c, &fresh, seed ^ 0xadd)?;
+        out.push(MixSummary {
+            id: "recently-added".into(),
+            title: "Fresh finds".into(),
+            subtitle: format!("{} and more", list_names(&names(c, &fresh[..fresh.len().min(3)])?)),
+            request: request(seeds, RadioPreset::Balanced, seed),
             covers,
             color,
         });

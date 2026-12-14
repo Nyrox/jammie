@@ -27,13 +27,13 @@ const artistKey = (s: string) => s.normalize("NFKC").toLocaleLowerCase().replace
  * Open an artist known only by name from a remote track: the library artist if there is one,
  * else the artist's page on the track's provider, else a search for the name.
  */
-export async function openArtistByName(provider: RemoteProvider, name: string, navigate: (to: string) => void): Promise<void> {
+export async function openArtistByName(provider: RemoteProvider | undefined, name: string, navigate: (to: string) => void): Promise<void> {
   const key = artistKey(name);
   try {
     const lib = await api.search.suggest(name, 8);
     const hit = lib.find((s) => s.kind === "artist" && artistKey(s.label) === key);
     if (hit) return navigate(`/artists/${hit.id}`);
-    const res = await api.remote.search({ q: name, providers: provider, kinds: "artist", limit: 5 });
+    const res = await api.remote.search({ q: name, ...(provider ? { providers: provider } : {}), kinds: "artist", limit: 5 });
     const a = res.results.flatMap((r) => r.artists).find((x) => artistKey(x.name) === key);
     if (a) return navigate(a.library_artist_id ? `/artists/${a.library_artist_id}` : remoteArtistPath(a));
   } catch {
