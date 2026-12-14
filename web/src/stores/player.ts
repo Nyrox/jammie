@@ -40,8 +40,8 @@ interface PlayerStore {
   volume: number;
   muted: boolean;
   normalize: boolean;
-  /** With repeat off, keep playing similar music when the queue ends (like Spotify). */
-  autoplay: boolean;
+  /** Endless mode also adds music you don't have (streamed). */
+  endlessOnline: boolean;
   crossfadeSec: number;
   /** Play YouTube tracks in YouTube's embedded player (instant), falling back to the server stream
    *  (yt-dlp) when a video can't be embedded. Off: always the server stream. Per browser. */
@@ -83,7 +83,7 @@ interface PlayerStore {
   clearUpcoming(): void;
   clear(): void;
   setNormalize(on: boolean): void;
-  setAutoplay(on: boolean): void;
+  setEndlessOnline(on: boolean): void;
   setCrossfade(sec: number): void;
   setYoutubeEmbed(on: boolean): void;
   // engine → store
@@ -111,7 +111,7 @@ export const usePlayer = create<PlayerStore>()(
       volume: 0.8,
       muted: false,
       normalize: true,
-      autoplay: true,
+      endlessOnline: true,
       crossfadeSec: 0,
       youtubeEmbed: true,
       seek: null,
@@ -294,8 +294,8 @@ export const usePlayer = create<PlayerStore>()(
       setNormalize(on) {
         set({ normalize: on });
       },
-      setAutoplay(on) {
-        set({ autoplay: on });
+      setEndlessOnline(on) {
+        set({ endlessOnline: on });
       },
       setCrossfade(sec) {
         set({ crossfadeSec: Math.max(0, Math.min(12, sec)) });
@@ -361,12 +361,14 @@ export const usePlayer = create<PlayerStore>()(
     }),
     {
       name: "jammie-player",
-      version: 2,
+      version: 3,
       storage: createJSONStorage(() => localStorage),
       migrate: (persisted, version) => {
         const s = persisted as { queue?: Q.QueueState };
         // v1 had repeat-one; it is now read as repeat all.
         if (version < 2 && s?.queue) s.queue = { ...s.queue, repeat: Q.normalizeRepeat(s.queue.repeat) };
+        // v3: endless is the default (it replaced a separate autoplay setting).
+        if (version < 3 && s?.queue && s.queue.repeat === "off") s.queue = { ...s.queue, repeat: "endless" };
         return s as PlayerStore;
       },
       partialize: (s) => {
@@ -381,7 +383,7 @@ export const usePlayer = create<PlayerStore>()(
           volume: s.volume,
           muted: s.muted,
           normalize: s.normalize,
-          autoplay: s.autoplay,
+          endlessOnline: s.endlessOnline,
           crossfadeSec: s.crossfadeSec,
           youtubeEmbed: s.youtubeEmbed,
         };
@@ -395,12 +397,12 @@ export const usePlayer = create<PlayerStore>()(
   ),
 );
 
-/** Whether the queue keeps going on its own: endless mode, or repeat off with autoplay. */
+/** Whether the queue keeps going on its own (endless mode). */
 export function keepsGoing(q: Q.QueueState): boolean {
-  return q.repeat === "endless" || (q.repeat === "off" && usePlayer.getState().autoplay);
+  return q.repeat === "endless";
 }
 
-/** In endless mode (or autoplay), the entry to resume after once the queue is topped up. */
+/** In endless mode, the entry to resume after once the queue is topped up. */
 function waitFor(q: Q.QueueState): string | null {
   return keepsGoing(q) ? (Q.current(q)?.uid ?? null) : null;
 }

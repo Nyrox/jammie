@@ -148,6 +148,19 @@ impl Deezer {
             .await
     }
 
+    /// Deezer's radio for an artist: songs by it and similar artists, in Deezer's order.
+    pub async fn artist_radio(&self, name: &str) -> Result<Vec<DzTrack>> {
+        let Some(a) = self.find_artist(name).await? else { return Ok(vec![]) };
+        let key = format!("deezer:radio:{}", a.id);
+        self.cache
+            .get_or_fetch(&key, Some(Duration::from_secs(7 * 24 * 3600)), || async {
+                let env: Envelope<DzTrack> =
+                    self.http.json(|| self.http.client.get(format!("https://api.deezer.com/artist/{}/radio", a.id)).query(&[("limit", "50")])).await?;
+                check(env)
+            })
+            .await
+    }
+
     /// An artist's most played tracks on Deezer, with a popularity rank.
     pub async fn top_tracks(&self, name: &str, limit: usize) -> Result<Vec<DzTrack>> {
         let Some(a) = self.find_artist(name).await? else { return Ok(vec![]) };

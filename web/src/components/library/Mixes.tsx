@@ -24,7 +24,7 @@ export function MixCard({ mix }: { mix: MixSummary }) {
     <button
       type="button"
       onClick={() => void startRadio(mix.request.seeds, mix.request, mix.title)}
-      className="group w-full min-w-0 text-left"
+      className="group w-full min-w-0 self-start text-left"
       aria-label={`Play ${mix.title}`}
     >
       <div className="relative overflow-hidden rounded-lg shadow-lg shadow-black/30" style={{ background: color }}>

@@ -39,14 +39,15 @@ describe("queue basics", () => {
     expect(r.ended).toBe(true);
   });
 
-  it("cycles off → all → endless → off", () => {
+  it("starts endless and cycles endless → off → all → endless", () => {
     let q = setQueue(emptyQueue, list("a", "b"), 1);
+    expect(q.repeat).toBe("endless");
+    q = cycleRepeat(q);
+    expect(q.repeat).toBe("off");
     q = cycleRepeat(q);
     expect(q.repeat).toBe("all");
     q = cycleRepeat(q);
     expect(q.repeat).toBe("endless");
-    q = cycleRepeat(q);
-    expect(q.repeat).toBe("off");
   });
 
   it("wraps with repeat all; a single entry restarts", () => {

@@ -261,6 +261,13 @@ export function useMenus() {
             { label: "Play", icon: <Play className={icon} />, disabled: !streamable, onSelect: () => playRemote(tracks, "now") },
             { label: "Play next", icon: <ListStart className={icon} />, disabled: !streamable, onSelect: () => playRemote(tracks, "next") },
             { label: "Add to queue", icon: <ListEnd className={icon} />, disabled: !streamable, onSelect: () => playRemote(tracks, "end") },
+            {
+              label: single ? "Start radio" : "Start radio from these",
+              icon: <Radio className={icon} />,
+              disabled: !streamable,
+              onSelect: () =>
+                void startRadio([], { similar_to: tracks.slice(0, 5).map((t) => ({ title: t.title, artist: t.artist })) }, single?.title, tracks.filter((t) => t.streamable).slice(0, 1)),
+            },
           ]
         : []),
       ...extra,

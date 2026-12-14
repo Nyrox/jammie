@@ -2,6 +2,7 @@
 import type { RadioPreset } from "./RadioPreset";
 import type { RadioWeights } from "./RadioWeights";
 import type { Seed } from "./Seed";
+import type { SongRef } from "./SongRef";
 
 export type RadioRequest = { seeds: Array<Seed>, 
 /**
@@ -42,4 +43,13 @@ random_seed?: number,
 /**
  * 0 = pure score order, 1 = heavy shuffle among good candidates (default 0.3).
  */
-variety?: number, };
+variety?: number, 
+/**
+ * Songs (from any source) to find similar songs for (Last.fm's similar tracks, else
+ * Deezer's artist radio). Track seeds count too. With no seeds, the radio is only these.
+ */
+similar_to?: Array<SongRef>, 
+/**
+ * Only tracks from these years (inclusive). Music you don't have is left out (no year known).
+ */
+year_from?: number, year_to?: number, };

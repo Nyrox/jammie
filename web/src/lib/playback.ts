@@ -153,13 +153,14 @@ export function radioEntries(tracks: RadioTrack[]): { entries: QueueEntry[]; lib
 }
 
 /** Generate a radio from seeds and start playing it. */
-export async function startRadio(seeds: Seed[], extra: Partial<RadioRequest> = {}, label?: string): Promise<void> {
+export async function startRadio(seeds: Seed[], extra: Partial<RadioRequest> = {}, label?: string, lead: RemoteTrack[] = []): Promise<void> {
   const id = toast.loading(label ? `Starting ${label} radio…` : "Starting radio…");
   try {
     const req: RadioRequest = { seeds, size: 60, exclude_track_ids: [], ...extra };
     const res = await api.radio.generate(req);
     useRadio.getState().setLast(res, seeds, req);
-    const { entries, lib } = radioEntries(res.tracks);
+    // Online songs a radio is built from play first (library seeds already do).
+    const { entries, lib } = radioEntries([...lead.map((r) => ({ track: null, remote: r, score: 0, reasons: [] })), ...res.tracks]);
     if (entries.length === 0) {
       toast.error("The radio came back empty — try other seeds", { id });
       return;

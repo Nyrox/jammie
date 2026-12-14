@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import type { RadioRequest, Seed } from "@/api/types";
-import { BATCH, LOW_WATER, contextSeeds, emptyKnown, freshTracks, knownFrom, recentSeeds, seedsId, type Known } from "@/lib/endless";
+import { BATCH, LOW_WATER, contextSeeds, emptyKnown, freshTracks, knownFrom, recentSeeds, recentSongs, seedsId, type Known } from "@/lib/endless";
 import { radioEntries } from "@/lib/playback";
 import { isOffline } from "@/stores/net";
 import { usePlayer, keepsGoing } from "@/stores/player";
@@ -68,17 +68,22 @@ async function topUp(): Promise<void> {
     history = emptyKnown();
   }
   const requests: (Partial<RadioRequest> & { seeds: Seed[] })[] = [];
+  // Songs like the last ones played, from the library and online (like Spotify's autoplay).
+  const similar_to = recentSongs(s0.queue.items, s0.tracks);
+  // Settings → Playback: endless may add music you don't have (default) or only the library's.
+  const online = s0.endlessOnline ? {} : { discovery: 0 };
   const fromContext = contextSeeds(s0.context);
   if (fromContext.length) {
     // Keep the preset/weights of the radio or mix that is playing, when we still know them.
     const r = useRadio.getState();
     const same = s0.context?.kind === "radio" && r.request && seedsId(r.seeds) === s0.context.id;
-    requests.push({ ...(same ? r.request : {}), seeds: fromContext });
+    requests.push({ discovery: 0.3, ...(same ? r.request : {}), ...online, seeds: fromContext, similar_to });
   }
   const recent = recentSeeds(s0.queue.items);
-  if (recent.length) requests.push({ seeds: recent });
+  if (recent.length) requests.push({ seeds: recent, similar_to, discovery: 0.3, ...online });
+  else if (similar_to.length) requests.push({ seeds: [], similar_to, ...online });
   if (requests.length === 0) {
-    notifyOnce("Endless mode needs a library track in the queue to build a radio from");
+    notifyOnce("Endless mode needs a song in the queue to build a radio from");
     return;
   }
 

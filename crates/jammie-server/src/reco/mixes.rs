@@ -371,6 +371,46 @@ pub fn list(c: &Connection) -> Result<Vec<MixSummary>> {
         });
     }
 
+    // Decades: the ones the library and your listening lean on, from their most played artists.
+    let decades: Vec<i32> = {
+        let mut st = c.prepare(
+            "SELECT (a.year / 10) * 10 AS d FROM tracks t JOIN albums a ON a.id = t.album_id LEFT JOIN track_stats ts ON ts.track_id = t.id
+             WHERE a.year >= 1940 GROUP BY d HAVING COUNT(*) >= 40
+             ORDER BY SUM(COALESCE(ts.play_count, 0) + COALESCE(ts.imported_plays, 0)) + 0.2 * COUNT(*) DESC LIMIT 5",
+        )?;
+        st.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?
+    };
+    for d in decades {
+        let who: Vec<String> = {
+            let mut st = c.prepare(
+                "SELECT ta.artist_id FROM tracks t JOIN albums a ON a.id = t.album_id JOIN track_artists ta ON ta.track_id = t.id AND ta.role = 'main'
+                 LEFT JOIN track_stats ts ON ts.track_id = t.id
+                 WHERE a.year BETWEEN ?1 AND ?2 GROUP BY ta.artist_id
+                 ORDER BY SUM(COALESCE(ts.play_count, 0) + COALESCE(ts.imported_plays, 0)) DESC, COUNT(*) DESC LIMIT 8",
+            )?;
+            st.query_map(params![d, d + 9], |r| r.get(0))?.collect::<Result<_, _>>()?
+        };
+        if who.is_empty() {
+            continue;
+        }
+        let seeds: Vec<Seed> = who.iter().take(6).map(|a| Seed { kind: SeedKind::Artist, id: a.clone() }).collect();
+        let (covers, color) = covers_for_artists(c, &who, seed ^ d as i64)?;
+        let mut req = request(seeds, RadioPreset::Balanced, seed);
+        req.year_from = Some(d);
+        req.year_to = Some(d + 9);
+        req.discovery = None;
+        // Seeds only point the way: the decade is what matters.
+        req.max_per_artist = Some(4);
+        out.push(MixSummary {
+            id: format!("decade:{d}"),
+            title: format!("{}s mix", if d >= 2000 { d.to_string() } else { format!("{:02}", d % 100) }),
+            subtitle: format!("With {}", list_names(&names(c, &who[..who.len().min(3)])?)),
+            request: req,
+            covers,
+            color,
+        });
+    }
+
     // Recently added: the artists of albums added in the last month.
     let fresh: Vec<String> = {
         let mut st = c.prepare(

@@ -270,6 +270,11 @@ mod raw {
     }
     #[derive(Deserialize, Default)]
     #[serde(default)]
+    pub struct TagTracksResp {
+        pub tracks: Option<TrackList>,
+    }
+    #[derive(Deserialize, Default)]
+    #[serde(default)]
     pub struct LovedResp {
         pub lovedtracks: Option<TrackList>,
     }
@@ -636,6 +641,37 @@ impl LastFm {
                         .get("track.getsimilar", &[("artist", artist), ("track", track), ("autocorrect", "1"), ("limit", &limit_s)])
                         .await?,
                 )
+            })
+            .await
+    }
+
+    /// The most played tracks of a tag (genre) on Last.fm, most first.
+    pub async fn tag_top_tracks(&self, tag: &str, limit: usize) -> Result<Vec<LfmTrack>> {
+        let key = format!("lastfm:tag-top-tracks:{}|{limit}", text::fold(tag));
+        let limit_s = limit.to_string();
+        self.cache
+            .get_or_fetch(&key, Some(INFO_TTL), || async {
+                let body = self.get("tag.gettoptracks", &[("tag", tag), ("limit", &limit_s)]).await?;
+                check_error(&body)?;
+                let r: raw::TagTracksResp = crate::de::parse("lastfm", &body)?;
+                Ok(conv_tracks(r.tracks))
+            })
+            .await
+    }
+
+    /// Names of the artists a user has scrobbled (most played first, up to `limit`).
+    pub async fn user_top_artists(&self, user: &str, limit: usize) -> Result<Vec<String>> {
+        let key = format!("lastfm:user-top-artists:{}|{limit}", text::fold(user));
+        let limit_s = limit.min(1000).to_string();
+        self.cache
+            .get_or_fetch(&key, Some(std::time::Duration::from_secs(24 * 3600)), || async {
+                let body = self.get("user.gettopartists", &[("user", user), ("period", "overall"), ("limit", &limit_s)]).await?;
+                check_error(&body)?;
+                let v: serde_json::Value = serde_json::from_str(&body).map_err(|e| jammie_core::Error::upstream("lastfm", e.to_string()))?;
+                Ok(v["topartists"]["artist"]
+                    .as_array()
+                    .map(|a| a.iter().filter_map(|x| x["name"].as_str().map(str::to_string)).collect())
+                    .unwrap_or_default())
             })
             .await
     }

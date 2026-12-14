@@ -232,7 +232,7 @@ function DevicesSection() {
 
 function PlaybackSection({ settings }: { settings?: Settings }) {
   const normalize = usePlayer((s) => s.normalize);
-  const autoplay = usePlayer((s) => s.autoplay);
+  const endlessOnline = usePlayer((s) => s.endlessOnline);
   const crossfade = usePlayer((s) => s.crossfadeSec);
   const youtubeEmbed = usePlayer((s) => s.youtubeEmbed);
   const save = useSaveSettings();
@@ -249,9 +249,9 @@ function PlaybackSection({ settings }: { settings?: Settings }) {
           description="Evens out volume between tracks using ReplayGain-style analysis (EBU R128)."
         />
         <Switch
-          checked={autoplay}
-          onChange={(v) => usePlayer.getState().setAutoplay(v)}
-          label="Autoplay"
+          checked={endlessOnline}
+          onChange={(v) => usePlayer.getState().setEndlessOnline(v)}
+          label="Endless play includes music you don't have"
         />
         <div>
           <div className="mb-1 flex justify-between text-sm">

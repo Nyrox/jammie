@@ -189,6 +189,7 @@ export type * from "./gen/SettingsPatch";
 export type * from "./gen/SetupRequest";
 export type * from "./gen/SimilarArtist";
 export type * from "./gen/SimilarArtists";
+export type * from "./gen/SongRef";
 export type * from "./gen/SortOrder";
 export type * from "./gen/SoundcloudSettings";
 export type * from "./gen/SourceInfo";

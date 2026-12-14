@@ -13,7 +13,7 @@ export interface QueueState {
   repeat: RepeatMode;
 }
 
-export const emptyQueue: QueueState = { items: [], index: -1, shuffle: false, original: null, repeat: "off" };
+export const emptyQueue: QueueState = { items: [], index: -1, shuffle: false, original: null, repeat: "endless" };
 
 export function current(q: QueueState): QueueEntry | null {
   return q.index >= 0 && q.index < q.items.length ? q.items[q.index] : null;

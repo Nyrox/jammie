@@ -113,6 +113,8 @@ pub struct LocalRadio {
     pub remote_artists: Vec<(String, f32, String)>,
     /// The radio's own artists (name, affinity 1..0.3): their songs you're missing.
     pub anchor_artists: Vec<(String, f32)>,
+    /// Names of the genre seeds.
+    pub seed_genres: Vec<String>,
     pub random_seed: i64,
 }
 
@@ -421,6 +423,12 @@ pub fn title_for(labels: &[String], preset: Option<RadioPreset>) -> String {
 
 /// Build the library part of a radio. Pure DB work (run inside `db.read`).
 pub fn local(c: &Connection, req: &RadioRequest) -> Result<LocalRadio> {
+    local_with(c, req, &HashMap::new())
+}
+
+/// `local`, favouring library tracks similar to the radio's songs: track id → (similarity, why).
+/// With no seeds, the radio is only those.
+pub fn local_with(c: &Connection, req: &RadioRequest, similar: &HashMap<String, (f32, String)>) -> Result<LocalRadio> {
     let gi = GenreIndex::load(c)?;
     let weights = weights_for(req);
     let size = req.size.unwrap_or(DEFAULT_SIZE).clamp(1, MAX_SIZE) as usize;
@@ -433,7 +441,24 @@ pub fn local(c: &Connection, req: &RadioRequest) -> Result<LocalRadio> {
     let api_profile = profile::to_api(c, &p, &gi)?;
     let anchor = anchors(c, &p)?;
     let co = co_listen(c, &anchor)?;
-    let ids = gather(c, &p, &co, random_seed)?;
+    let mut ids = if req.seeds.is_empty() { vec![] } else { gather(c, &p, &co, random_seed)? };
+    for id in similar.keys() {
+        if !ids.contains(id) {
+            ids.push(id.clone());
+        }
+    }
+    let years = (req.year_from, req.year_to);
+    if !req.seeds.is_empty() && (years.0.is_some() || years.1.is_some()) {
+        // A decade radio: that decade's library, not only what's near the seeds.
+        let mut ps = Params::new();
+        let lo = ps.push(years.0.unwrap_or(0));
+        let hi = ps.push(years.1.unwrap_or(9999));
+        for id in ids_query(c, &format!("SELECT t.id FROM tracks t JOIN albums a ON a.id = t.album_id WHERE a.year BETWEEN {lo} AND {hi} ORDER BY {} LIMIT 800", rowid_order(random_seed)), &ps)? {
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+    }
     let candidates = ids.len() as i32;
     let cands = load_cands(c, &ids)?;
     let genres = {
@@ -489,6 +514,14 @@ pub fn local(c: &Connection, req: &RadioRequest) -> Result<LocalRadio> {
             filtered.add("another version of a seed track");
             continue;
         }
+        if years.0.is_some() || years.1.is_some() {
+            let inside = cand.year.is_some_and(|y| years.0.is_none_or(|a| y >= a) && years.1.is_none_or(|b| y <= b));
+            if !inside {
+                filtered.add("outside the years");
+                continue;
+            }
+        }
+        let similar_song = similar.get(&cand.id);
         if let Some(lp) = cand.last_played
             && now - lp < avoid_ms
         {
@@ -522,7 +555,7 @@ pub fn local(c: &Connection, req: &RadioRequest) -> Result<LocalRadio> {
             f.genre = (fit, format!("{} ({basis})", gi.name(&g).unwrap_or(&g)));
         } else if let Some(v) = &gv {
             let (sim, shared) = cosine(&genre_vec::expand(&v.genres, &gi), &p.genres);
-            if !p.genres.is_empty() && sim < GENRE_COSINE_MIN && !by_seed_artist {
+            if !p.genres.is_empty() && sim < GENRE_COSINE_MIN && !by_seed_artist && similar_song.is_none() {
                 filtered.add("different genre from the seeds");
                 continue;
             }
@@ -542,6 +575,12 @@ pub fn local(c: &Connection, req: &RadioRequest) -> Result<LocalRadio> {
             .max_by(|a, b| a.0.total_cmp(&b.0))
         {
             f.similar_artist = (*sc, why.clone());
+        }
+        // A song similar to the radio's songs counts as much as a similar artist's, or more.
+        if let Some((sc, why)) = similar_song
+            && *sc >= f.similar_artist.0
+        {
+            f.similar_artist = (sc.max(0.5), why.clone());
         }
         if let Some(n) = co.get(&cand.id) {
             let v = *n as f32 / (*n as f32 + 2.0);
@@ -708,6 +747,7 @@ pub fn local(c: &Connection, req: &RadioRequest) -> Result<LocalRadio> {
         filtered: filtered.into_api(),
         remote_artists,
         anchor_artists,
+        seed_genres: req.seeds.iter().filter(|s| s.kind == SeedKind::Genre).filter_map(|s| gi.name(&s.id).map(str::to_string)).collect(),
         random_seed,
     })
 }
@@ -715,6 +755,10 @@ pub fn local(c: &Connection, req: &RadioRequest) -> Result<LocalRadio> {
 /// Share of a radio for music you don't have (0..=0.5): `discovery`, else 1/6 with
 /// `include_remote`, else none.
 pub fn discovery_share(req: &RadioRequest) -> f32 {
+    // Music you don't have has no year to filter by.
+    if req.year_from.is_some() || req.year_to.is_some() {
+        return 0.0;
+    }
     match req.discovery {
         Some(d) if d.is_finite() => d.clamp(0.0, 0.5),
         _ if req.include_remote.unwrap_or(false) => 1.0 / 6.0,

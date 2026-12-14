@@ -1,6 +1,6 @@
 // Pure helpers for endless mode: what to seed the next radio batch with, and which of its
 // tracks are actually new to the queue.
-import type { PlayContext, QueueEntry, RadioTrack, Seed, SeedKind, TrackSummary } from "@/api/types";
+import type { PlayContext, QueueEntry, RadioTrack, Seed, SeedKind, TrackSummary, SongRef } from "@/api/types";
 
 /** Top the queue up once fewer than this many entries are left after the current one. */
 export const LOW_WATER = 5;
@@ -31,6 +31,18 @@ export function contextSeeds(ctx: PlayContext | null): Seed[] {
 
 export function libraryId(e: QueueEntry): string | null {
   return e.track_id ?? e.remote?.library_track_id ?? null;
+}
+
+/** The latest `n` songs in the queue (library or online), for song-to-song similarity. */
+export function recentSongs(items: QueueEntry[], tracks: Record<string, TrackSummary>, n = 3): SongRef[] {
+  const out: SongRef[] = [];
+  for (let i = items.length - 1; i >= 0 && out.length < n; i--) {
+    const e = items[i];
+    const t = e.track_id ? tracks[e.track_id] : undefined;
+    const song = t ? { title: t.title, artist: t.artists[0]?.name ?? t.artist_credit } : e.remote ? { title: e.remote.title, artist: e.remote.artist } : null;
+    if (song && !out.some((x) => x.title === song.title && x.artist === song.artist)) out.push(song);
+  }
+  return out;
 }
 
 /** The latest `n` distinct library tracks in the queue, as track seeds. */

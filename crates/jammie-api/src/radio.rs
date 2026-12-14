@@ -25,6 +25,12 @@ dto! {
         pub id: String,
     }
 
+    /// A song by name, from any source (library or online).
+    pub struct SongRef {
+        pub title: String,
+        pub artist: String,
+    }
+
     /// Feature weights (0..=2, 1 = default emphasis). Every score is a sum of
     /// `weight × feature value`; see docs/RECOMMENDATIONS.md.
     pub struct RadioWeights {
@@ -78,6 +84,12 @@ dto! {
         pub random_seed: Option<i64>,
         /// 0 = pure score order, 1 = heavy shuffle among good candidates (default 0.3).
         pub variety: Option<f32>,
+        /// Songs (from any source) to find similar songs for (Last.fm's similar tracks, else
+        /// Deezer's artist radio). Track seeds count too. With no seeds, the radio is only these.
+        pub similar_to: Option<Vec<SongRef>>,
+        /// Only tracks from these years (inclusive). Music you don't have is left out (no year known).
+        pub year_from: Option<i32>,
+        pub year_to: Option<i32>,
     }
 
     /// One contribution to a track's score.

@@ -62,7 +62,16 @@ async fn mixes(State(s): State<AppState>, _d: AuthDevice) -> ApiResult<Vec<MixSu
 async fn recommended_artists(State(s): State<AppState>, _d: AuthDevice, Query(q): Query<PageQuery>) -> ApiResult<Vec<SimilarArtist>> {
     let limit = crate::util::clamp_limit(q.limit, 40, 200) as usize;
     let offset = q.offset.unwrap_or(0).min(1000) as usize;
-    let mut list: Vec<SimilarArtist> = rd(&s, move |c| reco::similar::recommended(c, offset + limit)).await?.into_iter().skip(offset).collect();
+    // Artists you've heard on Last.fm aren't new to you (fetch extra to make up for them).
+    let heard = reco::songs::heard_on_lastfm(&s).await;
+    let extra = if heard.is_empty() { 0 } else { 2 * (offset + limit) };
+    let mut list: Vec<SimilarArtist> = rd(&s, move |c| reco::similar::recommended(c, offset + limit + extra))
+        .await?
+        .into_iter()
+        .filter(|a| a.artist.is_some() || !heard.contains(&jammie_core::text::compact_artist_key(&a.name)))
+        .skip(offset)
+        .take(limit)
+        .collect();
     let deezer = s.integrations.get(&s.settings).meta.deezer.clone();
     let lookups = list.iter().map(|a| {
         let (deezer, name, has) = (deezer.clone(), a.name.clone(), a.image_url.is_some());

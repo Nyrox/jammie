@@ -370,11 +370,14 @@ pub async fn new_songs_page(s: &AppState, page: usize) -> Result<DiscoverSongs> 
 }
 
 async fn new_songs_for(s: &AppState, page: usize, timeout: Duration) -> Result<Vec<RadioTrack>> {
-    let artists = s.db.read(move |c| super::similar::recommended(c, (page + 1) * NEW_PAGE)).await?;
+    let heard = super::songs::heard_on_lastfm(s).await;
+    let extra = if heard.is_empty() { 0 } else { 2 * (page + 1) * NEW_PAGE };
+    let artists = s.db.read(move |c| super::similar::recommended(c, (page + 1) * NEW_PAGE + extra)).await?;
     let picks: Vec<(String, f32, String)> = artists
         .into_iter()
+        .filter(|a| a.artist.is_none() && !heard.contains(&text::compact_artist_key(&a.name)))
         .skip(page * NEW_PAGE)
-        .filter(|a| a.artist.is_none())
+        .take(NEW_PAGE)
         .map(|a| {
             let why = a.reasons.first().map(|r| r.label.clone()).unwrap_or_else(|| "Similar to artists you play".into());
             (a.name, a.score.min(1.0), format!("{why}, new to you"))
