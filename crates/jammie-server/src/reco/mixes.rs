@@ -89,6 +89,12 @@ fn request(seeds: Vec<Seed>, preset: RadioPreset, seed: i64) -> RadioRequest {
         preset: Some(preset),
         random_seed: Some(seed),
         variety: Some(if preset == RadioPreset::Genre { 0.3 } else { 0.4 }),
+        // Music you don't have too; "On repeat" is about your favourites.
+        discovery: match preset {
+            RadioPreset::Familiar => None,
+            RadioPreset::Discovery => Some(0.3),
+            _ => Some(0.2),
+        },
         ..Default::default()
     }
 }
@@ -282,7 +288,7 @@ pub fn list(c: &Connection) -> Result<Vec<MixSummary>> {
         out.push(MixSummary {
             id: "discovery".into(),
             title: "Discovery mix".into(),
-            subtitle: "Rarely played tracks and new additions close to your taste".into(),
+            subtitle: format!("With {}", list_names(&names(c, &artists[..artists.len().min(3)])?)),
             request: request(seeds.clone(), RadioPreset::Discovery, seed),
             covers,
             color,
@@ -300,7 +306,7 @@ pub fn list(c: &Connection) -> Result<Vec<MixSummary>> {
         out.push(MixSummary {
             id: "familiar".into(),
             title: "On repeat".into(),
-            subtitle: "Your favourites and what you play most".into(),
+            subtitle: format!("{} and more", list_names(&names(c, &artists[..artists.len().min(3)])?)),
             request: request(seeds, RadioPreset::Familiar, seed),
             covers,
             color,
