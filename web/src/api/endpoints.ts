@@ -226,13 +226,13 @@ export const api = {
 
   recommendations: {
     mixes: () => http.get<T.MixSummary[]>("/recommendations/mixes"),
-    artists: () => http.get<T.SimilarArtist[]>("/recommendations/artists"),
+    artists: (q: { limit?: number; offset?: number } = {}) => http.get<T.SimilarArtist[]>("/recommendations/artists", q),
     /** Releases by your artists that you don't have (Discover). */
     missing: (limit = 200) => http.get<T.MissingReleases>("/recommendations/missing", { limit }),
     /** Best-known songs by your artists that you don't have (`pending` while being made). */
     missingSongs: () => http.get<T.DiscoverSongs>("/recommendations/missing-songs"),
     /** A song by each artist new to you. */
-    newSongs: () => http.get<T.DiscoverSongs>("/recommendations/new-songs"),
+    newSongs: (page = 0) => http.get<T.DiscoverSongs>("/recommendations/new-songs", { page }),
     /** "Don't recommend this again" for an artist or a song (`undo` takes it back). */
     notInterested: (b: T.NotInterested) => http.post<void>("/recommendations/not-interested", b),
   },

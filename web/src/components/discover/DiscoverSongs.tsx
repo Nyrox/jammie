@@ -1,8 +1,11 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { Loader2, Play } from "lucide-react";
 import { api } from "@/api/endpoints";
 import { qk } from "@/api/queryClient";
-import type { DiscoverSongs, RemoteTrack } from "@/api/types";
+import { errorMessage } from "@/api/client";
+import type { DiscoverSongs, RadioTrack, RemoteTrack } from "@/api/types";
 import { playRemote } from "@/lib/playback";
 import { Button } from "@/components/ui/Button";
 import { Section } from "@/components/ui/Misc";
@@ -15,7 +18,7 @@ import { RemoteTrackRow } from "@/components/remote/RemoteItems";
 export function useDiscoverSongs(list: "missing" | "new") {
   return useQuery({
     queryKey: qk.discoverSongs(list),
-    queryFn: list === "missing" ? api.recommendations.missingSongs : api.recommendations.newSongs,
+    queryFn: () => (list === "missing" ? api.recommendations.missingSongs() : api.recommendations.newSongs(0)),
     staleTime: 5 * 60_000,
     refetchInterval: (query) => (query.state.data?.pending ? 8_000 : false),
   });
@@ -68,10 +71,37 @@ export function SongList({ data }: { data: DiscoverSongs }) {
 
 export function NewSongsSection() {
   const q = useDiscoverSongs("new");
+  // Further pages ("show more"), made on request.
+  const [more, setMore] = useState<RadioTrack[]>([]);
+  const [page, setPage] = useState(1);
+  const [loading, setLoading] = useState(false);
+  const [done, setDone] = useState(false);
   if (!q.data || (q.data.songs.length === 0 && !q.data.pending)) return null;
+  const seen = new Set(q.data.songs.map((s) => (s.remote ? `${s.remote.provider}:${s.remote.id}` : "")));
+  const data: DiscoverSongs = { ...q.data, songs: [...q.data.songs, ...more.filter((s) => s.remote && !seen.has(`${s.remote.provider}:${s.remote.id}`))] };
+  const loadMore = async () => {
+    setLoading(true);
+    try {
+      const next = await api.recommendations.newSongs(page);
+      setMore((m) => [...m, ...next.songs]);
+      setPage(page + 1);
+      if (next.songs.length === 0) setDone(true);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setLoading(false);
+    }
+  };
   return (
-    <Section title="Songs new to you" action={<PlayAllButton tracks={songTracks(q.data)} />}>
-      <SongList data={q.data} />
+    <Section title="Songs new to you" action={<PlayAllButton tracks={songTracks(data)} />}>
+      <SongList data={data} />
+      {!done && !q.data.pending && (
+        <div className="mt-3">
+          <Button size="sm" variant="ghost" loading={loading} onClick={() => void loadMore()}>
+            Show more
+          </Button>
+        </div>
+      )}
     </Section>
   );
 }

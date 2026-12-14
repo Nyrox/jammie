@@ -180,10 +180,10 @@ Legend: `→` response type. `204` = empty response.
 | POST | `/radio` | `RadioRequest` | `RadioResponse` |
 | GET | `/radio/presets` | | `{ preset: RadioPreset, weights: RadioWeights }[]` |
 | GET | `/recommendations/mixes` | | `MixSummary[]` |
-| GET | `/recommendations/artists` | | `SimilarArtist[]` (not in library, aggregated over your top artists) |
+| GET | `/recommendations/artists?limit=&offset=` | | `SimilarArtist[]` (not in library, aggregated over your 60 most played artists; pictures from Deezer, looked up once) |
 | GET | `/recommendations/missing?limit=` | `MissingReleases`: releases by library artists the library doesn't have (all types; dismissed ones left out), interleaved across artists, plus how many artists' discographies have been checked |
 | GET | `/recommendations/missing-songs` | `DiscoverSongs`: best-known songs (Last.fm) by your most played artists that you don't have, playable; `pending` while a fresh list is being made (the previous one is returned meanwhile) |
-| GET | `/recommendations/new-songs` | `DiscoverSongs`: a playable song by each artist new to you, with why it was suggested |
+| GET | `/recommendations/new-songs?page=` | `DiscoverSongs`: a playable song by each artist new to you, 24 artists a page, with why it was suggested; page 0 is kept fresh in the background, later pages are made when asked for |
 | POST | `/recommendations/not-interested` | `NotInterested` → 204: don't recommend an artist (or, with `title`, one of its songs) again; `undo: true` takes it back |
 
 ## Media (accept `?token=`)

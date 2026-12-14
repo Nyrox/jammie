@@ -163,7 +163,7 @@ pub fn recommended(c: &Connection, limit: usize) -> Result<Vec<SimilarArtist>> {
         "SELECT ta.artist_id, a.name, SUM(COALESCE(ts.play_count, 0) + COALESCE(ts.imported_plays, 0)) + 20 * COUNT(t.loved_at) AS w
          FROM track_artists ta JOIN tracks t ON t.id = ta.track_id JOIN artists a ON a.id = ta.artist_id
          LEFT JOIN track_stats ts ON ts.track_id = ta.track_id
-         WHERE ta.role = 'main' GROUP BY ta.artist_id HAVING w > 0 ORDER BY w DESC LIMIT 25",
+         WHERE ta.role = 'main' GROUP BY ta.artist_id HAVING w > 0 ORDER BY w DESC LIMIT 60",
     )?;
     let mut mine: Vec<(String, String)> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
     if mine.is_empty() {
@@ -178,7 +178,7 @@ pub fn recommended(c: &Connection, limit: usize) -> Result<Vec<SimilarArtist>> {
     let mut st = c.prepare(
         "SELECT MIN(other_name), MAX(score), MAX(other_mbid), MAX(other_image_url), jm_match_key(other_name)
          FROM artist_similarity WHERE artist_id = ?1 AND other_artist_id IS NULL
-         GROUP BY jm_match_key(other_name) ORDER BY MAX(score) DESC LIMIT 30",
+         GROUP BY jm_match_key(other_name) ORDER BY MAX(score) DESC LIMIT 40",
     )?;
     for (rank, (id, name)) in mine.iter().enumerate() {
         let affinity = 1.0 - 0.7 * rank as f32 / n;
@@ -216,6 +216,6 @@ pub fn recommended(c: &Connection, limit: usize) -> Result<Vec<SimilarArtist>> {
         })
         .collect();
     out.sort_by(|a, b| b.score.total_cmp(&a.score));
-    out.truncate(limit.clamp(1, 200));
+    out.truncate(limit.clamp(1, 1000));
     Ok(out)
 }

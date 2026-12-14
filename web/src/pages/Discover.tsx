@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Compass, Globe } from "lucide-react";
 import { api } from "@/api/endpoints";
 import { qk } from "@/api/queryClient";
 import type { SimilarArtist } from "@/api/types";
 import { useOffline } from "@/stores/net";
-import { AlbumCard, ArtistCard, CardGrid } from "@/components/library/Cards";
+import { AlbumCard, CardGrid } from "@/components/library/Cards";
+import { Button } from "@/components/ui/Button";
 import { MixCard } from "@/components/library/Mixes";
 import { MissingSection } from "@/components/discover/MissingReleases";
 import { NewSongsSection } from "@/components/discover/DiscoverSongs";
@@ -15,11 +16,20 @@ import { openMenuAt } from "@/components/ui/ContextMenu";
 import { notInterestedArtistItems } from "@/lib/notInterested";
 import { ArtistImage, Empty, ErrorState, HScroll, Loading, PageHeader, Section } from "@/components/ui/Misc";
 
+const ARTIST_PAGE = 24;
+
 export function DiscoverPage() {
   const offline = useOffline();
   const [seed] = useState(() => Math.floor(Math.random() * 2 ** 31));
   const mixes = useQuery({ queryKey: qk.mixes, queryFn: api.recommendations.mixes, enabled: !offline });
-  const artists = useQuery({ queryKey: qk.recArtists, queryFn: api.recommendations.artists, enabled: !offline, staleTime: 30 * 60_000 });
+  const artists = useInfiniteQuery({
+    queryKey: qk.recArtists,
+    queryFn: ({ pageParam }) => api.recommendations.artists({ limit: ARTIST_PAGE, offset: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: (last, all) => (last.length < ARTIST_PAGE ? undefined : all.length * ARTIST_PAGE),
+    enabled: !offline,
+    staleTime: 30 * 60_000,
+  });
   const forgotten = useQuery({
     queryKey: qk.albums({ discover: "forgotten", seed }),
     queryFn: () => api.albums.list({ q: "rating:>=7 played:>1y", sort: "random", seed, limit: 12 }),
@@ -30,8 +40,7 @@ export function DiscoverPage() {
   if (mixes.isPending) return <Loading />;
   if (mixes.isError) return <ErrorState error={mixes.error} retry={() => void mixes.refetch()} />;
 
-  const inLib = (artists.data ?? []).filter((a) => a.artist);
-  const notInLib = (artists.data ?? []).filter((a) => !a.artist);
+  const notInLib = (artists.data?.pages.flat() ?? []).filter((a) => !a.artist);
 
   return (
     <div>
@@ -45,6 +54,13 @@ export function DiscoverPage() {
                 <RecommendedArtist a={a} />
               </div>
             ))}
+            {artists.hasNextPage && (
+              <div className="flex w-40 shrink-0 items-start">
+                <Button variant="ghost" className="aspect-square w-full rounded-full" loading={artists.isFetchingNextPage} onClick={() => void artists.fetchNextPage()}>
+                  Show more
+                </Button>
+              </div>
+            )}
           </HScroll>
         </Section>
       )}
@@ -54,15 +70,6 @@ export function DiscoverPage() {
           <CardGrid>
             {mixes.data.map((m) => (
               <MixCard key={m.id} mix={m} />
-            ))}
-          </CardGrid>
-        </Section>
-      )}
-      {inLib.length > 0 && (
-        <Section title="Artists you rarely play">
-          <CardGrid size="sm">
-            {inLib.slice(0, 16).map((a) => (
-              <ArtistCard key={a.artist!.id} artist={a.artist!} subtitle={a.reasons[0]?.label} />
             ))}
           </CardGrid>
         </Section>

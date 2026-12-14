@@ -31,6 +31,14 @@ pub struct LimitQuery {
     pub limit: Option<u32>,
 }
 
+#[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct PageQuery {
+    pub limit: Option<u32>,
+    /// Items to skip (for "show more").
+    pub offset: Option<u32>,
+}
+
 /// Generate an explainable radio from seeds. Every track lists the weighted features that put it there.
 #[utoipa::path(post, path = "/radio", tag = "radio", request_body = RadioRequest, responses((status = 200, body = RadioResponse)))]
 async fn radio(State(s): State<AppState>, _d: AuthDevice, Json(req): Json<RadioRequest>) -> ApiResult<RadioResponse> {
@@ -47,11 +55,44 @@ async fn mixes(State(s): State<AppState>, _d: AuthDevice) -> ApiResult<Vec<MixSu
     Ok(Json(rd(&s, reco::mixes::list).await?))
 }
 
-/// Artists you don't have yet, aggregated over your most played artists.
-#[utoipa::path(get, path = "/recommendations/artists", tag = "radio", params(LimitQuery), responses((status = 200, body = Vec<SimilarArtist>)))]
-async fn recommended_artists(State(s): State<AppState>, _d: AuthDevice, Query(q): Query<LimitQuery>) -> ApiResult<Vec<SimilarArtist>> {
+/// Artists you don't have yet, aggregated over your most played artists, with a picture
+/// (Deezer, looked up once and kept).
+#[utoipa::path(get, path = "/recommendations/artists", tag = "radio", params(PageQuery), responses((status = 200, body = Vec<SimilarArtist>)))]
+async fn recommended_artists(State(s): State<AppState>, _d: AuthDevice, Query(q): Query<PageQuery>) -> ApiResult<Vec<SimilarArtist>> {
     let limit = crate::util::clamp_limit(q.limit, 40, 200) as usize;
-    Ok(Json(rd(&s, move |c| reco::similar::recommended(c, limit)).await?))
+    let offset = q.offset.unwrap_or(0).min(1000) as usize;
+    let mut list: Vec<SimilarArtist> = rd(&s, move |c| reco::similar::recommended(c, offset + limit)).await?.into_iter().skip(offset).collect();
+    let deezer = s.integrations.get(&s.settings).meta.deezer.clone();
+    let lookups = list.iter().map(|a| {
+        let (deezer, name, has) = (deezer.clone(), a.name.clone(), a.image_url.is_some());
+        async move {
+            if has {
+                return None;
+            }
+            tokio::time::timeout(std::time::Duration::from_secs(5), deezer.artist_image(&name)).await.ok()?.ok()?
+        }
+    });
+    let found: Vec<Option<String>> = futures::future::join_all(lookups).await;
+    let mut store = Vec::new();
+    for (a, url) in list.iter_mut().zip(found) {
+        if let Some(u) = url {
+            store.push((a.name.clone(), u.clone()));
+            a.image_url = Some(u);
+        }
+    }
+    if !store.is_empty() {
+        let _ = crate::api::wr(&s, move |c| {
+            for (name, url) in &store {
+                c.execute(
+                    "UPDATE artist_similarity SET other_image_url = ?2 WHERE other_artist_id IS NULL AND other_image_url IS NULL AND jm_match_key(other_name) = jm_match_key(?1)",
+                    rusqlite::params![name, url],
+                )?;
+            }
+            Ok(())
+        })
+        .await;
+    }
+    Ok(Json(list))
 }
 
 /// Releases by your artists that you don't have (all types), interleaved across artists.
@@ -69,9 +110,20 @@ async fn missing_songs(State(s): State<AppState>, _d: AuthDevice) -> ApiResult<D
 }
 
 /// A playable song by each artist new to you (similar to the ones you play), with why.
-#[utoipa::path(get, path = "/recommendations/new-songs", tag = "radio", responses((status = 200, body = DiscoverSongs)))]
-async fn new_songs(State(s): State<AppState>, _d: AuthDevice) -> ApiResult<DiscoverSongs> {
-    Ok(Json(reco::discover::songs(&s, reco::discover::SongList::New).await?))
+/// `page` 0 is kept fresh in the background; later pages ("show more") are made when asked for
+/// (a few seconds) and kept for a few hours.
+#[utoipa::path(get, path = "/recommendations/new-songs", tag = "radio", params(SongsPage), responses((status = 200, body = DiscoverSongs)))]
+async fn new_songs(State(s): State<AppState>, _d: AuthDevice, Query(q): Query<SongsPage>) -> ApiResult<DiscoverSongs> {
+    Ok(Json(match q.page.unwrap_or(0) {
+        0 => reco::discover::songs(&s, reco::discover::SongList::New).await?,
+        p => reco::discover::new_songs_page(&s, p.min(40) as usize).await?,
+    }))
+}
+
+#[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct SongsPage {
+    pub page: Option<u32>,
 }
 
 /// "Don't recommend this again" (or with `undo`, take it back) for an artist or a song.

@@ -230,10 +230,27 @@ pub(crate) async fn popular_missing(s: &AppState, artists: &[(String, f32)], per
 
 /// A song by each of the artists new to you (similar to the ones you play, not in the
 /// library), matched to a streamable source, with why the artist was suggested.
+/// Artists per page of "Songs new to you".
+const NEW_PAGE: usize = 24;
+
 async fn compute_new_songs(s: &AppState) -> Result<Vec<RadioTrack>> {
-    let artists = s.db.read(|c| super::similar::recommended(c, 24)).await?;
+    new_songs_for(s, 0).await
+}
+
+/// A later page of "Songs new to you": the next recommended artists, one song each.
+pub async fn new_songs_page(s: &AppState, page: usize) -> Result<DiscoverSongs> {
+    let key = format!("discover:new-songs:page{page}");
+    let s2 = s.clone();
+    let songs: Vec<RadioTrack> = s.provider_cache.get_or_fetch(&key, Some(SONGS_TTL), || async move { new_songs_for(&s2, page).await }).await?;
+    let blocked = s.db.read(super::blocked::Blocked::load).await?;
+    Ok(DiscoverSongs { songs: songs.into_iter().filter(|t| t.remote.as_ref().is_none_or(|r| !blocked.track(r))).collect(), pending: false })
+}
+
+async fn new_songs_for(s: &AppState, page: usize) -> Result<Vec<RadioTrack>> {
+    let artists = s.db.read(move |c| super::similar::recommended(c, (page + 1) * NEW_PAGE)).await?;
     let picks: Vec<(String, f32, String)> = artists
         .into_iter()
+        .skip(page * NEW_PAGE)
         .filter(|a| a.artist.is_none())
         .map(|a| {
             let why = a.reasons.first().map(|r| r.label.clone()).unwrap_or_else(|| "Similar to artists you play".into());
