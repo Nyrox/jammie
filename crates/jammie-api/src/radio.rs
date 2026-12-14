@@ -1,6 +1,6 @@
 use crate::common::*;
 use crate::library::{ArtistSummary, TrackSummary};
-use crate::remote::{DiscographyEntry, RemoteTrack};
+use crate::remote::{DiscographyEntry, DiscographySource, RemoteTrack};
 
 dto_enum! {
     pub enum SeedKind { Artist, Album, Track, Genre, Tag, Playlist }
@@ -187,6 +187,17 @@ dto! {
         pub title: Option<String>,
         #[serde(default)]
         pub undo: Option<bool>,
+    }
+
+    /// Releases to look up on the streaming providers (Discover, the ones on screen).
+    pub struct LookupSourcesRequest {
+        pub entry_ids: Vec<Id>,
+    }
+
+    /// A release's sources after a lookup.
+    pub struct EntrySources {
+        pub id: Id,
+        pub sources: Vec<DiscographySource>,
     }
 
     pub struct SimilarArtists {

@@ -229,6 +229,8 @@ export const api = {
     artists: (q: { limit?: number; offset?: number } = {}) => http.get<T.SimilarArtist[]>("/recommendations/artists", q),
     /** Releases by your artists that you don't have (Discover). */
     missing: (limit = 200) => http.get<T.MissingReleases>("/recommendations/missing", { limit }),
+    /** Look missing releases up on the streaming providers (those not looked up yet). */
+    missingSources: (entry_ids: string[]) => http.post<T.EntrySources[]>("/recommendations/missing/sources", { entry_ids }),
     /** Best-known songs by your artists that you don't have (`pending` while being made). */
     missingSongs: (page = 0) => http.get<T.DiscoverSongs>("/recommendations/missing-songs", { page }),
     /** A song by each artist new to you. */

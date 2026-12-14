@@ -19,6 +19,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(mixes))
         .routes(routes!(recommended_artists))
         .routes(routes!(missing_releases))
+        .routes(routes!(missing_sources))
         .routes(routes!(missing_songs))
         .routes(routes!(new_songs))
         .routes(routes!(not_interested))
@@ -137,6 +138,30 @@ async fn not_interested(State(s): State<AppState>, _d: AuthDevice, Json(b): Json
     let undo = b.undo.unwrap_or(false);
     crate::api::wr(&s, move |c| reco::blocked::set(c, &b.artist, b.title.as_deref(), undo)).await?;
     Ok(axum::http::StatusCode::NO_CONTENT)
+}
+
+/// Look missing releases up on the streaming providers (those not looked up yet), so they can be
+/// fetched straight away; at most 24, four at a time.
+#[utoipa::path(post, path = "/recommendations/missing/sources", tag = "radio", request_body = LookupSourcesRequest, responses((status = 200, body = Vec<EntrySources>)))]
+async fn missing_sources(State(s): State<AppState>, _d: AuthDevice, Json(b): Json<LookupSourcesRequest>) -> ApiResult<Vec<EntrySources>> {
+    use futures::StreamExt;
+    let ids: Vec<String> = b.entry_ids.into_iter().take(24).collect();
+    let out: Vec<EntrySources> = futures::stream::iter(ids)
+        .map(|id| {
+            let s = s.clone();
+            async move {
+                let looked = tokio::time::timeout(std::time::Duration::from_secs(20), crate::enrich::discography::lookup_entry_sources(&s, &id)).await;
+                match looked {
+                    Ok(Ok(sources)) => Some(EntrySources { id, sources }),
+                    _ => None,
+                }
+            }
+        })
+        .buffer_unordered(4)
+        .filter_map(|x| async move { x })
+        .collect()
+        .await;
+    Ok(Json(out))
 }
 
 #[utoipa::path(get, path = "/artists/{id}/similar", tag = "library", params(LimitQuery), responses((status = 200, body = SimilarArtists)))]

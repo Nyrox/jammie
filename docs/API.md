@@ -182,6 +182,7 @@ Legend: `→` response type. `204` = empty response.
 | GET | `/recommendations/mixes` | | `MixSummary[]` |
 | GET | `/recommendations/artists?limit=&offset=` | | `SimilarArtist[]` (not in library, aggregated over your 60 most played artists; pictures from Deezer, looked up once) |
 | GET | `/recommendations/missing?limit=` | `MissingReleases`: releases by library artists the library doesn't have (all types; dismissed ones left out), interleaved across artists, plus how many artists' discographies have been checked |
+| POST | `/recommendations/missing/sources` | `LookupSourcesRequest` → `EntrySources[]`: look up to 24 missing releases up on the streaming providers (those not looked up yet) and store the matches |
 | GET | `/recommendations/missing-songs?page=` | `DiscoverSongs`: best-known songs (Last.fm) of your most played artists that you don't have, 10 artists a page (up to three songs each), playable, most listened first; page 0 is kept fresh in the background (`pending` while being made, the previous list meanwhile), later pages are made when asked for |
 | GET | `/recommendations/new-songs?page=` | `DiscoverSongs`: a playable song by each artist new to you, 12 artists a page, with why it was suggested; page 0 is kept fresh in the background, later pages are made when asked for |
 | POST | `/recommendations/not-interested` | `NotInterested` → 204: don't recommend an artist (or, with `title`, one of its songs) again; `undo: true` takes it back |

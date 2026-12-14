@@ -1,7 +1,8 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/endpoints";
 import { qk } from "@/api/queryClient";
+import type { MissingReleases } from "@/api/types";
 import { useUi } from "@/stores/ui";
 import { Button } from "@/components/ui/Button";
 import { Section, Tabs } from "@/components/ui/Misc";
@@ -24,6 +25,26 @@ export function MissingSection() {
   });
   const songs = usePagedSongs("missing");
   const r = releases.data;
+  const qc = useQueryClient();
+  // Releases on screen that were never looked up show "Find": look them up now, so the ones
+  // with a confident match turn into "Get".
+  const asked = useRef(new Set<string>());
+  const visible = view === "albums" ? (r?.releases ?? []).slice(0, shown) : [];
+  const toLookUp = visible.filter((x) => x.entry.sources.length === 0 && !asked.current.has(x.entry.id)).map((x) => x.entry.id);
+  const lookupKey = toLookUp.join(",");
+  useEffect(() => {
+    if (!lookupKey) return;
+    const ids = lookupKey.split(",");
+    ids.forEach((id) => asked.current.add(id));
+    for (let i = 0; i < ids.length; i += 24) {
+      void api.recommendations.missingSources(ids.slice(i, i + 24)).then((found) => {
+        const by = new Map(found.map((f) => [f.id, f.sources]));
+        qc.setQueryData<MissingReleases>(qk.missing, (d) =>
+          d && { ...d, releases: d.releases.map((x) => (by.get(x.entry.id)?.length ? { ...x, entry: { ...x.entry, sources: by.get(x.entry.id)! } } : x)) },
+        );
+      }, () => {});
+    }
+  }, [lookupKey, qc]);
   const nSongs = songs.data?.songs.length ?? 0;
   if (!r && !songs.data) return null;
   if ((r?.releases.length ?? 0) === 0 && nSongs === 0 && !songs.data?.pending) return null;

@@ -737,3 +737,51 @@ pub async fn job_popularity(ctx: JobCtx) -> Result<Option<Value>> {
     refresh_popularity(&ctx.state, &job.artist_id).await?;
     Ok(None)
 }
+
+/// Look one release up on the streaming providers and store the matches (the same search as
+/// the discography refresh, for releases it hasn't reached). Returns its sources.
+pub async fn lookup_entry_sources(s: &AppState, entry_id: &str) -> Result<Vec<DiscographySource>> {
+    let id = entry_id.to_string();
+    let row: Option<(String, Option<i32>, Option<i32>, String, String)> = s
+        .db
+        .read(move |c| {
+            Ok(c.query_row(
+                "SELECT ra.title, ra.year, ra.track_count, a.name, ra.sources FROM remote_albums ra JOIN artists a ON a.id = ra.artist_id WHERE ra.id = ?1",
+                [&id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )
+            .optional()?)
+        })
+        .await?;
+    let Some((title, year, track_count, artist, existing)) = row else { return Err(Error::not_found("discography entry")) };
+    let have: Vec<DiscographySource> = serde_json::from_str(&existing).unwrap_or_default();
+    let marker = format!("disco-src:{entry_id}");
+    if !have.is_empty() || s.provider_cache.get::<bool>(&marker).await.is_some() {
+        return Ok(have);
+    }
+    let integ = s.integrations.get(&s.settings);
+    let sources = integ.sources.clone();
+    let priority = sources.priority();
+    let q = AlbumQuery { title, artist, year, track_count };
+    let found = resolve_album(&sources, &q, &priority, 3).await?;
+    let list: Vec<DiscographySource> = found
+        .into_iter()
+        .filter(|r| r.score >= MIN_SCORE)
+        .map(|r| DiscographySource {
+            provider: r.album.provider,
+            id: r.album.id,
+            url: r.album.url,
+            title: r.album.title,
+            confidence: r.score,
+            track_count: r.album.track_count,
+        })
+        .collect();
+    let tc = list.iter().find_map(|x| x.track_count);
+    let json = serde_json::to_string(&list)?;
+    let eid = entry_id.to_string();
+    s.db
+        .write(move |tx| Ok(tx.execute("UPDATE remote_albums SET sources = ?1, track_count = COALESCE(track_count, ?2) WHERE id = ?3", params![json, tc, eid])?))
+        .await?;
+    s.provider_cache.put(&marker, &true, Some(SOURCE_RECHECK)).await;
+    Ok(list)
+}
