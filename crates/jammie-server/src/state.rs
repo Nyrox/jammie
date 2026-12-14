@@ -38,6 +38,8 @@ pub struct Inner {
     pub last_seen: DashMap<String, i64>,
     pub sessions: Sessions,
     pub integrations: IntegrationsHandle,
+    /// MilkDrop presets for the web visualizer.
+    pub visualizer: crate::visualizer::Presets,
     /// Versions of external tools (refreshed after a yt-dlp self-update).
     pub tools: arc_swap::ArcSwap<ToolInfo>,
     pub started_at: i64,

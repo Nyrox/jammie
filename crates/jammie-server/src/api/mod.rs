@@ -16,6 +16,7 @@ pub mod remote;
 pub mod search;
 pub mod settings;
 pub mod sync;
+pub mod visualizer;
 pub mod web;
 
 use std::sync::Arc;
@@ -48,7 +49,7 @@ use crate::state::AppState;
     tags(
         (name = "auth"), (name = "library"), (name = "genres"), (name = "tags"), (name = "browse"),
         (name = "search"), (name = "remote"), (name = "imports"), (name = "jobs"), (name = "metadata"),
-        (name = "playlists"), (name = "radio"), (name = "media"), (name = "sync"), (name = "settings"), (name = "admin")
+        (name = "playlists"), (name = "radio"), (name = "media"), (name = "sync"), (name = "settings"), (name = "admin"), (name = "visualizer")
     )
 )]
 pub struct ApiDoc;
@@ -104,6 +105,7 @@ pub fn api_parts() -> (Router<AppState>, utoipa::openapi::OpenApi) {
         .merge(oauth::routes())
         .merge(admin::routes())
         .merge(acquire::routes())
+        .merge(visualizer::routes())
         .split_for_parts();
     (router, doc)
 }

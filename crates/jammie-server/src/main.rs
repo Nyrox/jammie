@@ -28,6 +28,7 @@ mod state;
 mod storage;
 mod sync;
 mod util;
+mod visualizer;
 
 use clap::{Parser, Subcommand};
 

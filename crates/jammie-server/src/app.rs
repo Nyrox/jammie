@@ -86,6 +86,7 @@ pub async fn build_state(cfg: Config) -> anyhow::Result<AppState> {
         last_seen: DashMap::new(),
         sessions,
         integrations,
+        visualizer: crate::visualizer::Presets::new(crate::visualizer::Source::from_env()),
         tools: arc_swap::ArcSwap::from_pointee(ToolInfo::default()),
         started_at: time::now_ms(),
     });

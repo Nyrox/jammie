@@ -33,6 +33,7 @@ import { ReasonList } from "@/components/library/Reasons";
 import { ArtistLinks } from "@/components/library/ArtistLinks";
 import { useMenus } from "@/components/menus/menus";
 import { useDismiss } from "@/components/ui/hooks";
+import { VisualizerButton } from "@/components/visualizer/Visualizer";
 
 export function SeekBar({ className }: { className?: string }) {
   const pos = usePlayer((s) => s.positionMs);
@@ -221,6 +222,7 @@ export function PlayerBar() {
           <MobilePlayButton />
           <span className="hidden items-center gap-1 md:flex">
             <WhyThisTrack trackKey={key} />
+            <VisualizerButton />
             <IconButton
               label="Devices"
               data-devices-toggle

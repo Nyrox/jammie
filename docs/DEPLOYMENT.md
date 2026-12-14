@@ -440,7 +440,32 @@ stored in the database and edited in Settings.
 | `JAMMIE_YTDLP_AUTO_UPDATE` | `false` (`true` in the image) | keep yt-dlp current (see Upgrades) |
 | `JAMMIE_WEB_DIR` | embedded | serve the web client from a folder |
 | `JAMMIE_HTTP_CONTACT` | — | contact appended to the HTTP user agent (MusicBrainz etiquette) |
+| `JAMMIE_MILKDROP_URL` | GitHub | where the visualizer's MilkDrop presets come from (see below) |
 | `JAMMIE_LOG` / `JAMMIE_LOG_FORMAT` | see above | logging |
+
+### Visualizer presets
+
+The web client's MilkDrop visualizer uses the presets of projectM's
+[Cream of the Crop](https://github.com/projectM-visualizer/presets-cream-of-the-crop) pack
+(about 9,800 presets, pinned to one commit). Jammie doesn't ship them. The server downloads them
+the first time they're needed: the preset list from the GitHub API (one request) and each preset
+from `raw.githubusercontent.com` the first time someone shows it. Both are kept in the disk
+cache. The browser converts presets for WebGL itself and keeps them in IndexedDB, so a preset it
+has shown before loads without asking the server.
+
+Without access to GitHub, set `JAMMIE_MILKDROP_URL`:
+
+- **A local checkout** (air-gapped setups): `git clone https://github.com/projectM-visualizer/presets-cream-of-the-crop`
+  somewhere the server can read, then `JAMMIE_MILKDROP_URL=/srv/milkdrop-presets`. The server
+  lists the folder itself, any commit works, and files are read directly instead of being cached.
+- **A mirror over HTTP(S)**: a static copy of the pack at commit
+  `0180df21f5e0bd39b9060cc5de420ed2f1f9e509`, plus the GitHub tree listing for that commit saved
+  as `tree.json` next to it (`curl -o tree.json 'https://api.github.com/repos/projectM-visualizer/presets-cream-of-the-crop/git/trees/0180df21f5e0bd39b9060cc5de420ed2f1f9e509?recursive=1'`).
+  Then set `JAMMIE_MILKDROP_URL=https://mirror.example/presets`.
+
+The presets were made by many people, credited in their file names. The pack has no formal
+license: its note (served at `/api/v1/visualizer/license` and linked in the visualizer) assumes
+they're in the public domain and asks authors who object to contact the projectM team.
 
 Integration credentials can be seeded from the environment; they only fill empty settings:
 
