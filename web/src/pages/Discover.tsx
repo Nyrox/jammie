@@ -1,29 +1,23 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Compass, Dices, Globe } from "lucide-react";
+import { Compass, Globe } from "lucide-react";
 import { api } from "@/api/endpoints";
 import { qk } from "@/api/queryClient";
 import type { SimilarArtist } from "@/api/types";
 import { useOffline } from "@/stores/net";
 import { AlbumCard, ArtistCard, CardGrid } from "@/components/library/Cards";
 import { MixCard } from "@/components/library/Mixes";
-import { MissingReleasesSection } from "@/components/discover/MissingReleases";
-import { DiscoverSongsSection } from "@/components/discover/DiscoverSongs";
+import { MissingSection } from "@/components/discover/MissingReleases";
+import { NewSongsSection } from "@/components/discover/DiscoverSongs";
 import { ReasonList } from "@/components/library/Reasons";
-import { IconButton } from "@/components/ui/Button";
 import { ArtistImage, Empty, ErrorState, HScroll, Loading, PageHeader, Section } from "@/components/ui/Misc";
 
 export function DiscoverPage() {
   const offline = useOffline();
-  const [seed, setSeed] = useState(() => Math.floor(Math.random() * 2 ** 31));
+  const [seed] = useState(() => Math.floor(Math.random() * 2 ** 31));
   const mixes = useQuery({ queryKey: qk.mixes, queryFn: api.recommendations.mixes, enabled: !offline });
   const artists = useQuery({ queryKey: qk.recArtists, queryFn: api.recommendations.artists, enabled: !offline, staleTime: 30 * 60_000 });
-  const unplayed = useQuery({
-    queryKey: qk.albums({ discover: "unplayed", seed }),
-    queryFn: () => api.albums.list({ q: "plays:0", sort: "random", seed, limit: 12 }),
-    enabled: !offline,
-  });
   const forgotten = useQuery({
     queryKey: qk.albums({ discover: "forgotten", seed }),
     queryFn: () => api.albums.list({ q: "rating:>=7 played:>1y", sort: "random", seed, limit: 12 }),
@@ -39,11 +33,10 @@ export function DiscoverPage() {
 
   return (
     <div>
-      <PageHeader title="Discover" subtitle="Recommendations from your listening, ratings, tags and genre profile — each one explains itself." />
-      <MissingReleasesSection />
-      <DiscoverSongsSection list="missing" title="Popular songs you don't have" subtitle="Best-known songs by the artists you play most" />
+      <PageHeader title="Discover" />
+      <MissingSection />
       {notInLib.length > 0 && (
-        <Section title="Artists new to you" subtitle="Similar to the artists you play, not in your library">
+        <Section title="Artists new to you">
           <HScroll>
             {notInLib.map((a) => (
               <div key={a.name} className="w-40 shrink-0">
@@ -53,7 +46,7 @@ export function DiscoverPage() {
           </HScroll>
         </Section>
       )}
-      <DiscoverSongsSection list="new" title="Songs new to you" subtitle="A song by each of those artists" />
+      <NewSongsSection />
       {mixes.data.length > 0 && (
         <Section title="Your mixes">
           <CardGrid>
@@ -64,7 +57,7 @@ export function DiscoverPage() {
         </Section>
       )}
       {inLib.length > 0 && (
-        <Section title="From your library" subtitle="Artists you have but rarely play">
+        <Section title="Artists you rarely play">
           <CardGrid size="sm">
             {inLib.slice(0, 16).map((a) => (
               <ArtistCard key={a.artist!.id} artist={a.artist!} subtitle={a.reasons[0]?.label} />
@@ -72,24 +65,8 @@ export function DiscoverPage() {
           </CardGrid>
         </Section>
       )}
-      {(unplayed.data?.items.length ?? 0) > 0 && (
-        <Section
-          title="Never played"
-          action={
-            <IconButton label="Reshuffle" onClick={() => setSeed(Math.floor(Math.random() * 2 ** 31))}>
-              <Dices className="size-4" />
-            </IconButton>
-          }
-        >
-          <CardGrid>
-            {unplayed.data!.items.map((a) => (
-              <AlbumCard key={a.id} album={a} />
-            ))}
-          </CardGrid>
-        </Section>
-      )}
       {(forgotten.data?.items.length ?? 0) > 0 && (
-        <Section title="Loved, then forgotten" subtitle="Rated highly, not played for over a year">
+        <Section title={<span title="Rated 7 or more, not played for over a year">Loved, then forgotten</span>}>
           <CardGrid>
             {forgotten.data!.items.map((a) => (
               <AlbumCard key={a.id} album={a} />

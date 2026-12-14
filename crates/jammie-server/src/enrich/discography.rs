@@ -463,6 +463,10 @@ pub async fn job(ctx: JobCtx) -> Result<Option<Value>> {
     if settings.library.discography_find_sources && mbid.is_some() {
         searched = find_sources(&ctx, &p.artist_id, &name, p.force, &mut notes).await?;
     }
+    // How popular each release is (Discover lists what's missing most popular first).
+    if let Err(e) = refresh_popularity(&s, &p.artist_id).await {
+        notes.push(format!("Last.fm popularity: {e}"));
+    }
     // Touching the artist row also emits the `changed` event clients wait for.
     let id = p.artist_id.clone();
     s.db
@@ -660,6 +664,23 @@ pub async fn enqueue_stale(s: &AppState) -> Result<usize> {
                 .collect::<std::result::Result<Vec<_>, _>>()?)
         })
         .await?;
+    // Release popularity (Last.fm) for discographies fetched before it was recorded.
+    let cutoff2 = time::now_ms() - super::FRESH_DAYS * time::DAY;
+    let unranked: Vec<(String, String)> = s
+        .db
+        .read(move |c| {
+            let mut st = c.prepare(
+                "SELECT a.id, a.name FROM artists a WHERE a.discography_refreshed_at IS NOT NULL
+                   AND (a.popularity_refreshed_at IS NULL OR a.popularity_refreshed_at < ?1) LIMIT 500",
+            )?;
+            Ok(st.query_map([cutoff2], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<std::result::Result<Vec<_>, _>>()?)
+        })
+        .await?;
+    for (id, name) in unranked {
+        let job = super::DiscographyJob { artist_id: id.clone(), force: false };
+        let opts = crate::jobs::EnqueueOpts { dedupe_key: Some(format!("discography-popularity:{id}")), priority: -6, ..Default::default() };
+        let _ = s.jobs.enqueue("discography.popularity", format!("Popularity of {name}'s releases"), job, opts).await;
+    }
     let mut queued = 0;
     for (id, name) in stale {
         if super::is_various(&name) {
@@ -672,4 +693,42 @@ pub async fn enqueue_stale(s: &AppState) -> Result<usize> {
         }
     }
     Ok(queued)
+}
+
+/// Match an artist's Last.fm top albums to its discography entries (by title) and store their
+/// play counts as `popularity` (0 for releases outside the top list).
+pub fn store_popularity(c: &Connection, artist_id: &str, top: &[jammie_metadata::LfmAlbum]) -> Result<usize> {
+    let key = |t: &str| text::match_key(&text::clean_title(t));
+    let counts: HashMap<String, i64> = top.iter().filter_map(|a| Some((key(&a.name), a.playcount?))).collect();
+    let rows: Vec<(String, String)> = {
+        let mut st = c.prepare("SELECT id, title FROM remote_albums WHERE artist_id = ?1")?;
+        st.query_map([artist_id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<std::result::Result<_, _>>()?
+    };
+    let mut matched = 0;
+    for (id, title) in rows {
+        let n = counts.get(&key(&title)).copied().unwrap_or(0);
+        matched += (n > 0) as usize;
+        c.execute("UPDATE remote_albums SET popularity = ?1 WHERE id = ?2", params![n, id])?;
+    }
+    c.execute("UPDATE artists SET popularity_refreshed_at = ?1 WHERE id = ?2", params![time::now_ms(), artist_id])?;
+    Ok(matched)
+}
+
+/// Look up how popular an artist's releases are (Last.fm) and store it.
+pub async fn refresh_popularity(s: &AppState, artist_id: &str) -> Result<()> {
+    let id = artist_id.to_string();
+    let name: String = s.db.read(move |c| Ok(c.query_row("SELECT name FROM artists WHERE id = ?1", [id], |r| r.get(0))?)).await?;
+    let Some(lastfm) = s.integrations.get(&s.settings).meta.lastfm.clone() else { return Ok(()) };
+    let top = lastfm.artist_top_albums(&name, 100).await?;
+    let id = artist_id.to_string();
+    s.db.write(move |c| store_popularity(c, &id, &top)).await?;
+    Ok(())
+}
+
+/// `discography.popularity` job: release popularity for artists whose discography is known
+/// but whose numbers are missing or a month old.
+pub async fn job_popularity(ctx: JobCtx) -> Result<Option<Value>> {
+    let job: DiscographyJob = ctx.payload()?;
+    refresh_popularity(&ctx.state, &job.artist_id).await?;
+    Ok(None)
 }

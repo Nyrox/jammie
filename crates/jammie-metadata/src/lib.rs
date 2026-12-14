@@ -22,7 +22,7 @@ pub use acoustid::{AcoustId, AcoustIdMatch, AcoustIdRecording};
 pub use coverart::{CoverArtArchive, CoverImage};
 pub use deezer::Deezer;
 pub use discogs::{Discogs, DiscogsRelease};
-pub use lastfm::{LastFm, LfmArtistInfo, LfmLoved, LfmSession, LfmSimilar, LfmTrack, Scrobble};
+pub use lastfm::{LastFm, LfmAlbum, LfmArtistInfo, LfmLoved, LfmSession, LfmSimilar, LfmTrack, Scrobble};
 pub use matcher::{DistancePart, LocalAlbum, LocalTrack, MissingTrack, ReleaseMatch, TrackAssignment};
 pub use musicbrainz::{
     MbAlias, MbArtist, MbArtistSummary, MbCredit, MbLabelInfo, MbMedium, MbRecording, MbRecordingSummary,

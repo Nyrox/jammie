@@ -51,6 +51,7 @@ pub fn job_specs() -> Vec<JobSpec> {
         crate::job_spec!("enrich.album", Class::Enrich, 3, album::job),
         crate::job_spec!("enrich.artist", Class::Enrich, 3, artist::job),
         crate::job_spec!("discography.refresh", Class::Enrich, 2, discography::job),
+        crate::job_spec!("discography.popularity", Class::Enrich, 2, discography::job_popularity),
         crate::job_spec!("metadata.identify_all", Class::General, 1, job_identify_all),
     ]
 }

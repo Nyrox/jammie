@@ -19,8 +19,9 @@ pub(crate) const LOOKUP_TIMEOUT: Duration = Duration::from_secs(12);
 const SONGS_TTL: Duration = Duration::from_secs(6 * 3600);
 
 /// Releases by library artists the library doesn't have (from the background-refreshed
-/// discographies), dismissed ones left out. Interleaved across artists: each artist's albums
-/// and EPs before its singles and the rest, newest first; rounds go most-played artist first.
+/// discographies), dismissed ones left out. Most popular first (Last.fm play counts); releases
+/// without numbers follow, interleaved across artists: each artist's albums and EPs before its
+/// singles and the rest, newest first, rounds going most-played artist first.
 pub fn missing_releases(c: &Connection, limit: usize) -> Result<MissingReleases> {
     let mut st = c.prepare(
         "WITH affinity AS (
@@ -38,7 +39,7 @@ pub fn missing_releases(c: &Connection, limit: usize) -> Result<MissingReleases>
          )
          SELECT id, title, album_type, secondary_types, release_date, year, mb_release_group_id, cover_url, track_count, sources,
                 artist_id, artist_name
-         FROM missing ORDER BY rn, w DESC, artist_name LIMIT ?1",
+         FROM missing ORDER BY COALESCE(popularity, 0) DESC, rn, w DESC, artist_name LIMIT ?1",
     )?;
     let releases = st
         .query_map(params![limit as i64], |r| {
@@ -71,6 +72,15 @@ pub fn missing_releases(c: &Connection, limit: usize) -> Result<MissingReleases>
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
     Ok(MissingReleases { releases, artists_checked: checked as i32, artists_total: total as i32 })
+}
+
+/// 1234567 → "1.2M".
+fn compact_count(n: i64) -> String {
+    match n {
+        n if n >= 1_000_000 => format!("{:.1}M", n as f64 / 1e6),
+        n if n >= 1_000 => format!("{:.0}K", n as f64 / 1e3),
+        n => n.to_string(),
+    }
 }
 
 /// Your artists by affinity (plays + 20 × loved tracks), most first.
@@ -160,9 +170,11 @@ fn refresh(s: &AppState, list: SongList) {
 }
 
 async fn compute_missing_songs(s: &AppState) -> Result<Vec<RadioTrack>> {
-    let artists = s.db.read(|c| top_artists(c, 15)).await?;
-    let mut out = popular_missing(s, &artists, 2).await;
+    let artists = s.db.read(|c| top_artists(c, 40)).await?;
+    let mut out = popular_missing(s, &artists, 3).await;
     drop_owned(s, &mut out).await?;
+    // Most popular first (Last.fm listeners).
+    out.sort_by(|a, b| b.score.total_cmp(&a.score));
     Ok(out)
 }
 
@@ -194,14 +206,18 @@ pub(crate) async fn popular_missing(s: &AppState, artists: &[(String, f32)], per
                 let Some(m) = found.into_iter().find(|r| r.score >= CONFIDENT && r.track.streamable && text::same_artist(&r.track.artist, &name)) else {
                     continue;
                 };
-                let popularity = 1.0 - rank as f32 / 10.0;
+                let listeners = t.listeners.unwrap_or(0).max(0);
                 let reason = Reason {
                     feature: "popularity".into(),
-                    label: format!("One of {name}'s best-known songs (#{} on Last.fm), not in your library", rank + 1),
-                    contribution: affinity * popularity,
-                    value: popularity,
+                    label: match listeners {
+                        0 => format!("#{} of {name}'s songs on Last.fm, not in your library", rank + 1),
+                        n => format!("#{} of {name}'s songs on Last.fm ({} listeners), not in your library", rank + 1, compact_count(n)),
+                    },
+                    contribution: affinity,
+                    value: 1.0 - rank as f32 / 10.0,
                 };
-                out.push(RadioTrack { track: None, remote: Some(m.track), score: affinity * popularity, reasons: vec![reason] });
+                // Score = listeners: lists sort most popular first.
+                out.push(RadioTrack { track: None, remote: Some(m.track), score: listeners as f32, reasons: vec![reason] });
             }
             Some(out)
         }
@@ -312,13 +328,25 @@ mod tests {
                 entry(&artists[0], "Loved owned", "album", 2019, "rg-owned-Loved", 0)?;
                 entry(&artists[0], "Loved dismissed", "album", 2025, "rg3", 1)?;
                 entry(&artists[1], "Rare album", "album", 2010, "rg4", 0)?;
-                Ok(super::missing_releases(c, 10)?)
+                let first = super::missing_releases(c, 10)?;
+                // Last.fm play counts put the popular one first.
+                crate::enrich::discography::store_popularity(
+                    c,
+                    &artists[1],
+                    &[jammie_metadata::LfmAlbum { name: "Rare Album".into(), mbid: None, playcount: Some(1_000_000) }],
+                )?;
+                let second = super::missing_releases(c, 10)?;
+                Ok((first, second))
             })
             .await
             .unwrap();
+        let (res, ranked) = res;
         let titles: Vec<&str> = res.releases.iter().map(|r| r.entry.title.as_str()).collect();
         assert_eq!(titles, vec!["Loved album", "Rare album", "Loved single"]);
         assert_eq!(res.releases[0].artist.name, "Loved");
         assert_eq!((res.artists_checked, res.artists_total), (1, 2));
+        let titles: Vec<&str> = ranked.releases.iter().map(|r| r.entry.title.as_str()).collect();
+        assert_eq!(titles, vec!["Rare album", "Loved album", "Loved single"], "most popular first");
+        assert_eq!(super::compact_count(1_234_567), "1.2M");
     }
 }

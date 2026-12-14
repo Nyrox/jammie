@@ -50,6 +50,14 @@ pub struct LfmSimilar {
     pub url: Option<String>,
 }
 
+/// An album from `artist.gettopalbums`.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct LfmAlbum {
+    pub name: String,
+    pub mbid: Option<String>,
+    pub playcount: Option<i64>,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct LfmTrack {
     pub name: String,
@@ -237,6 +245,26 @@ mod raw {
     }
     #[derive(Deserialize, Default)]
     #[serde(default)]
+    pub struct TopAlbumsResp {
+        pub topalbums: Option<AlbumList>,
+    }
+    #[derive(Deserialize, Default)]
+    #[serde(default)]
+    pub struct AlbumList {
+        #[serde(deserialize_with = "one_or_many")]
+        pub album: Vec<TopAlbum>,
+    }
+    #[derive(Deserialize, Default)]
+    #[serde(default)]
+    pub struct TopAlbum {
+        pub name: String,
+        #[serde(deserialize_with = "opt_string")]
+        pub mbid: Option<String>,
+        #[serde(deserialize_with = "opt_num")]
+        pub playcount: Option<f64>,
+    }
+    #[derive(Deserialize, Default)]
+    #[serde(default)]
     pub struct SimilarTracksResp {
         pub similartracks: Option<TrackList>,
     }
@@ -341,6 +369,19 @@ pub fn parse_top_tags(json: &str) -> Result<Vec<(String, u32)>> {
     check_error(json)?;
     let r: raw::TopTagsResp = crate::de::parse("lastfm", json)?;
     Ok(conv_tags(r.toptags))
+}
+
+/// `artist.gettopalbums`, most played first.
+pub fn parse_top_albums(json: &str) -> Result<Vec<LfmAlbum>> {
+    check_error(json)?;
+    let r: raw::TopAlbumsResp = crate::de::parse("lastfm", json)?;
+    Ok(r.topalbums
+        .unwrap_or_default()
+        .album
+        .into_iter()
+        .filter(|a| !a.name.trim().is_empty() && a.name != "(null)")
+        .map(|a| LfmAlbum { name: a.name, mbid: a.mbid, playcount: a.playcount.map(|v| v as i64) })
+        .collect())
 }
 
 pub fn parse_top_tracks(json: &str) -> Result<Vec<LfmTrack>> {
@@ -562,6 +603,17 @@ impl LastFm {
             .await
     }
 
+    /// An artist's most played albums (with play counts), most first.
+    pub async fn artist_top_albums(&self, name: &str, limit: usize) -> Result<Vec<LfmAlbum>> {
+        let key = format!("lastfm:top-albums:{}|{limit}", text::fold(name));
+        let limit_s = limit.to_string();
+        self.cache
+            .get_or_fetch(&key, Some(INFO_TTL), || async {
+                parse_top_albums(&self.get("artist.gettopalbums", &[("artist", name), ("autocorrect", "1"), ("limit", &limit_s)]).await?)
+            })
+            .await
+    }
+
     pub async fn artist_top_tracks(&self, name: &str, limit: usize) -> Result<Vec<LfmTrack>> {
         let key = format!("lastfm:top-tracks:{}|{limit}", text::fold(name));
         let limit_s = limit.to_string();
@@ -718,6 +770,19 @@ impl LastFm {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn top_albums() {
+        let json = r#"{"topalbums":{"album":[
+            {"name":"Demon Days","playcount":"51234567","mbid":"m1","artist":{"name":"Gorillaz"}},
+            {"name":"(null)","playcount":"3"},
+            {"name":"Plastic Beach","playcount":40123456,"mbid":""}],
+            "@attr":{"artist":"Gorillaz"}}}"#;
+        let a = parse_top_albums(json).unwrap();
+        assert_eq!(a.len(), 2);
+        assert_eq!((a[0].name.as_str(), a[0].playcount, a[0].mbid.as_deref()), ("Demon Days", Some(51_234_567), Some("m1")));
+        assert_eq!((a[1].playcount, a[1].mbid.as_deref()), (Some(40_123_456), None));
+    }
 
     #[test]
     fn parses_user_top_tracks() {
