@@ -1,5 +1,6 @@
 import { forwardRef, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
+import { InfoTip } from "./InfoTip";
 
 const base =
   "w-full rounded-lg border border-line bg-surface-2 px-3 text-sm text-white placeholder:text-faint outline-none transition focus:border-accent/70 focus:ring-2 focus:ring-accent/25 disabled:opacity-50";
@@ -52,11 +53,14 @@ export function Field({
   return (
     <label className={cn("block", className)}>
       <span className="mb-1 flex items-center gap-2 text-xs font-medium tracking-wide text-muted uppercase">
-        <span className="flex-1">{label}</span>
+        <span className="flex flex-1 items-center gap-1.5">
+          {label}
+          {typeof hint === "string" && <InfoTip text={hint} />}
+        </span>
         {right}
       </span>
       {children}
-      {hint && <span className="mt-1 block text-xs text-faint">{hint}</span>}
+      {hint && typeof hint !== "string" && <span className="mt-1 block text-xs text-faint">{hint}</span>}
     </label>
   );
 }
@@ -95,8 +99,11 @@ export function Switch({
         />
       </button>
       <span className="min-w-0">
-        <span className="block text-sm">{label}</span>
-        {description && <span className="block text-xs text-muted">{description}</span>}
+        <span className="flex items-center gap-1.5 text-sm">
+          {label}
+          {typeof description === "string" && <InfoTip text={description} />}
+        </span>
+        {description && typeof description !== "string" && <span className="block text-xs text-muted">{description}</span>}
       </span>
     </label>
   );

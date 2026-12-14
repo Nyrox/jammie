@@ -28,7 +28,7 @@ export function TagsPage() {
     <div>
       <PageHeader
         title="Tags"
-        subtitle="Your own labels for artists, albums and tracks. Use them in filters (tag:name) and radios."
+        tip="Use them in filters (tag:name) and radios."
         actions={
           <Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
             New tag

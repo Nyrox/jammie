@@ -119,8 +119,9 @@ describe("IntegrationsSection", () => {
     const text = container.textContent ?? "";
     expect(text).toContain("Connected as Marko");
     expect(text).toContain("marko-fan");
-    // SoundCloud works without setup; the account is a pasted session token, no app or sign-in flow.
-    expect(text).toContain("work without any setup");
+    // SoundCloud works without setup (said in its tooltip); the account is a pasted session token.
+    const tips = [...container.querySelectorAll("[role=img][title]")].map((e) => e.getAttribute("title") ?? "");
+    expect(tips.some((t) => t.includes("work without any setup"))).toBe(true);
     expect(text).toContain("Connect your account (optional)");
     expect(text).toContain("oauth_token");
     expect(text).not.toContain("Connect SoundCloud");

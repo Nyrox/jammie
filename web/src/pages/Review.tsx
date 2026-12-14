@@ -54,7 +54,7 @@ export function ReviewPage() {
     <div>
       <PageHeader
         title="Metadata review"
-        subtitle="Albums the MusicBrainz matcher wasn't sure about. Pick the right release, search manually, edit by hand, or dismiss to keep the tags as they are."
+        tip="Albums the MusicBrainz matcher wasn't sure about. Dismiss keeps the tags as they are."
         actions={
           <>
             {noCandidates.length > 0 && (

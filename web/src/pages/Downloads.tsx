@@ -55,7 +55,7 @@ export function DownloadsPage() {
     <div>
       <PageHeader
         title="Downloads"
-        subtitle="Music pinned for offline listening on this device. Pins sync with the server, so downloads resume anywhere you sign in with this device."
+        tip="Pinned for offline listening on this device. Pins sync with the server."
         actions={
           <>
             <Button icon={<RefreshCw className="size-4" />} disabled={offline} onClick={() => void refreshPins().then(() => reconcile())}>

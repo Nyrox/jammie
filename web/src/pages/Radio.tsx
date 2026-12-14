@@ -134,7 +134,6 @@ export function RadioPage() {
     <div>
       <PageHeader
         title="Radio"
-        subtitle="Pick seeds, tune the weights, and see exactly why every track was chosen."
       />
       <div className="grid gap-8 xl:grid-cols-[400px_1fr]">
         <div className="space-y-6">
@@ -238,11 +237,11 @@ export function RadioPage() {
               <Slider label="Variety" value={variety} min={0} max={1} step={0.05} onChange={setVariety} className="mt-3" />
             </Field>
           </div>
-          <Field label={`Music you don't have: ${Math.round(discovery * 100)}%`}>
+          <Field
+            label={`Music you don't have: ${Math.round(discovery * 100)}%`}
+            hint="Songs by these artists that you're missing, and songs by similar artists new to you, streamed from YouTube, SoundCloud or Bandcamp."
+          >
             <Slider label="Music you don't have" value={discovery} min={0} max={0.5} step={0.05} onChange={setDiscovery} className="mt-3" />
-            <p className="mt-1.5 text-xs text-muted">
-              Songs by these artists that you're missing, and songs by similar artists new to you, streamed from YouTube, SoundCloud or Bandcamp.
-            </p>
           </Field>
           <Button variant="primary" size="lg" className="w-full" icon={<Sparkles className="size-4" />} loading={busy} onClick={() => void generate()}>
             Generate radio

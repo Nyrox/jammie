@@ -30,7 +30,8 @@ export function MissingSection() {
   const checking = r && r.artists_checked < r.artists_total ? `Checked ${r.artists_checked} of ${r.artists_total} artists so far` : undefined;
   return (
     <Section
-      title={<span title={checking}>Missing from your artists</span>}
+      title="Missing from your artists"
+      tip={checking}
       action={view === "tracks" ? <PlayAllButton tracks={songTracks(songs.data)} /> : undefined}
     >
       <Tabs

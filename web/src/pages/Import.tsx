@@ -14,6 +14,7 @@ import { useOffline } from "@/stores/net";
 import { Button, Spinner } from "@/components/ui/Button";
 import { pollQuickConnect } from "@/components/settings/oauth";
 import { Checkbox, Field, Select, Switch, TextInput } from "@/components/ui/Inputs";
+import { InfoTip } from "@/components/ui/InfoTip";
 import { Empty, ErrorState, Loading, PageHeader, ProgressBar, Tabs } from "@/components/ui/Misc";
 
 type Tab = "upload" | "folder" | "jellyfin" | "lastfm" | "bandcamp" | "export";
@@ -25,7 +26,7 @@ export function ImportPage() {
   if (offline) return <Empty title="Importing needs a connection" />;
   return (
     <div>
-      <PageHeader title="Import" subtitle="Bring music in. Duplicates are detected by fingerprint and merged into one track with several sources.">
+      <PageHeader title="Import" tip="Duplicates are detected by fingerprint and merged into one track with several sources.">
         <Tabs<Tab>
           value={tab}
           onChange={setTab}
@@ -134,8 +135,10 @@ function UploadPanel() {
         )}
       >
         <Upload className="size-10 text-white/40" />
-        <div className="text-lg font-semibold">Drop music files or folders here</div>
-        <p className="text-sm text-muted">FLAC, MP3, AAC/ALAC, Opus, Vorbis, WAV, AIFF… Cover images and .cue/.lrc files next to them are used too.</p>
+        <div className="flex items-center gap-2 text-lg font-semibold">
+          Drop music files or folders here
+          <InfoTip text="FLAC, MP3, AAC/ALAC, Opus, Vorbis, WAV, AIFF… Cover images and .cue/.lrc files next to them are used too." />
+        </div>
         <div className="flex gap-2">
           <Button icon={<File className="size-4" />} onClick={() => fileInput.current?.click()}>
             Choose files
@@ -460,11 +463,12 @@ function JellyfinWizard() {
               </div>
             ) : (
               <>
-                <p className="text-sm text-muted">
-                  Jammie shows a code that you approve in Jellyfin, so your password never passes through Jammie. Quick Connect has to be enabled on the server
-                  (Dashboard → General → Quick Connect).
-                </p>
-                <Button type="submit" variant="primary" loading={busy}>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  loading={busy}
+                  title="You approve a code in Jellyfin, so your password never passes through Jammie. Quick Connect has to be enabled on the server (Dashboard → General → Quick Connect)."
+                >
                   Get code
                 </Button>
               </>
@@ -584,11 +588,15 @@ function LastfmPanel() {
   const invalid = !(Number(input) >= 1);
   return (
     <div className="max-w-2xl space-y-4">
-      <p className="text-sm text-muted">
-        Adds every track you've played at least this many times on Last.fm (all time). Tracks already in your library are skipped; the rest are looked up on YouTube,
-        SoundCloud and Bandcamp in your source priority order, and confident matches are downloaded. Run it again later to pick up new favourites.
-      </p>
-      <Field label="Minimum plays" hint={invalid ? "Enter a number of 1 or more." : undefined}>
+      <Field
+        label={
+          <>
+            Minimum plays
+            <InfoTip text="Adds every track you've played at least this many times on Last.fm (all time). Tracks already in your library are skipped; the rest are looked up on YouTube, SoundCloud and Bandcamp in your source priority order, and confident matches are downloaded. Run it again later to pick up new favourites." />
+          </>
+        }
+        hint={invalid ? <>Enter a number of 1 or more.</> : undefined}
+      >
         <TextInput inputMode="numeric" value={input} onChange={(e) => setInput(e.target.value.replace(/[^0-9]/g, ""))} className="w-32" aria-label="Minimum plays" />
       </Field>
       {preview.isPending && <Loading label="Reading your Last.fm history…" />}
@@ -648,10 +656,10 @@ function BandcampPanel() {
     );
   return (
     <div className="max-w-xl space-y-3">
-      <p className="text-sm text-muted">Downloads every release in your Bandcamp collection as FLAC. Items already in your library are skipped or attached as an extra source.</p>
       <Button
         variant="primary"
         loading={busy}
+        title="Downloads every release in your Bandcamp collection as FLAC. Items already in your library are skipped or attached as an extra source."
         onClick={async () => {
           setBusy(true);
           try {
@@ -676,8 +684,7 @@ function ExportPanel() {
   const [busy, setBusy] = useState(false);
   return (
     <div className="max-w-xl space-y-3">
-      <p className="text-sm text-muted">Write the whole library to a folder on the server as Artist/Album/NN Title.ext — your data is never locked in.</p>
-      <Field label="Destination folder (on the server)">
+      <Field label="Destination folder (on the server)" hint="Writes the whole library as Artist/Album/NN Title.ext.">
         <TextInput value={path} onChange={(e) => setPath(e.target.value)} placeholder="/exports/music" />
       </Field>
       <Switch checked={tags} onChange={setTags} label="Write tags" description="Embed the corrected metadata and cover art into the exported files." />

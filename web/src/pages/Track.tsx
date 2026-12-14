@@ -144,7 +144,7 @@ function TrackView({ d }: { d: TrackDetail }) {
 
       <Section
         title="Sources"
-        subtitle="Every copy of this song in the library. Playback uses the preferred source, otherwise the best quality."
+        tip="Playback uses the preferred source, otherwise the best quality."
         action={
           <div className="flex gap-2">
             {selected.size > 0 && selected.size < d.sources.length && (
@@ -301,7 +301,7 @@ function TrackView({ d }: { d: TrackDetail }) {
       </div>
 
       {d.other_appearances.length > 0 && (
-        <Section title="Also appears on" subtitle="The same song on other releases">
+        <Section title="Also appears on">
           <TrackList tracks={d.other_appearances} />
         </Section>
       )}

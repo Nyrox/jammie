@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { InfoTip } from "./InfoTip";
 import { Button } from "./Button";
 
 export interface DialogProps {
@@ -95,12 +96,13 @@ export function Dialog({ open, onClose, title, description, children, footer, si
           <div className="flex items-start gap-3 border-b border-line px-5 py-4">
             <div className="min-w-0 flex-1">
               {title && (
-                <h2 id={titleId} className="truncate text-lg font-semibold">
-                  {title}
+                <h2 id={titleId} className="flex items-center gap-2 text-lg font-semibold">
+                  <span className="truncate">{title}</span>
+                  {typeof description === "string" && <InfoTip text={description} />}
                 </h2>
               )}
               {description && (
-                <p id={descriptionId} className="mt-0.5 text-sm text-muted">
+                <p id={descriptionId} className={typeof description === "string" ? "sr-only" : "mt-0.5 text-sm text-muted"}>
                   {description}
                 </p>
               )}

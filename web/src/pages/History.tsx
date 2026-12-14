@@ -39,7 +39,7 @@ export function HistoryPage() {
   let lastDay = "";
   return (
     <div>
-      <PageHeader title="History" subtitle={pending ? `${pending} change(s) waiting to sync from this device` : "Everything you've played, on every device."} />
+      <PageHeader title="History" subtitle={pending ? `${pending} change(s) waiting to sync from this device` : undefined} />
       {list.items.length === 0 && <Empty icon={<HistoryIcon className="size-10" />} title="Nothing played yet" />}
       <div>
         {list.items.map((p) => {

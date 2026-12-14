@@ -11,6 +11,7 @@ import { formatDateTime } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { Button } from "@/components/ui/Button";
 import { Field, Switch, TextInput } from "@/components/ui/Inputs";
+import { InfoTip } from "@/components/ui/InfoTip";
 import { Badge } from "@/components/ui/Misc";
 import { callbackOutcome, cookiesTxtProblem, inspectCookiesTxt, redirectUriProblem, withoutCallbackParams, type OauthService } from "./oauth";
 import { Card, useSaveSettings } from "./shared";
@@ -106,11 +107,14 @@ function TestButton({ name }: { name: string }) {
   );
 }
 
-function Integration({ name, title, children, status }: { name: string; title: string; children: ReactNode; status?: ReactNode }) {
+function Integration({ name, title, about, children, status }: { name: string; title: string; about?: string; children: ReactNode; status?: ReactNode }) {
   return (
     <div id={`integration-${name}`} className="scroll-mt-20 rounded-xl border border-line p-4">
       <div className="mb-3 flex items-center gap-2">
-        <h3 className="flex-1 font-semibold">{title}</h3>
+        <h3 className="flex flex-1 items-center gap-2 font-semibold">
+          {title}
+          {about && <InfoTip text={about} />}
+        </h3>
         {status}
         <TestButton name={name} />
       </div>
@@ -282,8 +286,7 @@ function SpotifyIntegration({ s, uris }: { s: Settings; uris: RedirectUris | und
       name="spotify"
       title="Spotify"
       status={sp.account ? <ConnectedBadge name={sp.account.name} /> : <span className="text-xs text-muted">discovery & matching only</span>}
-    >
-      <p className="text-sm text-muted">Search, artist pages and playlist import. Audio always comes from another provider.</p>
+     about="Search, artist pages and playlist import. Audio always comes from another provider.">
       {sp.account ? (
         <AccountRow account={sp.account} label="Spotify" disconnect={api.integrations.spotifyDisconnect} />
       ) : (
@@ -326,11 +329,7 @@ function SoundcloudIntegration({ s }: { s: Settings }) {
   const save = useSaveSettings();
   const set = s.integrations.soundcloud.oauth_token_set;
   return (
-    <Integration name="soundcloud" title="SoundCloud" status={set ? <ConnectedBadge name="Account connected" /> : null}>
-      <p className="text-sm text-muted">
-        Search, artist pages, playback and downloads work without any setup. Connecting your account adds your likes and private playlists. SoundCloud has no
-        sign-in for apps, so this is a one-time paste of your session token.
-      </p>
+    <Integration name="soundcloud" title="SoundCloud" status={set ? <ConnectedBadge name="Account connected" /> : null} about="Search, artist pages, playback and downloads work without any setup. Connecting your account adds your likes and private playlists. SoundCloud has no sign-in for apps, so this is a one-time paste of your session token.">
       <Steps open={!set} summary="Connect your account (optional)">
         <li>
           Sign in at <A href="https://soundcloud.com/signin">soundcloud.com</A>.
@@ -356,8 +355,7 @@ function LastfmIntegration({ s, uris }: { s: Settings; uris: RedirectUris | unde
   const save = useSaveSettings();
   const lf = s.integrations.lastfm;
   return (
-    <Integration name="lastfm" title="Last.fm" status={lf.username ? <ConnectedBadge name={lf.username} /> : null}>
-      <p className="text-sm text-muted">Scrobbling, loved-track sync, tags and similar artists.</p>
+    <Integration name="lastfm" title="Last.fm" status={lf.username ? <ConnectedBadge name={lf.username} /> : null} about="Scrobbling, loved-track sync, tags and similar artists.">
       {lf.username ? (
         <AccountRow account={{ name: lf.username }} label="Last.fm" disconnect={api.integrations.lastfmDisconnect}>
           <Button
@@ -427,8 +425,7 @@ function YoutubeIntegration({ s }: { s: Settings }) {
     setBusy(false);
   };
   return (
-    <Integration name="youtube" title="YouTube" status={features?.ytdlp_version ? <Badge>yt-dlp {features.ytdlp_version}</Badge> : null}>
-      <p className="text-sm text-muted">Works without an account. YouTube has no sign-in for apps like Jammie, so cookies are the only way to use your account.</p>
+    <Integration name="youtube" title="YouTube" status={features?.ytdlp_version ? <Badge>yt-dlp {features.ytdlp_version}</Badge> : null} about="Works without an account. YouTube has no sign-in for apps like Jammie, so cookies are the only way to use your account.">
       <Steps open={false} summary="Optional: use your YouTube cookies (age-restricted videos, “confirm you're not a bot”)">
         <li>Open a private browser window and sign in to youtube.com.</li>
         <li>
@@ -487,11 +484,7 @@ function BandcampIntegration({ s }: { s: Settings }) {
   const save = useSaveSettings();
   const bc = s.integrations.bandcamp;
   return (
-    <Integration name="bandcamp" title="Bandcamp" status={bc.fan_username ? <ConnectedBadge name={bc.fan_username} /> : null}>
-      <p className="text-sm text-muted">
-        Search and streams work without an account. Your identity cookie adds your collection and lossless downloads of your purchases. Bandcamp has no sign-in
-        for apps (and its login has a captcha), so this is a one-time paste.
-      </p>
+    <Integration name="bandcamp" title="Bandcamp" status={bc.fan_username ? <ConnectedBadge name={bc.fan_username} /> : null} about="Search and streams work without an account. Your identity cookie adds your collection and lossless downloads of your purchases. Bandcamp has no sign-in for apps (and its login has a captcha), so this is a one-time paste.">
       <Steps open={!bc.identity_cookie_set}>
         <li>
           Log in at <A href="https://bandcamp.com/login">bandcamp.com</A>.
@@ -520,8 +513,7 @@ function DiscogsIntegration({ s }: { s: Settings }) {
   const save = useSaveSettings();
   const set = s.integrations.discogs.token_set;
   return (
-    <Integration name="discogs" title="Discogs">
-      <p className="text-sm text-muted">Styles, labels and cover art.</p>
+    <Integration name="discogs" title="Discogs" about="Styles, labels and cover art.">
       <Steps open={!set}>
         <li>
           Open <A href="https://www.discogs.com/settings/developers">discogs.com/settings/developers</A> (signed in).
@@ -545,8 +537,7 @@ function AcoustidIntegration({ s }: { s: Settings }) {
   const save = useSaveSettings();
   const set = s.integrations.acoustid.api_key_set;
   return (
-    <Integration name="acoustid" title="AcoustID">
-      <p className="text-sm text-muted">Audio fingerprint lookups for untagged files. AcoustID identifies the app, not you, so there's no account to connect.</p>
+    <Integration name="acoustid" title="AcoustID" about="Audio fingerprint lookups for untagged files. AcoustID identifies the app, not you, so there's no account to connect.">
       <Steps open={!set}>
         <li>
           Register an application at <A href="https://acoustid.org/new-application">acoustid.org/new-application</A> (any name; you sign in with a Google or

@@ -320,7 +320,7 @@ function SimilarTab({ artistId }: { artistId: string }) {
         )}
       </Section>
       {q.data.not_in_library.length > 0 && (
-        <Section title="Discover" subtitle="Similar artists you don't have yet">
+        <Section title="Similar artists you don't have">
           <CardGrid size="sm">
             {q.data.not_in_library.map((s) => (
               <Link key={s.name} to={`/search?tab=remote&q=${encodeURIComponent(s.name)}`} className="group block min-w-0 text-center">

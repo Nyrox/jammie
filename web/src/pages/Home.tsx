@@ -81,7 +81,7 @@ function OnlineHome() {
       )}
 
       {h.mixes.length > 0 && (
-        <Section title="Made for you" subtitle="Radios built from your listening — every track explains why it's there.">
+        <Section title="Made for you">
           <Shelf>
             {h.mixes.map((m) => (
               <ShelfItem key={m.id}>
@@ -105,7 +105,7 @@ function OnlineHome() {
       )}
 
       {h.rediscover.length > 0 && (
-        <Section title="Rediscover" subtitle="Albums you loved but haven't played in a while">
+        <Section title="Rediscover" tip="Albums you loved but haven't played in a while">
           <Shelf>
             {h.rediscover.map((a) => (
               <ShelfItem key={a.id}>

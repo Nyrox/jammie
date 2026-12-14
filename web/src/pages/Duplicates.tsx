@@ -36,7 +36,7 @@ export function DuplicatesPage() {
   };
   return (
     <div>
-      <PageHeader title="Duplicates" subtitle="Possible duplicates the library couldn't merge on its own. Merging keeps every source, play and rating." />
+      <PageHeader title="Duplicates" tip="Merging keeps every source, play and rating." />
       {q.isPending && <Loading />}
       {q.isError && <ErrorState error={q.error} retry={() => void q.refetch()} />}
       {q.data && groups.length === 0 && <Empty icon={<CheckCircle2 className="size-10 text-emerald-400" />} title="No duplicates found" />}

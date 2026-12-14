@@ -5,6 +5,7 @@ import { artUrl, remoteArtUrl, type ArtSize } from "@/api/urls";
 import { errorMessage } from "@/api/client";
 import { hashColor } from "@/lib/color";
 import { cn } from "@/lib/utils";
+import { InfoTip } from "./InfoTip";
 import { Spinner } from "./Button";
 
 export function Tabs<T extends string>({
@@ -303,12 +304,16 @@ export function Badge({ children, className, title }: { children: ReactNode; cla
 export function Section({
   title,
   subtitle,
+  tip,
   action,
   children,
   className,
 }: {
   title: ReactNode;
+  /** Information (counts, status), not an explanation: that goes in `tip`. */
   subtitle?: ReactNode;
+  /** What isn't obvious from the title, on hover. */
+  tip?: string;
   action?: ReactNode;
   children: ReactNode;
   className?: string;
@@ -317,7 +322,10 @@ export function Section({
     <section className={cn("mb-8", className)}>
       <div className="mb-3 flex items-end gap-3">
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-xl font-bold tracking-tight">{title}</h2>
+          <h2 className="flex items-center gap-2 text-xl font-bold tracking-tight">
+            <span className="truncate">{title}</span>
+            {tip && <InfoTip text={tip} />}
+          </h2>
           {subtitle && <p className="text-sm text-muted">{subtitle}</p>}
         </div>
         {action}
@@ -413,11 +421,15 @@ export function Empty({
 export function PageHeader({
   title,
   subtitle,
+  tip,
   actions,
   children,
 }: {
   title: ReactNode;
+  /** Information (counts, status), not an explanation: that goes in `tip`. */
   subtitle?: ReactNode;
+  /** What isn't obvious from the title, on hover. */
+  tip?: string;
   actions?: ReactNode;
   children?: ReactNode;
 }) {
@@ -425,7 +437,10 @@ export function PageHeader({
     <header className="mb-6">
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-0 flex-1">
-          <h1 className="text-3xl font-extrabold tracking-tight">{title}</h1>
+          <h1 className="flex items-center gap-2 text-3xl font-extrabold tracking-tight">
+            {title}
+            {tip && <InfoTip text={tip} />}
+          </h1>
           {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

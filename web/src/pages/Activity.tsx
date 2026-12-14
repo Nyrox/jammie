@@ -70,7 +70,6 @@ export function ActivityPage() {
     <div>
       <PageHeader
         title="Activity"
-        subtitle="Imports, downloads, metadata lookups and other background work."
         actions={
           <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => void clear()}>
             Clear finished

@@ -210,9 +210,8 @@ export function NowPlaying() {
             {tab === "queue" && <QueuePanel embedded />}
             {tab === "why" && reason && (
               <div>
-                <p className="mb-3 text-sm text-muted">
-                  Score <span className="font-mono text-white">{reason.score.toFixed(3)}</span> — the sum of the
-                  contributions below.
+                <p className="mb-3 text-sm text-muted" title="The sum of the contributions below">
+                  Score <span className="font-mono text-white">{reason.score.toFixed(3)}</span>
                 </p>
                 <ReasonList reasons={reason.reasons} />
               </div>

@@ -456,7 +456,6 @@ function RemoteResults({ q }: { q: string }) {
       {(kind === "all" || kind === "track") && tracks.length > 0 && (
         <Section
           title="Songs"
-          subtitle="The same song from several sources is shown once — badges show where else it's available."
           action={
             streamable.length > 0 && (
               <Button size="sm" icon={<Play className="size-4 fill-current" />} onClick={() => playRemote(streamable, "now")}>

@@ -46,7 +46,7 @@ export function StatsPage() {
 
   return (
     <div>
-      <PageHeader title="Stats" subtitle="Your listening, from plays reported by every device.">
+      <PageHeader title="Stats">
         <Tabs value={range} onChange={setRange} tabs={RANGES} />
       </PageHeader>
       {overview.isPending && <Loading />}
@@ -85,7 +85,6 @@ export function StatsPage() {
           <div className="grid gap-4 lg:grid-cols-2">
             <ChartCard
               title="Time of day"
-              subtitle="Plays by hour, your local time"
               table={<DataTable rows={hourData} valueLabel="Plays" format={playsFmt} />}
             >
               <ColumnChart data={hourData} format={(v) => plural(v, "play")} ariaLabel="Plays by hour of day" labelEvery={3} height={160} />

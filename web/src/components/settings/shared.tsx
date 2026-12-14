@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { InfoTip } from "@/components/ui/InfoTip";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api } from "@/api/endpoints";
@@ -10,8 +11,11 @@ import { useAuth } from "@/stores/auth";
 export function Card({ id, title, description, children }: { id: string; title: string; description?: ReactNode; children: ReactNode }) {
   return (
     <section id={id} className="mb-6 scroll-mt-20 rounded-2xl border border-line bg-surface p-5">
-      <h2 className="text-lg font-bold">{title}</h2>
-      {description ? <p className="mt-0.5 mb-4 text-sm text-muted">{description}</p> : <div className="mb-4" />}
+      <h2 className="mb-4 flex items-center gap-2 text-lg font-bold">
+        {title}
+        {typeof description === "string" && <InfoTip text={description} />}
+      </h2>
+      {description && typeof description !== "string" && <p className="-mt-3 mb-4 text-sm text-muted">{description}</p>}
       {children}
     </section>
   );
