@@ -5,7 +5,7 @@ use std::time::Duration;
 use futures::future::join_all;
 use jammie_api::*;
 use jammie_core::{Result, text, time};
-use jammie_sources::matcher::{CONFIDENT, TrackQuery, resolve_track};
+use jammie_sources::matcher::{CONFIDENT, TrackQuery, resolve_track_first};
 use rusqlite::{Connection, params};
 
 use crate::api::remote::{annotate_tracks, library_track_by_name};
@@ -183,7 +183,21 @@ fn refresh(s: &AppState, list: SongList) {
             // keep the previous list and try again soon instead of keeping an empty one for hours.
             Ok(songs) if songs.is_empty() => {
                 s.provider_cache.put(&format!("{}:fresh", list.key()), &Vec::<RadioTrack>::new(), Some(RETRY_EMPTY)).await;
-                tracing::warn!(list = list.key(), "no discover songs found; trying again in 15 minutes");
+                let integ = s.integrations.get(&s.settings);
+                let providers = integ.sources.enabled();
+                let similar: i64 = s
+                    .db
+                    .read(|c| Ok(c.query_row("SELECT COUNT(*) FROM artist_similarity WHERE other_artist_id IS NULL", [], |r| r.get(0))?))
+                    .await
+                    .unwrap_or(0);
+                let why = if providers.iter().all(|p| *p == RemoteProvider::Spotify) {
+                    "no streaming provider (YouTube, SoundCloud, Bandcamp) is enabled"
+                } else if list == SongList::New && similar == 0 {
+                    "no similar artists known yet (they come from Last.fm: set it up in Settings → Integrations)"
+                } else {
+                    "every lookup failed or timed out (see the provider errors above)"
+                };
+                tracing::warn!(list = list.key(), lastfm = integ.meta.lastfm.is_some(), similar_artists = similar, reason = why, "no discover songs found; trying again in 15 minutes");
             }
             Ok(songs) => {
                 s.provider_cache.put(&format!("{}:fresh", list.key()), &songs, Some(SONGS_TTL)).await;
@@ -226,54 +240,97 @@ async fn missing_songs_for(s: &AppState, page: usize, timeout: Duration) -> Resu
 /// doesn't have, up to `per_artist` each, matched to a streamable source by that artist.
 pub(crate) async fn popular_missing(s: &AppState, artists: &[(String, f32)], per_artist: usize, timeout: Duration) -> Vec<RadioTrack> {
     let integ = s.integrations.get(&s.settings);
-    let Some(lastfm) = integ.meta.lastfm.clone() else { return vec![] };
+    let lastfm = integ.meta.lastfm.clone();
     let sources = integ.sources.clone();
     let jobs = artists.iter().cloned().map(|(name, affinity)| {
         let (lastfm, sources, s) = (lastfm.clone(), sources.clone(), s.clone());
         async move {
-            let top = lastfm.artist_top_tracks(&name, 10).await.ok()?;
-            // Songs the library doesn't have (by name; the match below is checked again).
-            let (n2, titles): (String, Vec<String>) = (name.clone(), top.iter().map(|t| t.name.clone()).collect());
-            let have: Vec<bool> = s
-                .db
-                .read(move |c| titles.iter().map(|t| Ok(library_track_by_name(c, &n2, t)?.is_some())).collect::<Result<Vec<_>>>())
-                .await
-                .ok()?;
-            // The best-known songs it doesn't have, a couple more than needed, looked up at once.
-            let wanted: Vec<(usize, &jammie_metadata::LfmTrack)> = top.iter().enumerate().filter(|(i, _)| !have[*i]).take(per_artist + 2).collect();
-            let found = join_all(wanted.iter().map(|(_, t)| {
-                let q = TrackQuery { title: t.name.clone(), artist: t.artist.clone(), duration_ms: t.duration_ms, ..Default::default() };
-                let sources = sources.clone();
-                async move { resolve_track(&sources, &q, &[], 1).await.ok() }
-            }))
-            .await;
-            let mut out = Vec::new();
-            for ((rank, t), found) in wanted.into_iter().zip(found) {
-                if out.len() >= per_artist {
-                    break;
-                }
-                // Uploads of the song by someone else (covers, bootlegs) don't count.
-                let Some(m) = found.into_iter().flatten().find(|r| r.score >= CONFIDENT && r.track.streamable && text::same_artist(&r.track.artist, &name)) else {
-                    continue;
-                };
-                let listeners = t.listeners.unwrap_or(0).max(0);
-                let reason = Reason {
-                    feature: "popularity".into(),
-                    label: match listeners {
-                        0 => format!("#{} of {name}'s songs on Last.fm, not in your library", rank + 1),
-                        n => format!("#{} of {name}'s songs on Last.fm ({} listeners), not in your library", rank + 1, compact_count(n)),
-                    },
-                    contribution: affinity,
-                    value: 1.0 - rank as f32 / 10.0,
-                };
-                // Score = listeners: lists sort most popular first.
-                out.push(RadioTrack { track: None, remote: Some(m.track), score: listeners as f32, reasons: vec![reason] });
+            match lastfm {
+                Some(lastfm) => lastfm_missing(&s, &lastfm, &sources, &name, affinity, per_artist).await,
+                // Without Last.fm: the artist's most played songs on YouTube Music.
+                None => youtube_missing(&s, &sources, &name, affinity, per_artist).await,
             }
-            Some(out)
         }
     });
     // A slow artist only costs its own songs.
     join_all(jobs.map(|j| tokio::time::timeout(timeout, j))).await.into_iter().flatten().flatten().flatten().collect()
+}
+
+/// Songs the library has, by title, for one artist.
+async fn owned_titles(s: &AppState, artist: &str, titles: Vec<String>) -> Option<Vec<bool>> {
+    let artist = artist.to_string();
+    s.db.read(move |c| titles.iter().map(|t| Ok(library_track_by_name(c, &artist, t)?.is_some())).collect::<Result<Vec<_>>>()).await.ok()
+}
+
+async fn lastfm_missing(
+    s: &AppState,
+    lastfm: &jammie_metadata::LastFm,
+    sources: &jammie_sources::sources::Sources,
+    name: &str,
+    affinity: f32,
+    per_artist: usize,
+) -> Option<Vec<RadioTrack>> {
+    let top = lastfm.artist_top_tracks(name, 10).await.ok()?;
+    // Songs the library doesn't have (by name; the match below is checked again).
+    let have = owned_titles(s, name, top.iter().map(|t| t.name.clone()).collect()).await?;
+    // The best-known songs it doesn't have, one more than needed, looked up at once.
+    let wanted: Vec<(usize, &jammie_metadata::LfmTrack)> = top.iter().enumerate().filter(|(i, _)| !have[*i]).take(per_artist + 1).collect();
+    let found = join_all(wanted.iter().map(|(_, t)| {
+        let q = TrackQuery { title: t.name.clone(), artist: t.artist.clone(), duration_ms: t.duration_ms, ..Default::default() };
+        let sources = sources.clone();
+        let name = name.to_string();
+        // Uploads of the song by someone else (covers, bootlegs) don't count.
+        async move { resolve_track_first(&sources, &q, |r| r.score >= CONFIDENT && r.track.streamable && text::same_artist(&r.track.artist, &name)).await }
+    }))
+    .await;
+    let mut out = Vec::new();
+    for ((rank, t), m) in wanted.into_iter().zip(found) {
+        if out.len() >= per_artist {
+            break;
+        }
+        let Some(m) = m else { continue };
+        let listeners = t.listeners.unwrap_or(0).max(0);
+        let reason = Reason {
+            feature: "popularity".into(),
+            label: match listeners {
+                0 => format!("#{} of {name}'s songs on Last.fm, not in your library", rank + 1),
+                n => format!("#{} of {name}'s songs on Last.fm ({} listeners), not in your library", rank + 1, compact_count(n)),
+            },
+            contribution: affinity,
+            value: 1.0 - rank as f32 / 10.0,
+        };
+        // Score = listeners: lists sort most popular first.
+        out.push(RadioTrack { track: None, remote: Some(m.track), score: listeners as f32, reasons: vec![reason] });
+    }
+    Some(out)
+}
+
+async fn youtube_missing(s: &AppState, sources: &jammie_sources::sources::Sources, name: &str, affinity: f32, per_artist: usize) -> Option<Vec<RadioTrack>> {
+    let yt = RemoteProvider::Youtube;
+    let found = sources.search(yt, name, jammie_sources::SearchKinds::ARTISTS, 5).await.ok()?;
+    let artist = found.artists.into_iter().find(|a| text::same_artist(&a.name, name) && text::compact_artist_key(&a.name) == text::compact_artist_key(name))?;
+    let detail = sources.artist(yt, &artist.id).await.ok()?;
+    let have = owned_titles(s, name, detail.top_tracks.iter().map(|t| t.title.clone()).collect()).await?;
+    let n = detail.top_tracks.len().max(1) as f32;
+    Some(
+        detail
+            .top_tracks
+            .into_iter()
+            .enumerate()
+            .filter(|(i, t)| !have[*i] && t.streamable)
+            .take(per_artist)
+            .map(|(rank, t)| {
+                let reason = Reason {
+                    feature: "popularity".into(),
+                    label: format!("#{} of {name}'s songs on YouTube Music, not in your library", rank + 1),
+                    contribution: affinity,
+                    value: 1.0 - rank as f32 / n,
+                };
+                // No listener counts here: rank within the artist, scaled by affinity.
+                RadioTrack { track: None, remote: Some(t), score: affinity * (1.0 - rank as f32 / n), reasons: vec![reason] }
+            })
+            .collect(),
+    )
 }
 
 /// A song by each of the artists new to you (similar to the ones you play, not in the

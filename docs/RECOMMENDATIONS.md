@@ -174,6 +174,11 @@ streamable source. Score = affinity × (1 − rank/10).
 library has, compared without punctuation: "Purity Filter" is "purity://filter"), one song each,
 picked like radio's remote suggestions.
 
+Without Last.fm, "missing" songs are the artist's most played songs on YouTube Music instead.
+Songs are matched on YouTube Music first (where nearly all well-known songs are, with
+durations), and on SoundCloud and Bandcamp only when it has no match by the right artist: far
+fewer requests than searching every provider for every song.
+
 Both song lists need dozens of lookups, so they are made in the background (hourly, and when
 asked for after six hours) and served from the cache; meanwhile the previous list is returned
 with `pending`. A match only counts when its artist is the one asked for, so someone else's

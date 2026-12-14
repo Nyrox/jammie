@@ -251,6 +251,27 @@ pub fn score_album(q: &AlbumQuery, c: &RemoteAlbum) -> (f32, Vec<String>) {
     (score.clamp(0.0, 1.0) as f32, reasons)
 }
 
+/// A well-known song (discovery, radio): YouTube Music first, where nearly all of them are and
+/// which answers with durations (no extra page per hit); the other providers only when it has
+/// no match `accept` takes. Far fewer requests than searching every provider for every song.
+pub async fn resolve_track_first(s: &Sources, q: &TrackQuery, accept: impl Fn(&ResolvedTrack) -> bool) -> Option<ResolvedTrack> {
+    let order = streamable_providers(s, &[]);
+    let yt = RemoteProvider::Youtube;
+    if order.contains(&yt) {
+        if let Ok(found) = resolve_track(s, q, &[yt], 3).await
+            && let Some(hit) = found.into_iter().find(|r| accept(r))
+        {
+            return Some(hit);
+        }
+        let rest: Vec<RemoteProvider> = order.into_iter().filter(|p| *p != yt).collect();
+        if rest.is_empty() {
+            return None;
+        }
+        return resolve_track(s, q, &rest, 3).await.ok()?.into_iter().find(|r| accept(r));
+    }
+    resolve_track(s, q, &[], 3).await.ok()?.into_iter().find(|r| accept(r))
+}
+
 fn streamable_providers(s: &Sources, providers: &[RemoteProvider]) -> Vec<RemoteProvider> {
     let base: Vec<RemoteProvider> = if providers.is_empty() { s.priority() } else { providers.to_vec() };
     let enabled = s.enabled();

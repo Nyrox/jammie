@@ -21,7 +21,7 @@ use futures::future::join_all;
 use jammie_api::*;
 use jammie_core::text;
 use jammie_sources::SearchKinds;
-use jammie_sources::matcher::{CONFIDENT, TrackQuery, resolve_track};
+use jammie_sources::matcher::{CONFIDENT, TrackQuery, resolve_track_first};
 
 use crate::error::Res;
 use crate::state::AppState;
@@ -220,9 +220,8 @@ pub(crate) async fn remote_suggestions(s: &AppState, artists: &[(String, f32, St
                 let idx = (util::unit_rand(seed, name) * top.len().min(5) as f64) as usize;
                 let t = &top[idx.min(top.len() - 1)];
                 let q = TrackQuery { title: t.name.clone(), artist: t.artist.clone(), duration_ms: t.duration_ms, ..Default::default() };
-                let found = resolve_track(&sources, &q, &[], 1).await.ok()?;
                 // Uploads of the song by someone else (covers, bootlegs) don't count.
-                found.into_iter().find(|r| r.score >= CONFIDENT && text::same_artist(&r.track.artist, name)).map(|r| r.track)
+                resolve_track_first(&sources, &q, |r| r.score >= CONFIDENT && text::same_artist(&r.track.artist, name)).await.map(|r| r.track)
             } else {
                 let key = text::match_key(name);
                 let providers = sources.enabled();
