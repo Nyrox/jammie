@@ -248,7 +248,7 @@ describe("app smoke", () => {
     const text = container.textContent ?? "";
     expect(text).toContain("Understood as");
     expect(text).toContain("genre:shoegaze");
-    expect(text).toContain("Top result");
+    expect(text).not.toContain("Top result");
     // Library and online by default; online gets only the free text (no genre: filter).
     expect(text).toContain("In your library");
     expect(container.querySelector('[aria-label="Where to search"]')?.querySelectorAll('[aria-pressed="true"]')).toHaveLength(2);

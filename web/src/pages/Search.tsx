@@ -233,7 +233,6 @@ function LocalResults({ q, setQ, withOnline = false }: { q: string; setQ: (v: st
         </Empty>
       ) : (
         <>
-          <TopHit d={d} />
           {d.tracks.length > 0 && (
             <Section title="Songs">
               <TrackList tracks={d.tracks} context={{ kind: "search", id: null }} />
@@ -323,40 +322,6 @@ function QueryChips({ d, q, setQ }: { d: SearchResponse; q: string; setQ: (v: st
       ))}
     </div>
   );
-}
-
-function TopHit({ d }: { d: SearchResponse }) {
-  if (!d.top) return null;
-  const { kind, id } = d.top;
-  const artist = kind === "artist" ? d.artists.find((a) => a.id === id) : undefined;
-  const album = kind === "album" ? d.albums.find((a) => a.id === id) : undefined;
-  const track = kind === "track" ? d.tracks.find((t) => t.id === id) : undefined;
-  if (!artist && !album && !track) return null;
-  const to = artist ? `/artists/${artist.id}` : album ? `/albums/${album.id}` : `/tracks/${track!.id}`;
-  const title = artist?.name ?? album?.title ?? track!.title;
-  const sub = artist ? "Artist" : album ? `Album · ${album.artist_credit}` : `Song · ${track!.artist_credit}`;
-  return (
-    <Link to={to} className="mb-8 flex max-w-xl items-center gap-5 rounded-2xl bg-white/6 p-5 transition hover:bg-white/10">
-      {artist ? (
-        <ArtistCardImage hash={artist.image} name={artist.name} />
-      ) : (
-        <Cover hash={album?.cover ?? track?.cover} alt={title} size={256} className="size-24 shadow-xl" />
-      )}
-      <div className="min-w-0">
-        <div className="text-xs text-muted uppercase">Top result</div>
-        <div dir="auto" className="truncate text-2xl font-extrabold">
-          {title}
-        </div>
-        <div dir="auto" className="truncate text-sm text-muted">
-          {sub}
-        </div>
-      </div>
-    </Link>
-  );
-}
-
-function ArtistCardImage({ hash, name }: { hash: string | null; name: string }) {
-  return <Cover hash={hash} alt={name} seed={name} size={256} className="size-24 shadow-xl" rounded="rounded-full" />;
 }
 
 function OfflineResults({ q }: { q: string }) {
