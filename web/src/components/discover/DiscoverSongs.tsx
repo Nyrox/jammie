@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Loader2, Play } from "lucide-react";
@@ -52,6 +52,24 @@ export function usePagedSongs(list: List) {
   return { data, loadMore, loading, canLoadMore: !!q.data && !q.data.pending && !done };
 }
 
+/** Columns a responsive grid has at the current width (Tailwind breakpoints). */
+export function useColumns(breakpoints: { md?: number; lg?: number; "2xl"?: number }): number {
+  const pick = () => {
+    const w = typeof window === "undefined" ? 1024 : window.innerWidth;
+    if (w >= 1536 && breakpoints["2xl"]) return breakpoints["2xl"];
+    if (w >= 1024 && breakpoints.lg) return breakpoints.lg;
+    if (w >= 768 && breakpoints.md) return breakpoints.md;
+    return 1;
+  };
+  const [cols, setCols] = useState(pick);
+  useEffect(() => {
+    const on = () => setCols(pick());
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  });
+  return cols;
+}
+
 export const songTracks = (d: DiscoverSongs | undefined): RemoteTrack[] => (d?.songs ?? []).flatMap((s) => (s.remote ? [s.remote] : []));
 
 export function PlayAllButton({ tracks }: { tracks: RemoteTrack[] }) {
@@ -63,10 +81,18 @@ export function PlayAllButton({ tracks }: { tracks: RemoteTrack[] }) {
   );
 }
 
-export function SongList({ songs }: { songs: ReturnType<typeof usePagedSongs> }) {
+/** Songs in rows of the grid: `rows` at first, "Show more" adds as many (fetching when needed). */
+export function SongList({ songs, rows = 6 }: { songs: ReturnType<typeof usePagedSongs>; rows?: number }) {
   const { data, loadMore, loading, canLoadMore } = songs;
+  const cols = useColumns({ lg: 2 });
+  const [shownRows, setShownRows] = useState(rows);
   if (!data) return null;
   const tracks = songTracks(data);
+  const shown = shownRows * cols;
+  const more = () => {
+    setShownRows(shownRows + rows);
+    if (shown + rows * cols > data.songs.length && canLoadMore) void loadMore();
+  };
   return (
     <>
       {data.pending && (
@@ -76,7 +102,7 @@ export function SongList({ songs }: { songs: ReturnType<typeof usePagedSongs> })
         </p>
       )}
       <div className="grid grid-cols-1 gap-x-4 lg:grid-cols-2">
-        {data.songs.map((s, i) =>
+        {data.songs.slice(0, shown).map((s, i) =>
           s.remote ? (
             <RemoteTrackRow
               key={`${s.remote.provider}:${s.remote.id}`}
@@ -95,9 +121,9 @@ export function SongList({ songs }: { songs: ReturnType<typeof usePagedSongs> })
           ) : null,
         )}
       </div>
-      {canLoadMore && (
+      {(data.songs.length > shown || canLoadMore) && (
         <div className="mt-3">
-          <Button size="sm" variant="ghost" loading={loading} onClick={() => void loadMore()}>
+          <Button size="sm" variant="ghost" loading={loading} onClick={more}>
             Show more
           </Button>
         </div>
