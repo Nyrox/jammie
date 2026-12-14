@@ -155,8 +155,8 @@ pub async fn generate(s: &AppState, req: RadioRequest) -> Res<RadioResponse> {
         // Each artist's lookups have their own time limit; this only guards against a hang.
         let found = tokio::time::timeout(Duration::from_secs(40), async {
             let (missing, new) = futures::join!(
-                async { if n_missing > 0 { discover::popular_missing(s, &local.anchor_artists, per_artist).await } else { vec![] } },
-                async { if n_new > 0 { remote_suggestions(s, &local.remote_artists, n_new, &local.weights, local.random_seed).await } else { vec![] } },
+                async { if n_missing > 0 { discover::popular_missing(s, &local.anchor_artists, per_artist, discover::LOOKUP_TIMEOUT).await } else { vec![] } },
+                async { if n_new > 0 { remote_suggestions(s, &local.remote_artists, n_new, &local.weights, local.random_seed, discover::LOOKUP_TIMEOUT).await } else { vec![] } },
             );
             (missing, new)
         })
@@ -203,7 +203,7 @@ pub async fn generate(s: &AppState, req: RadioRequest) -> Res<RadioResponse> {
     })
 }
 
-pub(crate) async fn remote_suggestions(s: &AppState, artists: &[(String, f32, String)], want: usize, w: &RadioWeights, seed: i64) -> Vec<RadioTrack> {
+pub(crate) async fn remote_suggestions(s: &AppState, artists: &[(String, f32, String)], want: usize, w: &RadioWeights, seed: i64, timeout: Duration) -> Vec<RadioTrack> {
     let integ = s.integrations.get(&s.settings);
     let sources = integ.sources.clone();
     let lastfm = integ.meta.lastfm.clone();
@@ -237,7 +237,7 @@ pub(crate) async fn remote_suggestions(s: &AppState, artists: &[(String, f32, St
         }
     });
     // A slow artist only costs its own song.
-    let mut out: Vec<RadioTrack> = join_all(jobs.map(|j| tokio::time::timeout(discover::LOOKUP_TIMEOUT, j))).await.into_iter().flatten().flatten().collect();
+    let mut out: Vec<RadioTrack> = join_all(jobs.map(|j| tokio::time::timeout(timeout, j))).await.into_iter().flatten().flatten().collect();
     out.truncate(want);
     out
 }

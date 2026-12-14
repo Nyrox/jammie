@@ -12,8 +12,15 @@ use crate::api::remote::{annotate_tracks, library_track_by_name};
 use crate::library::summary::parse_album_type;
 use crate::state::AppState;
 
-/// Longest one artist's lookups may take before its songs are left out.
+/// Longest one artist's lookups may take before its songs are left out, while someone waits
+/// for a radio.
 pub(crate) const LOOKUP_TIMEOUT: Duration = Duration::from_secs(12);
+/// The same for lists made in the background: Last.fm is throttled and shared with other
+/// background work (popularity look-ups at start-up), so lookups can queue for a while.
+pub(crate) const BACKGROUND_LOOKUP_TIMEOUT: Duration = Duration::from_secs(90);
+
+/// How soon an empty song list is made again.
+const RETRY_EMPTY: Duration = Duration::from_secs(15 * 60);
 
 /// Song lists need many lookups: they are kept for a few hours.
 const SONGS_TTL: Duration = Duration::from_secs(6 * 3600);
@@ -131,7 +138,17 @@ pub async fn songs(s: &AppState, list: SongList) -> Result<DiscoverSongs> {
     let blocked = s.db.read(super::blocked::Blocked::load).await?;
     let keep = |songs: Vec<RadioTrack>| songs.into_iter().filter(|t| t.remote.as_ref().is_none_or(|r| !blocked.track(r))).collect();
     if let Some(songs) = s.provider_cache.get::<Vec<RadioTrack>>(&format!("{}:fresh", list.key())).await {
-        return Ok(DiscoverSongs { songs: keep(songs), pending: false });
+        if !songs.is_empty() {
+            return Ok(DiscoverSongs { songs: keep(songs), pending: false });
+        }
+        // The last attempt found nothing: the previous list until the retry, or (no previous
+        // list either) try again now.
+        let last = s.provider_cache.get::<Vec<RadioTrack>>(&format!("{}:last", list.key())).await.unwrap_or_default();
+        if last.is_empty() {
+            refresh(s, list);
+            return Ok(DiscoverSongs { songs: vec![], pending: true });
+        }
+        return Ok(DiscoverSongs { songs: keep(last), pending: false });
     }
     refresh(s, list);
     let songs = s.provider_cache.get::<Vec<RadioTrack>>(&format!("{}:last", list.key())).await.unwrap_or_default();
@@ -141,7 +158,9 @@ pub async fn songs(s: &AppState, list: SongList) -> Result<DiscoverSongs> {
 /// Make the lists that are older than a few hours again, in the background (hourly maintenance).
 pub async fn warm(s: &AppState) {
     for list in [SongList::Missing, SongList::New] {
-        if s.provider_cache.get::<Vec<RadioTrack>>(&format!("{}:fresh", list.key())).await.is_none() {
+        // An empty list counts as stale (the lookups failed last time).
+        let fresh = s.provider_cache.get::<Vec<RadioTrack>>(&format!("{}:fresh", list.key())).await;
+        if fresh.is_none_or(|v| v.is_empty()) {
             refresh(s, list);
         }
     }
@@ -160,6 +179,12 @@ fn refresh(s: &AppState, list: SongList) {
             SongList::New => compute_new_songs(&s).await,
         };
         match result {
+            // Nothing found usually means the lookups failed (a provider down, Last.fm busy):
+            // keep the previous list and try again soon instead of keeping an empty one for hours.
+            Ok(songs) if songs.is_empty() => {
+                s.provider_cache.put(&format!("{}:fresh", list.key()), &Vec::<RadioTrack>::new(), Some(RETRY_EMPTY)).await;
+                tracing::warn!(list = list.key(), "no discover songs found; trying again in 15 minutes");
+            }
             Ok(songs) => {
                 s.provider_cache.put(&format!("{}:fresh", list.key()), &songs, Some(SONGS_TTL)).await;
                 s.provider_cache.put(&format!("{}:last", list.key()), &songs, Some(Duration::from_secs(30 * 24 * 3600))).await;
@@ -173,7 +198,7 @@ fn refresh(s: &AppState, list: SongList) {
 
 async fn compute_missing_songs(s: &AppState) -> Result<Vec<RadioTrack>> {
     let artists = s.db.read(|c| top_artists(c, 40)).await?;
-    let mut out = popular_missing(s, &artists, 3).await;
+    let mut out = popular_missing(s, &artists, 3, BACKGROUND_LOOKUP_TIMEOUT).await;
     drop_owned(s, &mut out).await?;
     // Most popular first (Last.fm listeners).
     out.sort_by(|a, b| b.score.total_cmp(&a.score));
@@ -182,7 +207,7 @@ async fn compute_missing_songs(s: &AppState) -> Result<Vec<RadioTrack>> {
 
 /// Best-known songs (Last.fm top ten) of these artists (name, affinity) that the library
 /// doesn't have, up to `per_artist` each, matched to a streamable source by that artist.
-pub(crate) async fn popular_missing(s: &AppState, artists: &[(String, f32)], per_artist: usize) -> Vec<RadioTrack> {
+pub(crate) async fn popular_missing(s: &AppState, artists: &[(String, f32)], per_artist: usize, timeout: Duration) -> Vec<RadioTrack> {
     let integ = s.integrations.get(&s.settings);
     let Some(lastfm) = integ.meta.lastfm.clone() else { return vec![] };
     let sources = integ.sources.clone();
@@ -225,7 +250,7 @@ pub(crate) async fn popular_missing(s: &AppState, artists: &[(String, f32)], per
         }
     });
     // A slow artist only costs its own songs.
-    join_all(jobs.map(|j| tokio::time::timeout(LOOKUP_TIMEOUT, j))).await.into_iter().flatten().flatten().flatten().collect()
+    join_all(jobs.map(|j| tokio::time::timeout(timeout, j))).await.into_iter().flatten().flatten().flatten().collect()
 }
 
 /// A song by each of the artists new to you (similar to the ones you play, not in the
@@ -259,7 +284,7 @@ async fn new_songs_for(s: &AppState, page: usize) -> Result<Vec<RadioTrack>> {
         .collect();
     let weights = super::preset_weights(RadioPreset::Discovery);
     let seed = time::now_ms() / time::DAY;
-    let mut out = super::remote_suggestions(s, &picks, picks.len(), &weights, seed).await;
+    let mut out = super::remote_suggestions(s, &picks, picks.len(), &weights, seed, BACKGROUND_LOOKUP_TIMEOUT).await;
     drop_owned(s, &mut out).await?;
     Ok(out)
 }

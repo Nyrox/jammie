@@ -719,7 +719,12 @@ pub async fn refresh_popularity(s: &AppState, artist_id: &str) -> Result<()> {
     let id = artist_id.to_string();
     let name: String = s.db.read(move |c| Ok(c.query_row("SELECT name FROM artists WHERE id = ?1", [id], |r| r.get(0))?)).await?;
     let Some(lastfm) = s.integrations.get(&s.settings).meta.lastfm.clone() else { return Ok(()) };
-    let top = lastfm.artist_top_albums(&name, 100).await?;
+    let top = match lastfm.artist_top_albums(&name, 100).await {
+        Ok(top) => top,
+        // Not on Last.fm: no numbers (stored as 0, so it isn't looked up again for a month).
+        Err(Error::NotFound(_)) => vec![],
+        Err(e) => return Err(e),
+    };
     let id = artist_id.to_string();
     s.db.write(move |c| store_popularity(c, &id, &top)).await?;
     Ok(())
