@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Link, useParams } from "react-router";
+import { Link, Navigate, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Download, ExternalLink, Library, Play } from "lucide-react";
 import { api } from "@/api/endpoints";
@@ -8,7 +8,8 @@ import type { RemoteProvider, RemoteTrack } from "@/api/types";
 import { albumTypeLabel, formatLongDuration, plural, providerLabel } from "@/lib/format";
 import { playRemote } from "@/lib/playback";
 import { alignTracks, firstStreamable, useAlbumSources } from "@/lib/albumSources";
-import { PROVIDER_RANK, groupAlbums, groupTracks } from "@/lib/remoteGroup";
+import { PROVIDER_RANK } from "@/lib/remoteGroup";
+import { artistKey, mergeArtist, useOnlineArtist, type MergedArtist } from "@/lib/onlineArtist";
 import { ProviderBadge } from "@/components/library/Badges";
 import { RemoteAlbumCard, RemoteTrackRow, remoteArtistPath } from "@/components/remote/RemoteItems";
 import { acquire } from "@/components/remote/acquire";
@@ -52,6 +53,16 @@ export function RemoteAlbumPage() {
       return { meta, play, sources: [meta, ...alts] };
     });
   }, [a, others]);
+  // One album, one page: the library's, when the library has it.
+  const libMatch = useQuery({
+    queryKey: ["remote", "album-in-library", provider, id, a?.title, a?.artist],
+    enabled: !!a && !a.library_album_id,
+    staleTime: 10 * 60_000,
+    queryFn: async () => {
+      const hits = await api.search.suggest(`${a!.artist} ${a!.title}`, 8).catch(() => []);
+      return hits.find((x) => x.kind === "album" && artistKey(x.label) === artistKey(a!.title) && artistKey(x.sublabel ?? "") === artistKey(a!.artist))?.id ?? null;
+    },
+  });
   if (q.isPending) return <Loading />;
   if (q.isError || !a) return <ErrorState error={q.error} retry={() => void q.refetch()} />;
   const playable = rows.map((r) => r.play).filter((t): t is RemoteTrack => !!t);
@@ -60,6 +71,8 @@ export function RemoteAlbumPage() {
   // Download from the best source that can be downloaded (Bandcamp > SoundCloud > YouTube).
   const downloadFrom = [...albumSources].filter((x) => x.album.provider !== "spotify").sort((x, y) => PROVIDER_RANK[x.album.provider] - PROVIDER_RANK[y.album.provider])[0]?.album ?? a;
   const inLibrary = albumSources.find((x) => x.album.library_album_id)?.album.library_album_id;
+  const library = inLibrary ?? libMatch.data;
+  if (library) return <Navigate to={`/albums/${library}`} replace />;
   return (
     <div>
       <div className="mb-6 flex flex-col gap-6 sm:flex-row sm:items-end">
@@ -151,67 +164,44 @@ export function RemoteAlbumPage() {
   );
 }
 
-/** Name without case, accents, punctuation or a leading "the": "purity://filter" = "Purity Filter". */
-const artistKey = (s: string) =>
-  s
-    .normalize("NFKD")
-    .replace(/\p{M}/gu, "")
-    .toLocaleLowerCase()
-    .replace(/^the\s+/, "")
-    .replace(/[^\p{L}\p{N}]/gu, "");
-
 /**
- * An online artist, merged across providers like albums are: the same artist (exact name) on
- * the other providers is looked up too, releases are grouped by title and top tracks by song.
+ * An artist that isn't in the library, merged across providers (the same artist, exact name, on
+ * the others). An artist in the library has one page, its library page: this redirects there.
  */
 export function RemoteArtistPage() {
   const { provider: pp, id = "" } = useParams();
   const provider = asProvider(pp);
   const q = useQuery({ queryKey: qk.remoteArtist(provider, id), queryFn: () => api.remote.artist(provider, id), staleTime: 10 * 60_000 });
   const name = q.data?.artist.name ?? "";
-  // The same artist elsewhere.
-  const others = useQuery({
+  // The same artist elsewhere, and in the library.
+  const found = useQuery({
     queryKey: ["remote", "artist-elsewhere", provider, id, name],
     enabled: !!name,
     staleTime: 10 * 60_000,
     queryFn: async () => {
-      const res = await api.remote.search({ q: name, kinds: "artist", limit: 5 });
       const key = artistKey(name);
-      const hits = res.results
-        .filter((r) => r.provider !== provider)
-        .flatMap((r) => r.artists.filter((a) => artistKey(a.name) === key).slice(0, 1));
-      const details = await Promise.all(hits.map((a) => api.remote.artist(a.provider, a.id).catch(() => null)));
-      return details.filter((d): d is NonNullable<typeof d> => !!d);
+      const [res, lib] = await Promise.all([api.remote.search({ q: name, kinds: "artist", limit: 5 }), api.search.suggest(name, 8).catch(() => [])]);
+      const others = res.results.filter((r) => r.provider !== provider).flatMap((r) => r.artists.filter((a) => artistKey(a.name) === key).slice(0, 1));
+      const library = lib.find((x) => x.kind === "artist" && artistKey(x.label) === key)?.id ?? null;
+      return { others, library };
     },
   });
-  const merged = useMemo(() => {
-    if (!q.data) return null;
-    const all = [q.data, ...(others.data ?? [])];
-    const albums = groupAlbums(all.flatMap((d) => d.albums.map((a) => ({ ...a, artist: q.data!.artist.name }))));
-    const tracks = groupTracks(all.flatMap((d) => d.top_tracks));
-    // Interleave providers' top lists by rank so every provider's best songs come first.
-    const rank = new Map<string, number>();
-    for (const d of all) d.top_tracks.forEach((t, i) => rank.set(`${t.provider}:${t.id}`, Math.min(rank.get(`${t.provider}:${t.id}`) ?? i, i)));
-    tracks.sort((a, b) => Math.min(...a.all.map((t) => rank.get(`${t.provider}:${t.id}`) ?? 99)) - Math.min(...b.all.map((t) => rank.get(`${t.provider}:${t.id}`) ?? 99)));
-    const library = all.map((d) => d.artist.library_artist_id).find(Boolean);
-    return { all, albums, tracks, library };
-  }, [q.data, others.data]);
+  const seeds = q.data && found.data ? [q.data.artist, ...found.data.others] : undefined;
+  const merged = useOnlineArtist(seeds);
   if (q.isPending) return <Loading />;
   if (q.isError) return <ErrorState error={q.error} retry={() => void q.refetch()} />;
+  const library = q.data.artist.library_artist_id ?? found.data?.library ?? merged.data?.library;
+  if (library) return <Navigate to={`/artists/${library}`} replace />;
+  const m = merged.data ?? mergeArtist([q.data]);
   const { artist } = q.data;
-  const m = merged!;
-  const image = m.all.map((d) => d.artist.image_url).find(Boolean) ?? null;
-  const playable = m.tracks.map((g) => g.all.find((t) => t.streamable)).filter((t): t is RemoteTrack => !!t);
-  const genres = [...new Set(m.all.flatMap((d) => d.artist.genres))];
-  const followers = Math.max(0, ...m.all.map((d) => d.artist.followers ?? 0));
   return (
     <div>
       <div className="mb-6 flex flex-col items-center gap-6 sm:flex-row sm:items-end">
-        <ArtistImage url={image} name={artist.name} size={512} className="size-40 shadow-2xl sm:size-52" />
+        <ArtistImage url={m.image} name={artist.name} size={512} className="size-40 shadow-2xl sm:size-52" />
         <div className="min-w-0 flex-1 text-center sm:text-left">
           <div className="mb-1 flex items-center justify-center gap-2 text-xs font-semibold text-white/80 uppercase sm:justify-start">
             Artist
-            {m.all.map((d) => (
+            {m.details.map((d) => (
               <ProviderBadge key={d.artist.provider} provider={d.artist.provider} />
             ))}
           </div>
@@ -219,21 +209,16 @@ export function RemoteArtistPage() {
             {artist.name}
           </h1>
           <p className="mt-2 text-sm text-muted">
-            {followers ? `${Intl.NumberFormat(undefined, { notation: "compact" }).format(followers)} followers` : ""}
-            {genres.length ? `${followers ? " · " : ""}${genres.slice(0, 4).join(", ")}` : ""}
+            {m.followers ? `${Intl.NumberFormat(undefined, { notation: "compact" }).format(m.followers)} followers` : ""}
+            {m.genres.length ? `${m.followers ? " · " : ""}${m.genres.slice(0, 4).join(", ")}` : ""}
           </p>
           <div className="mt-4 flex flex-wrap justify-center gap-2 sm:justify-start">
-            {playable.length > 0 && (
-              <Button variant="primary" icon={<Play className="size-4 fill-current" />} onClick={() => playRemote(playable, "now")}>
+            {m.playable.length > 0 && (
+              <Button variant="primary" icon={<Play className="size-4 fill-current" />} onClick={() => playRemote(m.playable, "now")}>
                 Play top tracks
               </Button>
             )}
-            {m.library && (
-              <LinkButton to={`/artists/${m.library}`} icon={<Library className="size-4" />}>
-                In your library
-              </LinkButton>
-            )}
-            {m.all.map((d) => (
+            {m.details.map((d) => (
               <LinkButton key={d.artist.provider} href={d.artist.url} variant="ghost" icon={<ExternalLink className="size-4" />}>
                 {providerLabel(d.artist.provider)}
               </LinkButton>
@@ -241,13 +226,7 @@ export function RemoteArtistPage() {
           </div>
         </div>
       </div>
-      {m.tracks.length > 0 && (
-        <Section title="Top tracks">
-          {m.tracks.slice(0, 10).map((g, i) => (
-            <RemoteTrackRow key={g.key} t={g.primary} index={i} list={playable} sources={g.all} />
-          ))}
-        </Section>
-      )}
+      <OnlineTopTracks m={m} />
       {m.albums.length > 0 && (
         <Section title="Releases">
           <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-x-4 gap-y-6">
@@ -258,5 +237,17 @@ export function RemoteArtistPage() {
         </Section>
       )}
     </div>
+  );
+}
+
+/** An artist's top tracks across providers, each song once (owned ones marked). */
+export function OnlineTopTracks({ m }: { m: MergedArtist }) {
+  if (m.tracks.length === 0) return null;
+  return (
+    <Section title="Top tracks">
+      {m.tracks.slice(0, 10).map((g, i) => (
+        <RemoteTrackRow key={g.key} t={g.primary} index={i} list={m.playable} sources={g.all} />
+      ))}
+    </Section>
   );
 }

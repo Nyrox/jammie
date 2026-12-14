@@ -5,7 +5,6 @@ import {
   CloudDownload,
   Download,
   GitMerge,
-  Globe,
   ListEnd,
   ListPlus,
   ListStart,
@@ -36,14 +35,14 @@ import { AlbumCard, ArtistCard, CardGrid } from "@/components/library/Cards";
 import { TrackList } from "@/components/library/TrackList";
 import { useMenus } from "@/components/menus/menus";
 import { GenreChips, LinksList, TagChips } from "@/components/library/Meta";
-import { ProviderBadge } from "@/components/library/Badges";
 import { openMenuAt } from "@/components/ui/ContextMenu";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Switch } from "@/components/ui/Inputs";
 import { ArtistImage, Empty, ErrorState, Loading, LoveButton, Rating, Section, Tabs } from "@/components/ui/Misc";
 import { MergeDialog } from "@/components/metadata/MergeDialog";
-import { remoteArtistPath } from "@/components/remote/RemoteItems";
 import { DiscographyItem } from "@/components/remote/DiscographyItem";
+import { OnlineTopTracks } from "@/pages/Remote";
+import { useOnlineArtist } from "@/lib/onlineArtist";
 
 type Tab = "overview" | "discography" | "similar" | "about";
 
@@ -147,7 +146,6 @@ function ArtistView({ d }: { d: ArtistDetail }) {
             <Rating value={a.rating} onChange={(v) => void setRating("artist", a.id, v)} />
             <LoveButton loved={a.loved} onChange={(v) => void setLoved("artist", a.id, v)} />
           </div>
-          <ElsewhereLinks artistId={a.id} />
         </div>
       </div>
 
@@ -219,10 +217,21 @@ function ArtistView({ d }: { d: ArtistDetail }) {
 function Overview({ d }: { d: ArtistDetail }) {
   const [all, setAll] = useState(false);
   const groups = useMemo(() => groupByType(d.albums, (a) => a.album_type), [d.albums]);
+  // The artist's top tracks online (every provider it's on), owned ones marked.
+  const offline = useOffline();
+  const found = useQuery({
+    queryKey: ["artist-elsewhere", d.artist.id],
+    queryFn: () => api.artists.elsewhere(d.artist.id),
+    enabled: !offline,
+    staleTime: 60 * 60_000,
+    retry: false,
+  });
+  const online = useOnlineArtist(found.data);
   return (
     <>
+      {online.data && <OnlineTopTracks m={online.data} />}
       {d.top_tracks.length > 0 && (
-        <Section title="Popular">
+        <Section title="Most played by you">
           <TrackList tracks={d.top_tracks.slice(0, all ? 10 : 5)} context={{ kind: "artist", id: d.artist.id }} showArtist={false} showPlays />
           {d.top_tracks.length > 5 && (
             <button type="button" className="mt-1 px-2 text-sm text-muted hover:text-white" onClick={() => setAll(!all)}>
@@ -411,35 +420,6 @@ function About({ d }: { d: ArtistDetail }) {
           </div>
         )}
       </div>
-    </div>
-  );
-}
-
-/** The artist on YouTube, Bandcamp, SoundCloud and Spotify, opened inside Jammie to browse and get what's missing. */
-function ElsewhereLinks({ artistId }: { artistId: string }) {
-  const offline = useOffline();
-  const q = useQuery({
-    queryKey: ["artist-elsewhere", artistId],
-    queryFn: () => api.artists.elsewhere(artistId),
-    enabled: !offline,
-    staleTime: 60 * 60_000,
-    retry: false,
-  });
-  if (!q.data?.length) return null;
-  return (
-    <div className="mt-3 flex justify-center sm:justify-start">
-      {/* One page: the online artist page merges every provider it is found on. */}
-      <Link
-        to={remoteArtistPath(q.data[0])}
-        title={`${q.data[0].name} on ${q.data.map((r) => providerLabel(r.provider)).join(", ")}`}
-        className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2 px-3 py-1 text-xs hover:border-white/30 hover:bg-white/10"
-      >
-        <Globe className="size-3.5" />
-        Online
-        {q.data.map((r) => (
-          <ProviderBadge key={r.provider} provider={r.provider} />
-        ))}
-      </Link>
     </div>
   );
 }
