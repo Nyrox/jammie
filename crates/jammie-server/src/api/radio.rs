@@ -104,9 +104,14 @@ async fn missing_releases(State(s): State<AppState>, _d: AuthDevice, Query(q): Q
 }
 
 /// Best-known songs by your most played artists that you don't have, playable (cached a few hours).
-#[utoipa::path(get, path = "/recommendations/missing-songs", tag = "radio", responses((status = 200, body = DiscoverSongs)))]
-async fn missing_songs(State(s): State<AppState>, _d: AuthDevice) -> ApiResult<DiscoverSongs> {
-    Ok(Json(reco::discover::songs(&s, reco::discover::SongList::Missing).await?))
+/// `page` 0 (your 10 most played artists) is kept fresh in the background; later pages are made
+/// when asked for and kept for a few hours.
+#[utoipa::path(get, path = "/recommendations/missing-songs", tag = "radio", params(SongsPage), responses((status = 200, body = DiscoverSongs)))]
+async fn missing_songs(State(s): State<AppState>, _d: AuthDevice, Query(q): Query<SongsPage>) -> ApiResult<DiscoverSongs> {
+    Ok(Json(match q.page.unwrap_or(0) {
+        0 => reco::discover::songs(&s, reco::discover::SongList::Missing).await?,
+        p => reco::discover::missing_songs_page(&s, p.min(100) as usize).await?,
+    }))
 }
 
 /// A playable song by each artist new to you (similar to the ones you play), with why.

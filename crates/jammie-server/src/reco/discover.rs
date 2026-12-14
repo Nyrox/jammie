@@ -196,9 +196,26 @@ fn refresh(s: &AppState, list: SongList) {
     });
 }
 
+/// Artists per page of "Missing from your artists → Tracks".
+const MISSING_PAGE: usize = 10;
+
 async fn compute_missing_songs(s: &AppState) -> Result<Vec<RadioTrack>> {
-    let artists = s.db.read(|c| top_artists(c, 40)).await?;
-    let mut out = popular_missing(s, &artists, 3, BACKGROUND_LOOKUP_TIMEOUT).await;
+    missing_songs_for(s, 0, BACKGROUND_LOOKUP_TIMEOUT).await
+}
+
+/// A later page of missing songs ("show more"): the next artists by how much you play them.
+pub async fn missing_songs_page(s: &AppState, page: usize) -> Result<DiscoverSongs> {
+    let key = format!("discover:missing-songs:page{page}");
+    let s2 = s.clone();
+    let songs: Vec<RadioTrack> =
+        s.provider_cache.get_or_fetch(&key, Some(SONGS_TTL), || async move { missing_songs_for(&s2, page, LOOKUP_TIMEOUT).await }).await?;
+    let blocked = s.db.read(super::blocked::Blocked::load).await?;
+    Ok(DiscoverSongs { songs: songs.into_iter().filter(|t| t.remote.as_ref().is_none_or(|r| !blocked.track(r))).collect(), pending: false })
+}
+
+async fn missing_songs_for(s: &AppState, page: usize, timeout: Duration) -> Result<Vec<RadioTrack>> {
+    let artists: Vec<(String, f32)> = s.db.read(move |c| top_artists(c, (page + 1) * MISSING_PAGE)).await?.into_iter().skip(page * MISSING_PAGE).collect();
+    let mut out = popular_missing(s, &artists, 3, timeout).await;
     drop_owned(s, &mut out).await?;
     // Most popular first (Last.fm listeners).
     out.sort_by(|a, b| b.score.total_cmp(&a.score));
@@ -222,15 +239,21 @@ pub(crate) async fn popular_missing(s: &AppState, artists: &[(String, f32)], per
                 .read(move |c| titles.iter().map(|t| Ok(library_track_by_name(c, &n2, t)?.is_some())).collect::<Result<Vec<_>>>())
                 .await
                 .ok()?;
+            // The best-known songs it doesn't have, a couple more than needed, looked up at once.
+            let wanted: Vec<(usize, &jammie_metadata::LfmTrack)> = top.iter().enumerate().filter(|(i, _)| !have[*i]).take(per_artist + 2).collect();
+            let found = join_all(wanted.iter().map(|(_, t)| {
+                let q = TrackQuery { title: t.name.clone(), artist: t.artist.clone(), duration_ms: t.duration_ms, ..Default::default() };
+                let sources = sources.clone();
+                async move { resolve_track(&sources, &q, &[], 1).await.ok() }
+            }))
+            .await;
             let mut out = Vec::new();
-            for (rank, t) in top.iter().enumerate().filter(|(i, _)| !have[*i]) {
+            for ((rank, t), found) in wanted.into_iter().zip(found) {
                 if out.len() >= per_artist {
                     break;
                 }
-                let q = TrackQuery { title: t.name.clone(), artist: t.artist.clone(), duration_ms: t.duration_ms, ..Default::default() };
-                let Ok(found) = resolve_track(&sources, &q, &[], 1).await else { continue };
                 // Uploads of the song by someone else (covers, bootlegs) don't count.
-                let Some(m) = found.into_iter().find(|r| r.score >= CONFIDENT && r.track.streamable && text::same_artist(&r.track.artist, &name)) else {
+                let Some(m) = found.into_iter().flatten().find(|r| r.score >= CONFIDENT && r.track.streamable && text::same_artist(&r.track.artist, &name)) else {
                     continue;
                 };
                 let listeners = t.listeners.unwrap_or(0).max(0);
@@ -256,22 +279,23 @@ pub(crate) async fn popular_missing(s: &AppState, artists: &[(String, f32)], per
 /// A song by each of the artists new to you (similar to the ones you play, not in the
 /// library), matched to a streamable source, with why the artist was suggested.
 /// Artists per page of "Songs new to you".
-const NEW_PAGE: usize = 24;
+const NEW_PAGE: usize = 12;
 
 async fn compute_new_songs(s: &AppState) -> Result<Vec<RadioTrack>> {
-    new_songs_for(s, 0).await
+    new_songs_for(s, 0, BACKGROUND_LOOKUP_TIMEOUT).await
 }
 
 /// A later page of "Songs new to you": the next recommended artists, one song each.
 pub async fn new_songs_page(s: &AppState, page: usize) -> Result<DiscoverSongs> {
     let key = format!("discover:new-songs:page{page}");
     let s2 = s.clone();
-    let songs: Vec<RadioTrack> = s.provider_cache.get_or_fetch(&key, Some(SONGS_TTL), || async move { new_songs_for(&s2, page).await }).await?;
+    let songs: Vec<RadioTrack> =
+        s.provider_cache.get_or_fetch(&key, Some(SONGS_TTL), || async move { new_songs_for(&s2, page, LOOKUP_TIMEOUT).await }).await?;
     let blocked = s.db.read(super::blocked::Blocked::load).await?;
     Ok(DiscoverSongs { songs: songs.into_iter().filter(|t| t.remote.as_ref().is_none_or(|r| !blocked.track(r))).collect(), pending: false })
 }
 
-async fn new_songs_for(s: &AppState, page: usize) -> Result<Vec<RadioTrack>> {
+async fn new_songs_for(s: &AppState, page: usize, timeout: Duration) -> Result<Vec<RadioTrack>> {
     let artists = s.db.read(move |c| super::similar::recommended(c, (page + 1) * NEW_PAGE)).await?;
     let picks: Vec<(String, f32, String)> = artists
         .into_iter()
@@ -284,7 +308,7 @@ async fn new_songs_for(s: &AppState, page: usize) -> Result<Vec<RadioTrack>> {
         .collect();
     let weights = super::preset_weights(RadioPreset::Discovery);
     let seed = time::now_ms() / time::DAY;
-    let mut out = super::remote_suggestions(s, &picks, picks.len(), &weights, seed, BACKGROUND_LOOKUP_TIMEOUT).await;
+    let mut out = super::remote_suggestions(s, &picks, picks.len(), &weights, seed, timeout).await;
     drop_owned(s, &mut out).await?;
     Ok(out)
 }

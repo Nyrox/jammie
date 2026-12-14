@@ -6,7 +6,7 @@ import { useUi } from "@/stores/ui";
 import { Button } from "@/components/ui/Button";
 import { Section, Tabs } from "@/components/ui/Misc";
 import { DiscographyItem } from "@/components/remote/DiscographyItem";
-import { PlayAllButton, SongList, songTracks, useDiscoverSongs } from "./DiscoverSongs";
+import { PlayAllButton, SongList, songTracks, usePagedSongs } from "./DiscoverSongs";
 
 /** Discover: tracks and releases by your artists that you don't have, most popular first. */
 export function MissingSection() {
@@ -22,7 +22,7 @@ export function MissingSection() {
       return d && d.artists_checked < d.artists_total ? 60_000 : false;
     },
   });
-  const songs = useDiscoverSongs("missing");
+  const songs = usePagedSongs("missing");
   const r = releases.data;
   const nSongs = songs.data?.songs.length ?? 0;
   if (!r && !songs.data) return null;
@@ -32,6 +32,7 @@ export function MissingSection() {
     <Section
       title="Missing from your artists"
       tip={checking}
+      collapseKey="discover-missing"
       action={view === "tracks" ? <PlayAllButton tracks={songTracks(songs.data)} /> : undefined}
     >
       <Tabs
@@ -47,7 +48,7 @@ export function MissingSection() {
         ]}
       />
       {view === "tracks" ? (
-        songs.data && <SongList data={songs.data} />
+        <SongList songs={songs} />
       ) : (
         <>
           <div className="grid grid-cols-1 gap-2 md:grid-cols-2 2xl:grid-cols-3">

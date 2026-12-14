@@ -11,17 +11,45 @@ import { Button } from "@/components/ui/Button";
 import { Section } from "@/components/ui/Misc";
 import { RemoteTrackRow } from "@/components/remote/RemoteItems";
 
+type List = "missing" | "new";
+
+const fetchPage = (list: List, page: number) => (list === "missing" ? api.recommendations.missingSongs(page) : api.recommendations.newSongs(page));
+
 /**
- * A Discover song list made on the server (it takes a while the first time): the previous
- * list shows while a fresh one is made, and the page looks again until it's there.
+ * A Discover song list made on the server. The first page is kept fresh in the background (the
+ * previous one shows while a fresh one is made, and the page looks again until it's there);
+ * "show more" fetches the next pages on request.
  */
-export function useDiscoverSongs(list: "missing" | "new") {
-  return useQuery({
+export function usePagedSongs(list: List) {
+  const q = useQuery({
     queryKey: qk.discoverSongs(list),
-    queryFn: () => (list === "missing" ? api.recommendations.missingSongs() : api.recommendations.newSongs(0)),
+    queryFn: () => fetchPage(list, 0),
     staleTime: 5 * 60_000,
     refetchInterval: (query) => (query.state.data?.pending ? 8_000 : false),
   });
+  const [more, setMore] = useState<RadioTrack[]>([]);
+  const [page, setPage] = useState(1);
+  const [loading, setLoading] = useState(false);
+  const [done, setDone] = useState(false);
+  const key = (s: RadioTrack) => (s.remote ? `${s.remote.provider}:${s.remote.id}` : "");
+  const data: DiscoverSongs | undefined = q.data && {
+    ...q.data,
+    songs: [...q.data.songs, ...more.filter((s) => !q.data!.songs.some((x) => key(x) === key(s)))],
+  };
+  const loadMore = async () => {
+    setLoading(true);
+    try {
+      const next = await fetchPage(list, page);
+      setMore((m) => [...m, ...next.songs]);
+      setPage(page + 1);
+      if (next.songs.length === 0) setDone(true);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setLoading(false);
+    }
+  };
+  return { data, loadMore, loading, canLoadMore: !!q.data && !q.data.pending && !done };
 }
 
 export const songTracks = (d: DiscoverSongs | undefined): RemoteTrack[] => (d?.songs ?? []).flatMap((s) => (s.remote ? [s.remote] : []));
@@ -35,7 +63,9 @@ export function PlayAllButton({ tracks }: { tracks: RemoteTrack[] }) {
   );
 }
 
-export function SongList({ data }: { data: DiscoverSongs }) {
+export function SongList({ songs }: { songs: ReturnType<typeof usePagedSongs> }) {
+  const { data, loadMore, loading, canLoadMore } = songs;
+  if (!data) return null;
   const tracks = songTracks(data);
   return (
     <>
@@ -65,43 +95,24 @@ export function SongList({ data }: { data: DiscoverSongs }) {
           ) : null,
         )}
       </div>
-    </>
-  );
-}
-
-export function NewSongsSection() {
-  const q = useDiscoverSongs("new");
-  // Further pages ("show more"), made on request.
-  const [more, setMore] = useState<RadioTrack[]>([]);
-  const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(false);
-  const [done, setDone] = useState(false);
-  if (!q.data || (q.data.songs.length === 0 && !q.data.pending)) return null;
-  const seen = new Set(q.data.songs.map((s) => (s.remote ? `${s.remote.provider}:${s.remote.id}` : "")));
-  const data: DiscoverSongs = { ...q.data, songs: [...q.data.songs, ...more.filter((s) => s.remote && !seen.has(`${s.remote.provider}:${s.remote.id}`))] };
-  const loadMore = async () => {
-    setLoading(true);
-    try {
-      const next = await api.recommendations.newSongs(page);
-      setMore((m) => [...m, ...next.songs]);
-      setPage(page + 1);
-      if (next.songs.length === 0) setDone(true);
-    } catch (e) {
-      toast.error(errorMessage(e));
-    } finally {
-      setLoading(false);
-    }
-  };
-  return (
-    <Section title="Songs new to you" action={<PlayAllButton tracks={songTracks(data)} />}>
-      <SongList data={data} />
-      {!done && !q.data.pending && (
+      {canLoadMore && (
         <div className="mt-3">
           <Button size="sm" variant="ghost" loading={loading} onClick={() => void loadMore()}>
             Show more
           </Button>
         </div>
       )}
+    </>
+  );
+}
+
+export function NewSongsSection() {
+  const songs = usePagedSongs("new");
+  const d = songs.data;
+  if (!d || (d.songs.length === 0 && !d.pending)) return null;
+  return (
+    <Section title="Songs new to you" collapseKey="discover-new-songs" action={<PlayAllButton tracks={songTracks(d)} />}>
+      <SongList songs={songs} />
     </Section>
   );
 }

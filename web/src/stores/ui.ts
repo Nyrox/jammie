@@ -67,6 +67,8 @@ interface UiStore {
   listSorts: Record<string, { sort: string; order: SortOrder }>;
   /** Discover's "Missing from your artists": tracks or albums. */
   discoverMissing: "tracks" | "albums";
+  /** Sections folded away, by key. */
+  collapsed: Record<string, boolean>;
   setQueueOpen(v: boolean): void;
   toggleQueue(): void;
   setNowPlaying(v: boolean): void;
@@ -82,6 +84,7 @@ interface UiStore {
   setAlbumSingles(v: boolean): void;
   setListSort(list: string, sort: string, order: SortOrder): void;
   setDiscoverMissing(v: "tracks" | "albums"): void;
+  toggleCollapsed(key: string): void;
 }
 
 export const useUi = create<UiStore>()(
@@ -101,6 +104,7 @@ export const useUi = create<UiStore>()(
       albumSingles: false,
       listSorts: {},
       discoverMissing: "tracks",
+      collapsed: {},
       setQueueOpen: (v) => set({ queueOpen: v }),
       toggleQueue: () => set({ queueOpen: !get().queueOpen }),
       setNowPlaying: (v) => set({ nowPlayingOpen: v }),
@@ -116,10 +120,11 @@ export const useUi = create<UiStore>()(
       setAlbumSingles: (v) => set({ albumSingles: v }),
       setListSort: (list, sort, order) => set({ listSorts: { ...get().listSorts, [list]: { sort, order } } }),
       setDiscoverMissing: (v) => set({ discoverMissing: v }),
+      toggleCollapsed: (key) => set({ collapsed: { ...get().collapsed, [key]: !get().collapsed[key] } }),
     }),
     {
       name: "jammie-ui",
-      partialize: (s) => ({ queueOpen: s.queueOpen, albumView: s.albumView, albumSingles: s.albumSingles, listSorts: s.listSorts, discoverMissing: s.discoverMissing }),
+      partialize: (s) => ({ queueOpen: s.queueOpen, albumView: s.albumView, albumSingles: s.albumSingles, listSorts: s.listSorts, discoverMissing: s.discoverMissing, collapsed: s.collapsed }),
     },
   ),
 );

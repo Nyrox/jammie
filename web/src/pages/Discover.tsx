@@ -47,7 +47,7 @@ export function DiscoverPage() {
       <PageHeader title="Discover" />
       <MissingSection />
       {notInLib.length > 0 && (
-        <Section title="Artists new to you">
+        <Section title="Artists new to you" collapseKey="discover-new-artists">
           <HScroll>
             {notInLib.map((a) => (
               <div key={a.name} className="w-40 shrink-0">
@@ -66,7 +66,7 @@ export function DiscoverPage() {
       )}
       <NewSongsSection />
       {mixes.data.length > 0 && (
-        <Section title="Your mixes">
+        <Section title="Your mixes" collapseKey="discover-mixes">
           <CardGrid>
             {mixes.data.map((m) => (
               <MixCard key={m.id} mix={m} />
@@ -75,7 +75,7 @@ export function DiscoverPage() {
         </Section>
       )}
       {(forgotten.data?.items.length ?? 0) > 0 && (
-        <Section title={<span title="Rated 7 or more, not played for over a year">Loved, then forgotten</span>}>
+        <Section title="Loved, then forgotten" tip="Rated 7 or more, not played for over a year" collapseKey="discover-forgotten">
           <CardGrid>
             {forgotten.data!.items.map((a) => (
               <AlbumCard key={a.id} album={a} />

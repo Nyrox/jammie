@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { AlertTriangle, ChevronLeft, ChevronRight, Heart, Music2, Star, User } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, Heart, Music2, Star, User } from "lucide-react";
 import { artUrl, remoteArtUrl, type ArtSize } from "@/api/urls";
 import { errorMessage } from "@/api/client";
 import { hashColor } from "@/lib/color";
 import { cn } from "@/lib/utils";
+import { useUi } from "@/stores/ui";
 import { InfoTip } from "./InfoTip";
 import { Spinner } from "./Button";
 
@@ -305,6 +306,7 @@ export function Section({
   title,
   subtitle,
   tip,
+  collapseKey,
   action,
   children,
   className,
@@ -314,23 +316,38 @@ export function Section({
   subtitle?: ReactNode;
   /** What isn't obvious from the title, on hover. */
   tip?: string;
+  /** Click the title to fold the section away; remembered under this key. */
+  collapseKey?: string;
   action?: ReactNode;
   children: ReactNode;
   className?: string;
 }) {
+  const collapsed = useUi((s) => (collapseKey ? !!s.collapsed[collapseKey] : false));
   return (
     <section className={cn("mb-8", className)}>
       <div className="mb-3 flex items-end gap-3">
         <div className="min-w-0 flex-1">
           <h2 className="flex items-center gap-2 text-xl font-bold tracking-tight">
-            <span className="truncate">{title}</span>
+            {collapseKey ? (
+              <button
+                type="button"
+                aria-expanded={!collapsed}
+                onClick={() => useUi.getState().toggleCollapsed(collapseKey)}
+                className="flex min-w-0 items-center gap-1.5 text-left hover:text-white/80"
+              >
+                <ChevronDown className={cn("size-5 shrink-0 transition-transform", collapsed && "-rotate-90")} />
+                <span className="truncate">{title}</span>
+              </button>
+            ) : (
+              <span className="truncate">{title}</span>
+            )}
             {tip && <InfoTip text={tip} />}
           </h2>
           {subtitle && <p className="text-sm text-muted">{subtitle}</p>}
         </div>
-        {action}
+        {!collapsed && action}
       </div>
-      {children}
+      {!collapsed && children}
     </section>
   );
 }
