@@ -108,6 +108,7 @@ export type * from "./gen/MissingTrack";
 export type * from "./gen/MixSummary";
 export type * from "./gen/MovePlaylistItems";
 export type * from "./gen/MoveSourceRequest";
+export type * from "./gen/NotInterested";
 export type * from "./gen/OfflineTrack";
 export type * from "./gen/OpResult";
 export type * from "./gen/OpStatus";

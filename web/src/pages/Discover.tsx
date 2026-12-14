@@ -11,6 +11,8 @@ import { MixCard } from "@/components/library/Mixes";
 import { MissingSection } from "@/components/discover/MissingReleases";
 import { NewSongsSection } from "@/components/discover/DiscoverSongs";
 import { ReasonList } from "@/components/library/Reasons";
+import { openMenuAt } from "@/components/ui/ContextMenu";
+import { notInterestedArtistItems } from "@/lib/notInterested";
 import { ArtistImage, Empty, ErrorState, HScroll, Loading, PageHeader, Section } from "@/components/ui/Misc";
 
 export function DiscoverPage() {
@@ -81,7 +83,7 @@ export function DiscoverPage() {
 function RecommendedArtist({ a }: { a: SimilarArtist }) {
   const [why, setWhy] = useState(false);
   return (
-    <div className="min-w-0 text-center">
+    <div className="min-w-0 text-center" onContextMenu={(e) => openMenuAt(e, notInterestedArtistItems(a.name), a.name)}>
       <Link to={`/search?tab=remote&q=${encodeURIComponent(a.name)}`} className="group block">
         <ArtistImage url={a.image_url} name={a.name} className="w-full transition group-hover:brightness-75" />
         <div dir="auto" className="mt-2 truncate text-sm font-semibold group-hover:underline">

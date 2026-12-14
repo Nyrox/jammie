@@ -11,6 +11,7 @@ import { IconButton } from "@/components/ui/Button";
 import { ProviderBadge } from "@/components/library/Badges";
 import { PROVIDER_RANK } from "@/lib/remoteGroup";
 import { acquire } from "./acquire";
+import { notInterestedSongItems } from "@/lib/notInterested";
 import { fromInteractive, isCoarsePointer } from "@/components/ui/hooks";
 
 export function remoteAlbumPath(a: Pick<RemoteAlbum, "provider" | "id">): string {
@@ -77,6 +78,7 @@ export function RemoteTrackRow({
   extra,
   sources,
   targetAlbumId,
+  recommended = false,
 }: {
   t: RemoteTrack;
   index?: number;
@@ -87,6 +89,8 @@ export function RemoteTrackRow({
   /** Every source of this track (including `t`): shown as one badge per provider, `t`'s highlighted. */
   sources?: RemoteTrack[];
   targetAlbumId?: string;
+  /** A recommendation: the menu offers "Don't recommend this again". */
+  recommended?: boolean;
 }) {
   const menus = useMenus();
   const download = () => void acquire(t.provider, "track", t.id, t.title, targetAlbumId);
@@ -97,7 +101,7 @@ export function RemoteTrackRow({
   return (
     <div
       className={cn("group flex h-[52px] items-center gap-3 rounded-md px-2 text-sm select-none hover:bg-white/6", !t.streamable && "cursor-default")}
-      onContextMenu={(e) => menus.remote(e, [t], download)}
+      onContextMenu={(e) => menus.remote(e, [t], download, undefined, recommended ? notInterestedSongItems(t.artist, t.title) : undefined)}
       onDoubleClick={(e) => t.streamable && !fromInteractive(e) && play()}
       onClick={(e) => t.streamable && isCoarsePointer() && !fromInteractive(e) && play()}
     >

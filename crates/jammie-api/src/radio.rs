@@ -179,6 +179,16 @@ dto! {
         pub pending: bool,
     }
 
+    /// "Don't recommend this again": an artist, or one of its songs when `title` is given.
+    /// `undo: true` takes it back.
+    #[cfg_attr(test, ts(optional_fields))]
+    pub struct NotInterested {
+        pub artist: String,
+        pub title: Option<String>,
+        #[serde(default)]
+        pub undo: Option<bool>,
+    }
+
     pub struct SimilarArtists {
         pub in_library: Vec<SimilarArtist>,
         pub not_in_library: Vec<SimilarArtist>,

@@ -4,6 +4,7 @@
 //! ten named features, each scored 0..1 and multiplied by a visible weight. Tracks carry the
 //! contributions that put them in the list.
 
+pub mod blocked;
 pub mod discover;
 pub mod genre_vec;
 pub mod mixes;
@@ -177,6 +178,9 @@ pub async fn generate(s: &AppState, req: RadioRequest) -> Res<RadioResponse> {
                 let mut seen = HashSet::new();
                 remote.retain(|t| t.remote.as_ref().is_some_and(|r| seen.insert((r.provider, r.id.clone()))));
                 let _ = discover::drop_owned(s, &mut remote).await;
+                if let Ok(blocked) = s.db.read(blocked::Blocked::load).await {
+                    remote.retain(|t| t.remote.as_ref().is_none_or(|r| !blocked.track(r)));
+                }
                 remote.truncate(want);
                 if !remote.is_empty() {
                     tracks = spread(tracks, remote, size);

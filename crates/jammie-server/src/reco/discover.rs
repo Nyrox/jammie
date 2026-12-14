@@ -128,12 +128,14 @@ impl SongList {
 /// a few hours is made again in the background: meanwhile the previous one is returned with
 /// `pending`.
 pub async fn songs(s: &AppState, list: SongList) -> Result<DiscoverSongs> {
+    let blocked = s.db.read(super::blocked::Blocked::load).await?;
+    let keep = |songs: Vec<RadioTrack>| songs.into_iter().filter(|t| t.remote.as_ref().is_none_or(|r| !blocked.track(r))).collect();
     if let Some(songs) = s.provider_cache.get::<Vec<RadioTrack>>(&format!("{}:fresh", list.key())).await {
-        return Ok(DiscoverSongs { songs, pending: false });
+        return Ok(DiscoverSongs { songs: keep(songs), pending: false });
     }
     refresh(s, list);
     let songs = s.provider_cache.get::<Vec<RadioTrack>>(&format!("{}:last", list.key())).await.unwrap_or_default();
-    Ok(DiscoverSongs { songs, pending: true })
+    Ok(DiscoverSongs { songs: keep(songs), pending: true })
 }
 
 /// Make the lists that are older than a few hours again, in the background (hourly maintenance).

@@ -17,6 +17,7 @@ import { ExplainPanel, FEATURE_LABELS, ReasonList, ScoreBar } from "@/components
 import { ProviderBadge } from "@/components/library/Badges";
 import { ArtistLinks } from "@/components/library/ArtistLinks";
 import { useMenus } from "@/components/menus/menus";
+import { notInterestedSongItems } from "@/lib/notInterested";
 import { fromInteractive, isCoarsePointer, useDismiss } from "@/components/ui/hooks";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Field, Select, Slider, TextInput } from "@/components/ui/Inputs";
@@ -393,7 +394,7 @@ function RadioRow({ t, i, max, onPlay }: { t: RadioTrack; i: number; max: number
   const playable = !!t.track || !!t.remote?.streamable;
   const onMenu = (e: React.MouseEvent) => {
     if (t.track) menus.track(e, [t.track]);
-    else if (t.remote) menus.remote(e, [t.remote]);
+    else if (t.remote) menus.remote(e, [t.remote], undefined, undefined, notInterestedSongItems(t.remote.artist, t.remote.title));
   };
   return (
     <li className="rounded-lg hover:bg-white/4" onContextMenu={onMenu}>

@@ -679,6 +679,7 @@ pub fn local(c: &Connection, req: &RadioRequest) -> Result<LocalRadio> {
              WHERE s.artist_id IN ({list}) AND s.other_artist_id IS NULL
              GROUP BY jm_match_key(s.other_name) ORDER BY 2 DESC LIMIT 30"
         ))?;
+        let blocked = super::blocked::Blocked::load(c)?;
         // Similarity rows can predate an artist joining the library: leave out anyone you have.
         let mine: HashSet<String> = {
             let mut st = c.prepare("SELECT a.name FROM artists a WHERE EXISTS (SELECT 1 FROM track_artists ta WHERE ta.artist_id = a.id)")?;
@@ -686,7 +687,7 @@ pub fn local(c: &Connection, req: &RadioRequest) -> Result<LocalRadio> {
         };
         for r in st.query_map(&ps.as_params()[..], |r| Ok((r.get::<_, String>(0)?, r.get::<_, f64>(1)? as f32, r.get::<_, String>(2)?)))? {
             let (name, score, of) = r?;
-            if !mine.contains(&text::compact_artist_key(&name)) {
+            if !mine.contains(&text::compact_artist_key(&name)) && !blocked.artist(&name) {
                 remote_artists.push((name, score, format!("Similar to {of} ({:.0}%), not in your library", score * 100.0)));
             }
         }

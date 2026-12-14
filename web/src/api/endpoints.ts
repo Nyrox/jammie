@@ -233,6 +233,8 @@ export const api = {
     missingSongs: () => http.get<T.DiscoverSongs>("/recommendations/missing-songs"),
     /** A song by each artist new to you. */
     newSongs: () => http.get<T.DiscoverSongs>("/recommendations/new-songs"),
+    /** "Don't recommend this again" for an artist or a song (`undo` takes it back). */
+    notInterested: (b: T.NotInterested) => http.post<void>("/recommendations/not-interested", b),
   },
 
   media: {

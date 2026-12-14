@@ -180,6 +180,14 @@ with `pending`. A match only counts when its artist is the one asked for, so som
 upload of the song (a cover, a bootleg) is skipped; radio's remote suggestions apply the same
 check.
 
+## Don't recommend this again
+
+Right-clicking a recommended song or artist offers "Don't recommend this again" (the song, or
+everything by the artist); missing releases use their own dismiss. Blocked artists and songs
+(`reco_blocked`, compared without case or punctuation; a credit naming a blocked artist
+counts) are left out of recommended artists, both Discover song lists and radio's music you
+don't have.
+
 ## Mixes (home screen)
 
 `GET /recommendations/mixes` builds named radio requests from the last 60 days of

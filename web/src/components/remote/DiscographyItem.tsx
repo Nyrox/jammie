@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, Download, EyeOff, ListChecks, Search } from "lucide-react";
+import { Ban, Check, Download, EyeOff, ListChecks, Search } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
@@ -13,6 +13,7 @@ import { CONFIDENT } from "@/lib/albumSources";
 import { ProviderBadge } from "@/components/library/Badges";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Badge, Cover } from "@/components/ui/Misc";
+import { openMenuAt } from "@/components/ui/ContextMenu";
 import { remoteAlbumPath } from "@/components/remote/RemoteItems";
 import { DiscographySourcesDialog, acquireEntry, confidentSource, rankSources } from "@/components/remote/DiscographySources";
 
@@ -62,7 +63,14 @@ export function DiscographyItem({
     <Cover url={e.cover_url} alt={e.title} seed={e.id} size={128} className="size-16 grayscale-[40%] transition hover:grayscale-0" />
   );
   return (
-    <div className={cn("flex items-center gap-3 rounded-xl border border-line p-2", lib ? "bg-surface" : "bg-transparent", e.dismissed && "opacity-50")}>
+    <div
+      className={cn("flex items-center gap-3 rounded-xl border border-line p-2", lib ? "bg-surface" : "bg-transparent", e.dismissed && "opacity-50")}
+      onContextMenu={
+        !lib && !e.dismissed
+          ? (ev) => openMenuAt(ev, [{ label: "Don't recommend this again", icon: <Ban className="size-4" />, onSelect: () => void dismiss() }], e.title)
+          : undefined
+      }
+    >
       {to ? (
         <Link to={to} className="shrink-0" aria-label={`Open ${e.title}`}>
           {cover}

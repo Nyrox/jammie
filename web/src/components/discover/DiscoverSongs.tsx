@@ -50,6 +50,7 @@ export function SongList({ data }: { data: DiscoverSongs }) {
               t={s.remote}
               index={i}
               list={tracks}
+              recommended
               extra={
                 s.reasons[0] ? (
                   <span className="hidden max-w-56 truncate text-xs text-faint xl:block" title={s.reasons.map((r) => r.label).join("\n")}>

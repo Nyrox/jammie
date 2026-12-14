@@ -21,6 +21,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(missing_releases))
         .routes(routes!(missing_songs))
         .routes(routes!(new_songs))
+        .routes(routes!(not_interested))
         .routes(routes!(similar_artists))
 }
 
@@ -71,6 +72,14 @@ async fn missing_songs(State(s): State<AppState>, _d: AuthDevice) -> ApiResult<D
 #[utoipa::path(get, path = "/recommendations/new-songs", tag = "radio", responses((status = 200, body = DiscoverSongs)))]
 async fn new_songs(State(s): State<AppState>, _d: AuthDevice) -> ApiResult<DiscoverSongs> {
     Ok(Json(reco::discover::songs(&s, reco::discover::SongList::New).await?))
+}
+
+/// "Don't recommend this again" (or with `undo`, take it back) for an artist or a song.
+#[utoipa::path(post, path = "/recommendations/not-interested", tag = "radio", request_body = NotInterested, responses((status = 204)))]
+async fn not_interested(State(s): State<AppState>, _d: AuthDevice, Json(b): Json<NotInterested>) -> crate::error::Res<axum::http::StatusCode> {
+    let undo = b.undo.unwrap_or(false);
+    crate::api::wr(&s, move |c| reco::blocked::set(c, &b.artist, b.title.as_deref(), undo)).await?;
+    Ok(axum::http::StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(get, path = "/artists/{id}/similar", tag = "library", params(LimitQuery), responses((status = 200, body = SimilarArtists)))]

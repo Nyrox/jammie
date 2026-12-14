@@ -197,6 +197,7 @@ pub fn recommended(c: &Connection, limit: usize) -> Result<Vec<SimilarArtist>> {
     }
     // Similarity rows can predate an artist joining the library ("daine"), or spell it
     // differently ("Purity Filter" for "purity://filter"): leave out anyone you have.
+    let blocked = super::blocked::Blocked::load(c)?;
     let mine_now: std::collections::HashSet<String> = {
         let mut st = c.prepare("SELECT a.name FROM artists a WHERE EXISTS (SELECT 1 FROM track_artists ta WHERE ta.artist_id = a.id)")?;
         st.query_map([], |r| r.get::<_, String>(0))?
@@ -207,7 +208,7 @@ pub fn recommended(c: &Connection, limit: usize) -> Result<Vec<SimilarArtist>> {
     };
     let mut out: Vec<SimilarArtist> = agg
         .into_values()
-        .filter(|(name, ..)| !mine_now.contains(&jammie_core::text::compact_artist_key(name)))
+        .filter(|(name, ..)| !mine_now.contains(&jammie_core::text::compact_artist_key(name)) && !blocked.artist(name))
         .map(|(name, mbid, image_url, score, mut reasons)| {
             reasons.sort_by(|a, b| b.contribution.total_cmp(&a.contribution));
             reasons.truncate(4);
