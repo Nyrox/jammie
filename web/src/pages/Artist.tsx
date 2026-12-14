@@ -5,6 +5,7 @@ import {
   CloudDownload,
   Download,
   GitMerge,
+  Globe,
   ListEnd,
   ListPlus,
   ListStart,
@@ -426,19 +427,19 @@ function ElsewhereLinks({ artistId }: { artistId: string }) {
   });
   if (!q.data?.length) return null;
   return (
-    <div className="mt-3 flex flex-wrap items-center justify-center gap-2 sm:justify-start" aria-label="This artist on other services">
-      <span className="text-xs text-muted">Find more on</span>
-      {q.data.map((r) => (
-        <Link
-          key={`${r.provider}:${r.id}`}
-          to={remoteArtistPath(r)}
-          title={`${r.name} on ${providerLabel(r.provider)}`}
-          className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2 px-2.5 py-1 text-xs hover:border-white/30 hover:bg-white/10"
-        >
-          <ProviderBadge provider={r.provider} />
-          {providerLabel(r.provider)}
-        </Link>
-      ))}
+    <div className="mt-3 flex justify-center sm:justify-start">
+      {/* One page: the online artist page merges every provider it is found on. */}
+      <Link
+        to={remoteArtistPath(q.data[0])}
+        title={`${q.data[0].name} on ${q.data.map((r) => providerLabel(r.provider)).join(", ")}`}
+        className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2 px-3 py-1 text-xs hover:border-white/30 hover:bg-white/10"
+      >
+        <Globe className="size-3.5" />
+        Online
+        {q.data.map((r) => (
+          <ProviderBadge key={r.provider} provider={r.provider} />
+        ))}
+      </Link>
     </div>
   );
 }
