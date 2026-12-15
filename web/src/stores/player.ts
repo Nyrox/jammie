@@ -40,8 +40,8 @@ interface PlayerStore {
   volume: number;
   muted: boolean;
   normalize: boolean;
-  /** Endless mode also adds music you don't have (streamed). */
-  endlessOnline: boolean;
+  /** Share (0..1) of what endless mode adds that is music you don't have (streamed). */
+  endlessOnline: number;
   crossfadeSec: number;
   /** Play YouTube tracks in YouTube's embedded player (instant), falling back to the server stream
    *  (yt-dlp) when a video can't be embedded. Off: always the server stream. Per browser. */
@@ -83,7 +83,7 @@ interface PlayerStore {
   clearUpcoming(): void;
   clear(): void;
   setNormalize(on: boolean): void;
-  setEndlessOnline(on: boolean): void;
+  setEndlessOnline(share: number): void;
   setCrossfade(sec: number): void;
   setYoutubeEmbed(on: boolean): void;
   // engine → store
@@ -111,7 +111,7 @@ export const usePlayer = create<PlayerStore>()(
       volume: 0.8,
       muted: false,
       normalize: true,
-      endlessOnline: true,
+      endlessOnline: 0.3,
       crossfadeSec: 0,
       youtubeEmbed: true,
       seek: null,
@@ -294,8 +294,8 @@ export const usePlayer = create<PlayerStore>()(
       setNormalize(on) {
         set({ normalize: on });
       },
-      setEndlessOnline(on) {
-        set({ endlessOnline: on });
+      setEndlessOnline(share) {
+        set({ endlessOnline: Math.min(1, Math.max(0, share)) });
       },
       setCrossfade(sec) {
         set({ crossfadeSec: Math.max(0, Math.min(12, sec)) });
@@ -361,7 +361,7 @@ export const usePlayer = create<PlayerStore>()(
     }),
     {
       name: "jammie-player",
-      version: 3,
+      version: 4,
       storage: createJSONStorage(() => localStorage),
       migrate: (persisted, version) => {
         const s = persisted as { queue?: Q.QueueState };
@@ -369,6 +369,9 @@ export const usePlayer = create<PlayerStore>()(
         if (version < 2 && s?.queue) s.queue = { ...s.queue, repeat: Q.normalizeRepeat(s.queue.repeat) };
         // v3: endless is the default (it replaced a separate autoplay setting).
         if (version < 3 && s?.queue && s.queue.repeat === "off") s.queue = { ...s.queue, repeat: "endless" };
+        // v4: the on/off setting for music you don't have became a share.
+        const o = s as { endlessOnline?: unknown };
+        if (version < 4 && typeof o.endlessOnline === "boolean") o.endlessOnline = o.endlessOnline ? 0.3 : 0;
         return s as PlayerStore;
       },
       partialize: (s) => {

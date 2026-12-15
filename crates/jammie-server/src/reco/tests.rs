@@ -160,7 +160,8 @@ fn discovery_share_and_spread() {
     let req = |d: Option<f32>, r: Option<bool>| RadioRequest { discovery: d, include_remote: r, ..Default::default() };
     assert_eq!(discovery_share(&req(None, None)), 0.0);
     assert!((discovery_share(&req(None, Some(true))) - 1.0 / 6.0).abs() < 1e-6);
-    assert_eq!(discovery_share(&req(Some(0.9), Some(false))), 0.5, "clamped");
+    assert_eq!(discovery_share(&req(Some(0.9), Some(false))), 0.9);
+    assert_eq!(discovery_share(&req(Some(1.5), Some(false))), 1.0, "clamped");
     assert_eq!(discovery_share(&req(Some(0.0), Some(true))), 0.0, "discovery overrides include_remote");
 
     let lib = |i: usize| RadioTrack { track: None, remote: None, score: i as f32, reasons: vec![] };

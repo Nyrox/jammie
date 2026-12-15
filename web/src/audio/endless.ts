@@ -70,17 +70,17 @@ async function topUp(): Promise<void> {
   const requests: (Partial<RadioRequest> & { seeds: Seed[] })[] = [];
   // Songs like the last ones played, from the library and online (like Spotify's autoplay).
   const similar_to = recentSongs(s0.queue.items, s0.tracks);
-  // Settings → Playback: endless may add music you don't have (default) or only the library's.
-  const online = s0.endlessOnline ? {} : { discovery: 0 };
+  // Settings → Playback: how much of what endless adds is music you don't have.
+  const online = { discovery: s0.endlessOnline };
   const fromContext = contextSeeds(s0.context);
   if (fromContext.length) {
     // Keep the preset/weights of the radio or mix that is playing, when we still know them.
     const r = useRadio.getState();
     const same = s0.context?.kind === "radio" && r.request && seedsId(r.seeds) === s0.context.id;
-    requests.push({ discovery: 0.3, ...(same ? r.request : {}), ...online, seeds: fromContext, similar_to });
+    requests.push({ ...(same ? r.request : {}), ...online, seeds: fromContext, similar_to });
   }
   const recent = recentSeeds(s0.queue.items);
-  if (recent.length) requests.push({ seeds: recent, similar_to, discovery: 0.3, ...online });
+  if (recent.length) requests.push({ seeds: recent, similar_to, ...online });
   else if (similar_to.length) requests.push({ seeds: [], similar_to, ...online });
   if (requests.length === 0) {
     notifyOnce("Endless mode needs a song in the queue to build a radio from");

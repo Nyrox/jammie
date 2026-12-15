@@ -248,11 +248,20 @@ function PlaybackSection({ settings }: { settings?: Settings }) {
           label="Loudness normalisation"
           description="Evens out volume between tracks using ReplayGain-style analysis (EBU R128)."
         />
-        <Switch
-          checked={endlessOnline}
-          onChange={(v) => usePlayer.getState().setEndlessOnline(v)}
-          label="Endless play includes music you don't have"
-        />
+        <div>
+          <div className="mb-1 flex justify-between text-sm">
+            <span>Endless play: music you don't have</span>
+            <span className="text-muted">{Math.round(endlessOnline * 100)}%</span>
+          </div>
+          <Slider
+            label="Share of music you don't have in endless play"
+            min={0}
+            max={100}
+            step={5}
+            value={Math.round(endlessOnline * 100)}
+            onChange={(v) => usePlayer.getState().setEndlessOnline(v / 100)}
+          />
+        </div>
         <div>
           <div className="mb-1 flex justify-between text-sm">
             <span>Crossfade</span>

@@ -19,7 +19,7 @@ weights?: RadioWeights,
  */
 include_remote?: boolean, 
 /**
- * Share of the radio (0..=0.5) for music you don't have, streamed: songs by the seeds'
+ * Share of the radio (0..=1) for music you don't have, streamed: songs by the seeds'
  * artists that you're missing and songs by similar artists new to you. Overrides
  * `include_remote`.
  */

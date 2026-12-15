@@ -752,7 +752,7 @@ pub fn local_with(c: &Connection, req: &RadioRequest, similar: &HashMap<String, 
     })
 }
 
-/// Share of a radio for music you don't have (0..=0.5): `discovery`, else 1/6 with
+/// Share of a radio for music you don't have (0..=1): `discovery`, else 1/6 with
 /// `include_remote`, else none.
 pub fn discovery_share(req: &RadioRequest) -> f32 {
     // Music you don't have has no year to filter by.
@@ -760,7 +760,7 @@ pub fn discovery_share(req: &RadioRequest) -> f32 {
         return 0.0;
     }
     match req.discovery {
-        Some(d) if d.is_finite() => d.clamp(0.0, 0.5),
+        Some(d) if d.is_finite() => d.clamp(0.0, 1.0),
         _ if req.include_remote.unwrap_or(false) => 1.0 / 6.0,
         _ => 0.0,
     }

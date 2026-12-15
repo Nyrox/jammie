@@ -115,7 +115,7 @@ pub fn presets() -> Vec<PresetInfo> {
 /// Put `remote` tracks evenly among the library `tracks`, keeping the radio at `size`
 /// (fewer library tracks).
 fn spread(mut tracks: Vec<RadioTrack>, remote: Vec<RadioTrack>, size: usize) -> Vec<RadioTrack> {
-    tracks.truncate(size.saturating_sub(remote.len()).max(1));
+    tracks.truncate(size.saturating_sub(remote.len()));
     let total = tracks.len() + remote.len();
     let every = total as f32 / remote.len().max(1) as f32;
     let mut out = Vec::with_capacity(total);
@@ -201,7 +201,7 @@ pub async fn generate(s: &AppState, req: RadioRequest) -> Res<RadioResponse> {
     if req.seeds.is_empty() && !song_refs.is_empty() && !years && online_ok {
         share = share.max(0.5);
     }
-    let want = if share > 0.0 { ((size as f32 * share).round() as usize).clamp(1, size / 2 + 1) } else { 0 };
+    let want = if share > 0.0 { ((size as f32 * share).round() as usize).clamp(1, size) } else { 0 };
     // Library tracks too few to fill the rest: let music you don't have make up the difference.
     let want = if req.seeds.is_empty() && !song_refs.is_empty() && !years && online_ok { want.max(size.saturating_sub(tracks.len())) } else { want };
     if want > 0 {
