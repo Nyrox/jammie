@@ -1,5 +1,4 @@
 import { create } from "zustand";
-import { ensureLocalServer, usesLocalServer } from "@/lib/localServer";
 import { isNative, setAuthToken } from "@/lib/native";
 import { api } from "@/api/endpoints";
 import { ApiRequestError, setUnauthorizedHandler } from "@/api/client";
@@ -48,8 +47,6 @@ export const useAuth = create<AuthStore>()((set, get) => ({
   server: null,
 
   async bootstrap() {
-    // Running Jammie on this phone: start it first.
-    if (usesLocalServer()) await ensureLocalServer().catch(() => undefined);
     try {
       const server = await api.server.info();
       cache(CACHED_SERVER, server);

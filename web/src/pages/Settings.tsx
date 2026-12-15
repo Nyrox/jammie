@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { isNative, serverOrigin } from "@/lib/native";
-import { LocalServer, usesLocalServer } from "@/lib/localServer";
 import { ServerSetup } from "@/pages/ServerSetup";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router";
@@ -163,47 +162,15 @@ function QualitySelect({ value, onChange, label }: { value: StreamQuality; onCha
   );
 }
 
-/** The address to enter in the Android app. */
-function PhoneAddress() {
-  const server = useAuth((s) => s.server);
-  return (
-    <p className="mb-3 flex items-center gap-2 text-sm">
-      <Smartphone className="size-4 text-muted" />
-      <span className="text-muted">Android app address:</span>
-      {server?.lan_url ? (
-        <span className="font-mono select-all">{server.lan_url.replace(/^http:\/\//, "")}</span>
-      ) : (
-        <span className="text-muted">
-          only this computer <InfoTip text="Jammie listens on this computer only. Set JAMMIE_LISTEN=0.0.0.0:8484 in jammie.env to let your phone connect." />
-        </span>
-      )}
-    </p>
-  );
-}
-
-/** Android app: which server it uses (and the one it runs itself). */
+/** Android app: which server it uses. */
 function ServerSection() {
   const [changing, setChanging] = useState(false);
-  const local = usesLocalServer();
   if (changing) return <div className="fixed inset-0 z-50 bg-bg"><ServerSetup onCancel={() => setChanging(false)} /></div>;
   return (
     <Card id="server" title="Server">
-      <p className="mb-3 text-sm">
-        {local ? "Jammie runs on this phone, from the Syncthing folder." : <>Connected to <span className="font-mono">{serverOrigin().replace(/^http:\/\//, "")}</span></>}
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <Button onClick={() => setChanging(true)}>Change server…</Button>
-        {local && (
-          <Button
-            variant="ghost"
-            onClick={async () => {
-              await LocalServer.stop();
-              toast.success("Jammie stopped on this phone");
-            }}
-          >
-            Stop the phone's server
-          </Button>
-        )}
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="font-mono text-sm">{serverOrigin().replace(/^https?:\/\//, "")}</span>
+        <Button onClick={() => setChanging(true)}>Change…</Button>
       </div>
     </Card>
   );
@@ -224,7 +191,6 @@ function DevicesSection() {
   };
   return (
     <Card id="devices" title="Devices" description="Every signed-in device has its own token, stream quality and offline pins. Revoking signs it out.">
-      {!isNative && <PhoneAddress />}
       {q.isPending && <Loading className="py-6" />}
       {q.isError && <ErrorState error={q.error} retry={() => void q.refetch()} />}
       <ul className="space-y-2">

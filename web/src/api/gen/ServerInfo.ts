@@ -5,9 +5,4 @@ export type ServerInfo = { name: string, version: string,
 /**
  * No owner account yet — show the setup screen.
  */
-setup_required: boolean, features: Features, 
-/**
- * The address other devices on the network (the Android app) can use, when the server
- * listens on all interfaces.
- */
-lan_url: string | null, };
+setup_required: boolean, features: Features, };

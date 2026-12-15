@@ -33,7 +33,7 @@ function write(key: string, v: string | null): void {
 export function normalizeServer(input: string): string {
   let s = input.trim();
   if (!s) return "";
-  if (!/^https?:\/\//i.test(s)) s = `http://${s}`;
+  if (!/^https?:\/\//i.test(s)) s = /^[\d.]+(:\d+)?$|^localhost\b|:\d+$/.test(s) ? `http://${s}` : `https://${s}`;
   try {
     const u = new URL(s);
     return `${u.protocol}//${u.host}`;

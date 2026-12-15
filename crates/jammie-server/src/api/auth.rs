@@ -85,21 +85,7 @@ async fn server_info(State(s): State<AppState>) -> ApiResult<ServerInfo> {
         version: jammie_core::VERSION.into(),
         setup_required: !a::owner_exists(&s).await?,
         features: features(&s).await,
-        lan_url: lan_url(&s.cfg.listen),
     }))
-}
-
-/// `http://<this machine's LAN address>:<port>` when listening on all interfaces.
-fn lan_url(listen: &str) -> Option<String> {
-    let addr: SocketAddr = listen.parse().ok()?;
-    if !addr.ip().is_unspecified() {
-        return None;
-    }
-    // The address the OS would use to reach the internet (no packet is sent).
-    let probe = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
-    probe.connect("192.0.2.1:9").ok()?;
-    let ip = probe.local_addr().ok()?.ip();
-    (!ip.is_loopback() && !ip.is_unspecified()).then(|| format!("http://{ip}:{}", addr.port()))
 }
 
 async fn issue(
