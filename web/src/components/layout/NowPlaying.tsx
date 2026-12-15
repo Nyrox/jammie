@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { Link, useLocation } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ListMusic, MonitorSpeaker, MoreHorizontal, Radio as RadioIcon } from "lucide-react";
@@ -23,6 +23,7 @@ import { ArtistLinks } from "@/components/library/ArtistLinks";
 import { GenreChips } from "@/components/library/Meta";
 import { SeekBar, TransportControls, VolumeControl } from "./PlayerBar";
 import { QueuePanel } from "./QueuePanel";
+import { LyricsView } from "./Lyrics";
 
 export function NowPlaying() {
   const open = useUi((s) => s.nowPlayingOpen);
@@ -31,7 +32,8 @@ export function NowPlaying() {
   const info = entryInfo(entry, tracks);
   const track = entry?.track_id ? tracks[entry.track_id] : undefined;
   const offline = useOffline();
-  const [tab, setTab] = useState<"info" | "lyrics" | "queue" | "why">("info");
+  const tab = useUi((s) => s.nowPlayingTab);
+  const setTab = useUi.getState().setNowPlayingTab;
   const key = entry?.track_id ?? (entry?.remote ? `${entry.remote.provider}:${entry.remote.id}` : "");
   const reason = useRadio((s) => s.reasons[key]);
   const menus = useMenus();
@@ -200,14 +202,7 @@ export function NowPlaying() {
                 )}
               </div>
             )}
-            {tab === "lyrics" &&
-              (detail?.lyrics ? (
-                <pre dir="auto" className="font-sans text-lg leading-relaxed whitespace-pre-wrap text-white/90">
-                  {detail.lyrics}
-                </pre>
-              ) : (
-                <p className="text-sm text-muted">No lyrics stored for this track. Add them via “Edit metadata”.</p>
-              ))}
+            {tab === "lyrics" && <LyricsView entry={entry} track={track} />}
             {tab === "queue" && <QueuePanel embedded />}
             {tab === "why" && reason && (
               <div>

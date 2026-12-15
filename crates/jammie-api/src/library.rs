@@ -208,6 +208,43 @@ dto! {
         pub provenance: BTreeMap<String, String>,
     }
 
+    /// One sung word with its start time (word-synced lyrics).
+    pub struct LyricWord {
+        pub time_ms: i64,
+        pub text: String,
+    }
+
+    /// A line of lyrics. `time_ms` is set for synced lyrics.
+    pub struct LyricLine {
+        pub time_ms: Option<i64>,
+        pub text: String,
+        /// Romanized (Japanese lines).
+        pub romaji: Option<String>,
+        /// Word timings, when the source has them.
+        pub words: Vec<LyricWord>,
+    }
+
+    pub struct Lyrics {
+        pub synced: bool,
+        pub instrumental: bool,
+        pub lines: Vec<LyricLine>,
+        /// "LRCLIB" or "Tags".
+        pub source: String,
+    }
+
+    /// The song to get lyrics for: a library track, or an online song by name.
+    #[derive(Default, utoipa::IntoParams)]
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional_fields))]
+    #[into_params(parameter_in = Query)]
+    pub struct LyricsQuery {
+        pub track_id: Option<String>,
+        pub title: Option<String>,
+        pub artist: Option<String>,
+        pub album: Option<String>,
+        pub duration_ms: Option<i64>,
+    }
+
     /// List query for artists/albums/tracks. `q` accepts the search query language as a filter.
     #[derive(Default, utoipa::IntoParams)]
     #[serde(default)]

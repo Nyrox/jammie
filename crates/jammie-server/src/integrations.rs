@@ -18,6 +18,7 @@ pub struct Metadata {
     pub caa: CoverArtArchive,
     pub deezer: Deezer,
     pub listenbrainz: jammie_metadata::ListenBrainz,
+    pub lrclib: jammie_metadata::LrcLib,
     pub wikidata: Wikidata,
     pub acoustid: Option<AcoustId>,
     pub lastfm: Option<LastFm>,
@@ -95,6 +96,7 @@ impl IntegrationsHandle {
             caa: CoverArtArchive::new(c.clone()),
             deezer: Deezer::new(c.clone(), cache.clone()),
             listenbrainz: jammie_metadata::ListenBrainz::new(c.clone(), cache.clone()),
+            lrclib: jammie_metadata::LrcLib::new(c.clone(), cache.clone()),
             wikidata: Wikidata::new(c.clone(), cache.clone()),
             acoustid: settings.secret(secret::ACOUSTID_KEY).map(|k| AcoustId::new(c.clone(), k)),
             lastfm: i

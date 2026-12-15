@@ -159,6 +159,10 @@ export const api = {
       http.get<T.Suggestion[]>("/search/suggest", { q, limit }, { signal }),
   },
 
+  lyrics: {
+    get: (q: T.LyricsQuery) => http.get<T.Lyrics>("/lyrics", q),
+  },
+
   remote: {
     search: (q: T.RemoteSearchQuery, signal?: AbortSignal) =>
       http.get<T.RemoteSearchResponse>("/remote/search", q, { signal }),

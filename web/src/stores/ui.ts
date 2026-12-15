@@ -52,6 +52,10 @@ export interface ConfirmRequest {
 interface UiStore {
   queueOpen: boolean;
   nowPlayingOpen: boolean;
+  /** The Now Playing panel's tab. */
+  nowPlayingTab: "info" | "lyrics" | "queue" | "why";
+  /** Show romanized lines under Japanese lyrics. */
+  lyricsRomaji: boolean;
   mobileNavOpen: boolean;
   devicesOpen: boolean;
   menu: MenuState | null;
@@ -78,6 +82,8 @@ interface UiStore {
   openAddToPlaylist(t: PlaylistTarget | null): void;
   openTagEditor(t: TagTarget | null): void;
   openEdit(t: EditTarget | null): void;
+  setNowPlayingTab(t: UiStore["nowPlayingTab"]): void;
+  setLyricsRomaji(v: boolean): void;
   setConfirm(c: ConfirmRequest | null): void;
   setAlbumView(v: "grid" | "list"): void;
   setAlbumSingles(v: boolean): void;
@@ -91,6 +97,8 @@ export const useUi = create<UiStore>()(
     (set, get) => ({
       queueOpen: false,
       nowPlayingOpen: false,
+      nowPlayingTab: "info",
+      lyricsRomaji: true,
       mobileNavOpen: false,
       devicesOpen: false,
       menu: null,
@@ -106,6 +114,8 @@ export const useUi = create<UiStore>()(
       setQueueOpen: (v) => set({ queueOpen: v }),
       toggleQueue: () => set({ queueOpen: !get().queueOpen }),
       setNowPlaying: (v) => set({ nowPlayingOpen: v }),
+      setNowPlayingTab: (t) => set({ nowPlayingTab: t }),
+      setLyricsRomaji: (v) => set({ lyricsRomaji: v }),
       setMobileNav: (v) => set({ mobileNavOpen: v }),
       setDevicesOpen: (v) => set({ devicesOpen: v }),
       openMenu: (m) => set({ menu: m }),
@@ -122,7 +132,7 @@ export const useUi = create<UiStore>()(
     }),
     {
       name: "jammie-ui",
-      partialize: (s) => ({ queueOpen: s.queueOpen, albumView: s.albumView, albumSingles: s.albumSingles, listSorts: s.listSorts, discoverMissing: s.discoverMissing, collapsed: s.collapsed }),
+      partialize: (s) => ({ queueOpen: s.queueOpen, albumView: s.albumView, albumSingles: s.albumSingles, listSorts: s.listSorts, discoverMissing: s.discoverMissing, collapsed: s.collapsed, lyricsRomaji: s.lyricsRomaji }),
     },
   ),
 );

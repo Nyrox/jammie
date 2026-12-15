@@ -103,6 +103,14 @@ export function useShortcuts(): void {
         case "F":
           useUi.getState().setNowPlaying(!useUi.getState().nowPlayingOpen);
           break;
+        case "l":
+        case "L": {
+          const ui = useUi.getState();
+          const showing = ui.nowPlayingOpen && ui.nowPlayingTab === "lyrics";
+          ui.setNowPlayingTab("lyrics");
+          ui.setNowPlaying(!showing);
+          break;
+        }
         case "/":
           e.preventDefault();
           useUi.getState().setNowPlaying(false);

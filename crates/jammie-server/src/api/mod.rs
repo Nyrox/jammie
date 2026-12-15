@@ -11,6 +11,7 @@ pub mod media;
 pub mod metadata;
 pub mod oauth;
 pub mod playlists;
+pub mod lyrics;
 pub mod radio;
 pub mod remote;
 pub mod search;
@@ -98,6 +99,7 @@ pub fn api_parts() -> (Router<AppState>, utoipa::openapi::OpenApi) {
         .merge(metadata::routes())
         .merge(playlists::routes())
         .merge(radio::routes())
+        .merge(lyrics::routes())
         .merge(media::routes())
         .merge(sync::routes())
         .merge(settings::routes())

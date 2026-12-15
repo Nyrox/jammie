@@ -614,12 +614,19 @@ function DiscordIntegration({ s }: { s: Settings }) {
       />
       {d.mode !== "off" && (
         <>
-          <PlainSetting
-            label="Discord application ID"
-            initial={d.app_id ?? ""}
-            onSave={(v) => void save({ discord_app_id: v })}
-            hint="Create an application at discord.com/developers/applications, name it what Discord should say you're listening to (e.g. Jammie), and paste its Application ID. Discord must be running on this computer."
-          />
+          <Steps open={!d.app_id}>
+            <li>
+              Open the <A href="https://discord.com/developers/applications">Discord Developer Portal</A> and sign in.
+            </li>
+            <li>
+              Click <b>New Application</b> and name it what your profile should say you're listening to, e.g. <b>Jammie</b>.
+            </li>
+            <li>
+              On its <b>General Information</b> page, copy the <b>Application ID</b> and paste it below.
+            </li>
+            <li>Keep the Discord desktop app running on this computer (and Activity Status on in Discord's settings).</li>
+          </Steps>
+          <PlainSetting label="Discord application ID" initial={d.app_id ?? ""} onSave={(v) => void save({ discord_app_id: v })} />
           {d.mode === "custom" && (
             <div className="space-y-2">
               {d.custom && (
