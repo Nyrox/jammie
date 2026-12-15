@@ -6,7 +6,8 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group android:translateX="17.6" android:translateY="17.6" android:scaleX="1.15" android:scaleY="1.15">
+    <!-- The note spans x 8–40, y 14–50.5 of the 64-unit artwork: centre that, not the box. -->
+    <group android:translateX="20.4" android:translateY="8.85" android:scaleX="1.4" android:scaleY="1.4">
         <path android:pathData="M40,14v24.5a8,8 0,1 1,-4 -6.93V20l-12,3v19.5a8,8 0,1 1,-4 -6.93V19l20,-5z">
             <aapt:attr name="android:fillColor">
                 <gradient
