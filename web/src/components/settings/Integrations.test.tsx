@@ -59,6 +59,7 @@ function settings(): Settings {
       acoustid: { api_key_set: false },
       discogs: { token_set: false },
       rym: { enabled: false, cookie_set: false, min_interval_secs: 15 },
+      discord: { mode: "off", app_id: null, custom: null },
     },
   };
 }

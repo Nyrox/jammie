@@ -97,7 +97,11 @@ async fn patch_settings(State(s): State<AppState>, _d: AuthDevice, Json(mut p): 
             return Err(Error::invalid("transcode_codec must be opus, aac or mp3").into());
         }
     }
+    let discord = p.discord_mode.is_some() || p.discord_app_id.is_some() || p.discord_custom.is_some();
     s.settings.apply_patch(p).await?;
+    if discord {
+        crate::discord::refresh(&s);
+    }
     Ok(Json(s.settings.to_api()))
 }
 

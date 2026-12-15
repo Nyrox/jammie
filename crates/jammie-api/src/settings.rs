@@ -68,6 +68,24 @@ dto! {
         pub cookies_set: bool,
     }
 
+    /// A song shown on Discord instead of what's playing (`DiscordMode::Custom`).
+    pub struct DiscordSong {
+        pub title: String,
+        pub artist: String,
+        pub album: Option<String>,
+        /// Public image URL (cover art).
+        pub image_url: Option<String>,
+        pub duration_ms: Option<i64>,
+    }
+
+    /// Discord Rich Presence: what you're listening to on your Discord profile.
+    pub struct DiscordSettings {
+        pub mode: DiscordMode,
+        /// Application ID of a Discord application (its name shows as "Listening to …").
+        pub app_id: Option<String>,
+        pub custom: Option<DiscordSong>,
+    }
+
     pub struct LastfmSettings {
         pub api_key: Option<String>,
         pub api_secret_set: bool,
@@ -103,6 +121,7 @@ dto! {
         pub acoustid: AcoustidSettings,
         pub discogs: DiscogsSettings,
         pub rym: RymSettings,
+        pub discord: DiscordSettings,
     }
 
     /// All runtime settings. Secrets are write-only: responses only say whether they are set.
@@ -135,6 +154,10 @@ dto! {
         pub rym_enabled: Option<bool>,
         pub rym_cookie: Option<String>,
         pub rym_min_interval_secs: Option<i32>,
+        pub discord_mode: Option<DiscordMode>,
+        /// `""` clears.
+        pub discord_app_id: Option<String>,
+        pub discord_custom: Option<DiscordSong>,
     }
 
     /// Where to send the browser to connect an account (Last.fm, Spotify).
@@ -209,6 +232,15 @@ dto! {
         pub key: String,
         pub size: i64,
         pub created_at: i64,
+    }
+}
+
+dto_enum! {
+    /// Off; show what's playing; or show a chosen song while anything plays.
+    pub enum DiscordMode {
+        Off,
+        On,
+        Custom,
     }
 }
 

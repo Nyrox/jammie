@@ -65,6 +65,9 @@ pub struct PublicIntegrationSettings {
     pub lastfm_sync_loved: bool,
     pub rym_enabled: bool,
     pub rym_min_interval_secs: i32,
+    pub discord_mode: Option<DiscordMode>,
+    pub discord_app_id: Option<String>,
+    pub discord_custom: Option<DiscordSong>,
 }
 
 impl Default for PublicIntegrationSettings {
@@ -78,6 +81,9 @@ impl Default for PublicIntegrationSettings {
             lastfm_sync_loved: true,
             rym_enabled: false,
             rym_min_interval_secs: 15,
+            discord_mode: None,
+            discord_app_id: None,
+            discord_custom: None,
         }
     }
 }
@@ -331,6 +337,15 @@ impl SettingsStore {
             if let Some(v) = p.rym_enabled {
                 i.rym_enabled = v;
             }
+            if let Some(v) = p.discord_mode {
+                i.discord_mode = Some(v);
+            }
+            if let Some(v) = p.discord_app_id {
+                i.discord_app_id = opt(v);
+            }
+            if let Some(v) = p.discord_custom {
+                i.discord_custom = Some(v);
+            }
             if let Some(v) = p.rym_min_interval_secs {
                 i.rym_min_interval_secs = v.max(10);
             }
@@ -399,6 +414,11 @@ impl SettingsStore {
                     enabled: i.rym_enabled,
                     cookie_set: self.has_secret(secret::RYM_COOKIE),
                     min_interval_secs: i.rym_min_interval_secs,
+                },
+                discord: DiscordSettings {
+                    mode: i.discord_mode.unwrap_or(DiscordMode::Off),
+                    app_id: i.discord_app_id.clone(),
+                    custom: i.discord_custom.clone(),
                 },
             },
         }

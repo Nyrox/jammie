@@ -6,6 +6,7 @@ mod app;
 mod artwork;
 mod auth;
 mod backup;
+mod discord;
 mod diskcache;
 mod enrich;
 mod error;

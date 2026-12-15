@@ -54,7 +54,10 @@ export function TopBar() {
     }
   }, [location]);
   useEffect(() => {
-    const onFocusSearch = () => input.current?.focus();
+    const onFocusSearch = () => {
+      input.current?.focus();
+      input.current?.select();
+    };
     window.addEventListener("jammie:focus-search", onFocusSearch);
     return () => window.removeEventListener("jammie:focus-search", onFocusSearch);
   }, []);
@@ -182,7 +185,7 @@ export function TopBar() {
               setSel((s) => Math.max(-1, s - 1));
             }
           }}
-          placeholder="Search artists, albums, songs, genre:…  ( / )"
+          placeholder="Search artists, albums, songs, genre:…  (Ctrl+K)"
           aria-label="Search"
           aria-autocomplete="list"
           aria-expanded={showSuggest}

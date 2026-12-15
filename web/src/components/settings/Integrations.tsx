@@ -6,13 +6,13 @@ import { toast } from "sonner";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { qk } from "@/api/queryClient";
-import type { AuthUrl, RedirectUris, Settings } from "@/api/types";
+import type { AuthUrl, DiscordMode, RedirectUris, RemoteTrack, Settings } from "@/api/types";
 import { formatDateTime } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { Button } from "@/components/ui/Button";
 import { Field, Switch, TextInput } from "@/components/ui/Inputs";
 import { InfoTip } from "@/components/ui/InfoTip";
-import { Badge } from "@/components/ui/Misc";
+import { Badge, Tabs } from "@/components/ui/Misc";
 import { callbackOutcome, cookiesTxtProblem, inspectCookiesTxt, redirectUriProblem, withoutCallbackParams, type OauthService } from "./oauth";
 import { Card, useSaveSettings } from "./shared";
 
@@ -582,6 +582,82 @@ function RymIntegration({ s }: { s: Settings }) {
   );
 }
 
+function DiscordIntegration({ s }: { s: Settings }) {
+  const save = useSaveSettings();
+  const d = s.integrations.discord;
+  const [q, setQ] = useState("");
+  const [deb, setDeb] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setDeb(q.trim()), 300);
+    return () => clearTimeout(t);
+  }, [q]);
+  const found = useQuery({
+    queryKey: ["discord-song-search", deb],
+    enabled: deb.length >= 2,
+    queryFn: async () => (await api.remote.search({ q: deb, kinds: "track", limit: 6 })).results.flatMap((r) => r.tracks).slice(0, 8),
+    staleTime: 5 * 60_000,
+  });
+  const pick = (t: RemoteTrack) => {
+    setQ("");
+    void save({ discord_custom: { title: t.title, artist: t.artist, album: t.album, image_url: t.artwork_url, duration_ms: t.duration_ms } });
+  };
+  return (
+    <Integration name="discord" title="Discord" status={d.mode !== "off" && d.app_id ? <ConnectedBadge name={d.mode === "custom" ? "Custom song" : "On"} /> : null}>
+      <Tabs<DiscordMode>
+        tabs={[
+          { value: "off", label: "Off" },
+          { value: "on", label: "Show what's playing" },
+          { value: "custom", label: "Show a song I choose" },
+        ]}
+        value={d.mode}
+        onChange={(v) => void save({ discord_mode: v })}
+      />
+      {d.mode !== "off" && (
+        <>
+          <PlainSetting
+            label="Discord application ID"
+            initial={d.app_id ?? ""}
+            onSave={(v) => void save({ discord_app_id: v })}
+            hint="Create an application at discord.com/developers/applications, name it what Discord should say you're listening to (e.g. Jammie), and paste its Application ID. Discord must be running on this computer."
+          />
+          {d.mode === "custom" && (
+            <div className="space-y-2">
+              {d.custom && (
+                <div className="flex items-center gap-3 rounded-lg bg-white/5 p-2">
+                  {d.custom.image_url && <img src={d.custom.image_url} alt="" className="size-10 rounded object-cover" />}
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm">{d.custom.title}</span>
+                    <span className="block truncate text-xs text-muted">{d.custom.artist}</span>
+                  </span>
+                </div>
+              )}
+              <Field label="Song to show">
+                <TextInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search for a song" autoComplete="off" />
+              </Field>
+              {deb.length >= 2 && (
+                <ul className="max-h-72 overflow-y-auto rounded-lg border border-line">
+                  {(found.data ?? []).map((t) => (
+                    <li key={`${t.provider}:${t.id}`}>
+                      <button type="button" onClick={() => pick(t)} className="flex w-full items-center gap-3 p-2 text-left hover:bg-white/5">
+                        {t.artwork_url ? <img src={t.artwork_url} alt="" className="size-9 rounded object-cover" /> : <span className="size-9 rounded bg-white/5" />}
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm">{t.title}</span>
+                          <span className="block truncate text-xs text-muted">{t.artist}</span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                  {found.isFetching && <li className="p-2 text-xs text-muted">Searching…</li>}
+                </ul>
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </Integration>
+  );
+}
+
 export function IntegrationsSection({ s }: { s: Settings }) {
   useCallbackToast();
   const uris = useQuery({ queryKey: ["integrations", "redirect-uris"], queryFn: api.integrations.redirectUris, staleTime: Infinity });
@@ -600,6 +676,7 @@ export function IntegrationsSection({ s }: { s: Settings }) {
         <DiscogsIntegration s={s} />
         <AcoustidIntegration s={s} />
         <RymIntegration s={s} />
+        <DiscordIntegration s={s} />
       </div>
     </Card>
   );

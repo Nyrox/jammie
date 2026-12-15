@@ -102,6 +102,7 @@ impl Sessions {
         {
             crate::lastfm::now_playing(app, &t).await;
         }
+        crate::discord::on_state(app, &ps);
         let info = self.info(app, device_id).await?;
         self.events.broadcast_except(device_id, ServerMessage::Session { session: info });
         Ok(())

@@ -26,6 +26,13 @@ export function useShortcuts(): void {
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Tab") pointerFocused = null;
+      // Ctrl/Cmd+K: jump to search from anywhere, even while typing elsewhere.
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === "k" || e.key === "K")) {
+        e.preventDefault();
+        useUi.getState().setNowPlaying(false);
+        window.dispatchEvent(new Event("jammie:focus-search"));
+        return;
+      }
       if (e.defaultPrevented || typing(e) || e.altKey || e.ctrlKey || e.metaKey) return;
       if (useUi.getState().menu) return;
       const target = e.target as HTMLElement | null;

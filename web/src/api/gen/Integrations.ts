@@ -2,10 +2,11 @@
 import type { AcoustidSettings } from "./AcoustidSettings";
 import type { BandcampSettings } from "./BandcampSettings";
 import type { DiscogsSettings } from "./DiscogsSettings";
+import type { DiscordSettings } from "./DiscordSettings";
 import type { LastfmSettings } from "./LastfmSettings";
 import type { RymSettings } from "./RymSettings";
 import type { SoundcloudSettings } from "./SoundcloudSettings";
 import type { SpotifySettings } from "./SpotifySettings";
 import type { YoutubeSettings } from "./YoutubeSettings";
 
-export type Integrations = { spotify: SpotifySettings, soundcloud: SoundcloudSettings, bandcamp: BandcampSettings, youtube: YoutubeSettings, lastfm: LastfmSettings, acoustid: AcoustidSettings, discogs: DiscogsSettings, rym: RymSettings, };
+export type Integrations = { spotify: SpotifySettings, soundcloud: SoundcloudSettings, bandcamp: BandcampSettings, youtube: YoutubeSettings, lastfm: LastfmSettings, acoustid: AcoustidSettings, discogs: DiscogsSettings, rym: RymSettings, discord: DiscordSettings, };
