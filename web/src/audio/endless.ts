@@ -22,6 +22,8 @@ let lastAttempt = "";
 let session = "";
 /** Everything endless added in this session, even if since removed from the queue. */
 let history: Known = emptyKnown();
+/** Queue entries endless appended this session: the rest is what you chose to play. */
+let added = new Set<string>();
 /** Session that was last told it can't be extended (said once, not on every track change). */
 let notified = "";
 
@@ -66,10 +68,16 @@ async function topUp(): Promise<void> {
   if (sessionOf(s0.queue) !== session) {
     session = sessionOf(s0.queue);
     history = emptyKnown();
+    added = new Set();
   }
   const requests: (Partial<RadioRequest> & { seeds: Seed[] })[] = [];
-  // Songs like the last ones played, from the library and online (like Spotify's autoplay).
-  const similar_to = recentSongs(s0.queue.items, s0.tracks);
+  // Songs like the ones you chose to play (the album, playlist or song, spread across it),
+  // plus the latest added one, so it stays about what you started from without repeating itself.
+  const chosen = s0.queue.items.filter((e) => !added.has(e.uid));
+  const step = Math.max(1, Math.floor(chosen.length / 4));
+  const spaced = chosen.filter((_, i) => i % step === 0).slice(-4);
+  const latest = s0.queue.items.filter((e) => added.has(e.uid)).slice(-1);
+  const similar_to = recentSongs([...latest, ...spaced], s0.tracks, 5);
   // Settings → Playback: how much of what endless adds is music you don't have.
   const online = { discovery: s0.endlessOnline };
   const fromContext = contextSeeds(s0.context);
@@ -79,7 +87,7 @@ async function topUp(): Promise<void> {
     const same = s0.context?.kind === "radio" && r.request && seedsId(r.seeds) === s0.context.id;
     requests.push({ ...(same ? r.request : {}), ...online, seeds: fromContext, similar_to });
   }
-  const recent = recentSeeds(s0.queue.items);
+  const recent = recentSeeds(chosen.length ? chosen : s0.queue.items);
   if (recent.length) requests.push({ seeds: recent, similar_to, ...online });
   else if (similar_to.length) requests.push({ seeds: [], similar_to, ...online });
   if (requests.length === 0) {
@@ -103,6 +111,7 @@ async function topUp(): Promise<void> {
     history = now;
     useRadio.getState().addReasons(fresh);
     s.rememberTracks(lib);
+    for (const e of entries) added.add(e.uid);
     s.enqueueEntries(entries, "end");
     resumeIfWaiting();
     return;
