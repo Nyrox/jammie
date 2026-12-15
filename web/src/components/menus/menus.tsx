@@ -3,7 +3,6 @@ import { toast } from "sonner";
 import {
   Album,
   CloudDownload,
-  Disc3,
   Download,
   FileArchive,
   Heart,
@@ -94,7 +93,7 @@ export function useMenus() {
     ];
     if (single) {
       items.push(
-        { label: "Go to album", icon: <Disc3 className={icon} />, onSelect: () => navigate(`/albums/${single.album_id}`) },
+        { label: "Go to album", icon: <Album className={icon} />, onSelect: () => navigate(`/albums/${single.album_id}`) },
         ...single.artists
           .filter((a) => a.id)
           .slice(0, 3)
@@ -103,7 +102,7 @@ export function useMenus() {
             icon: <User className={icon} />,
             onSelect: () => navigate(`/artists/${a.id}`),
           })),
-        { label: "Track details", icon: <Info className={icon} />, onSelect: () => navigate(`/tracks/${single.id}`) },
+        { label: "Song details", icon: <Info className={icon} />, onSelect: () => navigate(`/tracks/${single.id}`) },
         sep,
         single.loved
           ? { label: "Unlove", icon: <HeartOff className={icon} />, onSelect: () => void setLoved("track", single.id, false) }
@@ -127,11 +126,11 @@ export function useMenus() {
           danger: true,
           icon: <Trash2 className={icon} />,
           onSelect: async () => {
-            if (!(await confirmDelete("Delete track?", `“${single.title}”`))) return;
+            if (!(await confirmDelete("Delete song?", `“${single.title}”`))) return;
             try {
               await api.tracks.remove(single.id, true);
               invalidateEntities(["track", "album"]);
-              toast.success("Track deleted");
+              toast.success("Song deleted");
             } catch (e) {
               toast.error(errorMessage(e));
             }
@@ -145,28 +144,28 @@ export function useMenus() {
       const allPinned = tracks.every((t) => isPinned("track", t.id));
       items.push(
         allLoved
-          ? { label: `Unlove ${n} tracks`, icon: <HeartOff className={icon} />, onSelect: () => tracks.forEach((t) => void setLoved("track", t.id, false)) }
-          : { label: `Love ${n} tracks`, icon: <Heart className={icon} />, onSelect: () => tracks.forEach((t) => !t.loved && void setLoved("track", t.id, true)) },
+          ? { label: `Unlove ${n} songs`, icon: <HeartOff className={icon} />, onSelect: () => tracks.forEach((t) => void setLoved("track", t.id, false)) }
+          : { label: `Love ${n} songs`, icon: <Heart className={icon} />, onSelect: () => tracks.forEach((t) => !t.loved && void setLoved("track", t.id, true)) },
         allPinned
-          ? { label: "Remove downloads", icon: <CloudDownload className={icon} />, onSelect: () => tracks.forEach((t) => void unpin("track", t.id)) }
+          ? { label: "Remove download", icon: <CloudDownload className={icon} />, onSelect: () => tracks.forEach((t) => void unpin("track", t.id)) }
           : { label: "Download for offline", icon: <Download className={icon} />, onSelect: () => tracks.forEach((t) => void pin("track", t.id)) },
         {
-          label: `Edit ${n} tracks…`,
+          label: `Edit ${n} songs…`,
           icon: <Pencil className={icon} />,
           onSelect: () => ui().openEdit({ kind: "tracks", tracks }),
         },
         sep,
         {
-          label: `Delete ${n} tracks from library…`,
+          label: `Delete ${n} songs from library…`,
           danger: true,
           icon: <Trash2 className={icon} />,
           onSelect: async () => {
-            if (!(await confirmDelete(`Delete ${n} tracks?`, `${n} tracks`))) return;
+            if (!(await confirmDelete(`Delete ${n} songs?`, `${n} songs`))) return;
             const results = await Promise.allSettled(tracks.map((t) => api.tracks.remove(t.id, true)));
             invalidateEntities(["track", "album"]);
             const failed = results.filter((r) => r.status === "rejected").length;
             if (failed) toast.error(`${n - failed} deleted, ${failed} failed`);
-            else toast.success(`${n} tracks deleted`);
+            else toast.success(`${n} songs deleted`);
           },
         },
       );
@@ -247,7 +246,7 @@ export function useMenus() {
       onSelect: async () => ui().openAddToPlaylist({ tracks: await artistTrackList(a.id), remote: [] }),
     },
     {
-      label: "Start artist radio",
+      label: "Start radio",
       icon: <Radio className={icon} />,
       onSelect: () => void startRadio([{ kind: "artist", id: a.id }], {}, a.name),
     },
@@ -266,7 +265,7 @@ export function useMenus() {
       : { label: "Download for offline", icon: <Download className={icon} />, onSelect: () => void pin("artist", a.id) },
     { label: "Edit metadata…", icon: <Pencil className={icon} />, onSelect: () => ui().openEdit({ kind: "artist", id: a.id }) },
     {
-      label: "Find more online",
+      label: "Find online",
       icon: <Search className={icon} />,
       onSelect: () => navigate(`/search?tab=remote&q=${encodeURIComponent(a.name)}`),
     },
@@ -307,7 +306,7 @@ export function useMenus() {
         ? [
             {
               label: "Go to album",
-              icon: <Disc3 className={icon} />,
+              icon: <Album className={icon} />,
               onSelect: () =>
                 single.album
                   ? void openAlbumByName(single.artist, single.album, navigate)
@@ -325,7 +324,7 @@ export function useMenus() {
       ...(single
         ? [
             {
-              label: "Find on other sources",
+              label: "Find online",
               icon: <Search className={icon} />,
               onSelect: () => navigate(`/search?tab=remote&q=${encodeURIComponent(`${single.artist} ${single.title}`)}`),
             },
@@ -345,6 +344,17 @@ export function useMenus() {
       icon: <Radio className={icon} />,
       onSelect: () => void startRadio([{ kind: "playlist", id: p.id }], {}, p.name),
     },
+    {
+      label: "Add to playlist…",
+      icon: <ListPlus className={icon} />,
+      onSelect: async () => {
+        const items = (await api.playlists.get(p.id)).items;
+        ui().openAddToPlaylist({
+          tracks: items.flatMap((it) => (it.track ? [it.track] : [])),
+          remote: items.flatMap((it) => (!it.track && it.remote ? [it.remote] : [])),
+        });
+      },
+    },
     sep,
     { label: "Go to playlist", icon: <ListMusic className={icon} />, onSelect: () => navigate(`/playlists/${p.id}`) },
     p.pinned
@@ -361,7 +371,7 @@ export function useMenus() {
       onSelect: async () => {
         const ok = await confirmAction({
           title: "Delete playlist?",
-          message: `“${p.name}” will be deleted. The tracks stay in your library.`,
+          message: `“${p.name}” will be deleted. Its songs stay in your library.`,
           confirmLabel: "Delete",
           danger: true,
         });
@@ -373,11 +383,24 @@ export function useMenus() {
     },
   ];
 
-  const remoteAlbumItems = (a: RemoteAlbum): MenuItem[] => [
+  const remoteAlbumItems = (a: RemoteAlbum): MenuItem[] => {
+    const tracks = async () => (await api.remote.album(a.provider, a.id)).tracks.filter((t) => t.streamable);
+    return [
+    { label: "Play", icon: <Play className={icon} />, onSelect: async () => playRemote(await tracks(), "now") },
+    { label: "Shuffle", icon: <Shuffle className={icon} />, onSelect: async () => playRemote([...(await tracks())].sort(() => Math.random() - 0.5), "now") },
+    { label: "Play next", icon: <ListStart className={icon} />, onSelect: async () => playRemote(await tracks(), "next") },
+    { label: "Add to queue", icon: <ListEnd className={icon} />, onSelect: async () => playRemote(await tracks(), "end") },
+    { label: "Add to playlist…", icon: <ListPlus className={icon} />, onSelect: async () => ui().openAddToPlaylist({ tracks: [], remote: await tracks() }) },
     {
-      label: "Open album",
-      icon: <Disc3 className={icon} />,
-      onSelect: () => navigate(`/remote/${a.provider}/albums/${encodeURIComponent(a.id)}`),
+      label: "Start radio",
+      icon: <Radio className={icon} />,
+      onSelect: async () => void startRadio([], { similar_to: (await tracks()).slice(0, 5).map((t) => ({ title: t.title, artist: t.artist })) }, a.title),
+    },
+    sep,
+    {
+      label: "Go to album",
+      icon: <Album className={icon} />,
+      onSelect: () => navigate(a.library_album_id ? `/albums/${a.library_album_id}` : `/remote/${a.provider}/albums/${encodeURIComponent(a.id)}`),
     },
     ...(a.library_album_id
       ? [{ label: "Show in library", icon: <Library className={icon} />, onSelect: () => navigate(`/albums/${a.library_album_id}`) }]
@@ -395,14 +418,15 @@ export function useMenus() {
     { label: "Download to library", icon: <Download className={icon} />, onSelect: () => void acquire(a.provider, "album", a.id, a.title) },
     { label: "Open source page", icon: <ExternalLink className={icon} />, onSelect: () => window.open(a.url, "_blank", "noopener") },
   ];
+  };
 
   return {
     track: (e: React.MouseEvent, tracks: TrackSummary[], extra?: MenuItem[], opts?: MenuOptions) =>
-      openMenuAt(e, trackItems(tracks, extra, opts), tracks.length === 1 ? tracks[0].title : `${tracks.length} tracks`),
+      openMenuAt(e, trackItems(tracks, extra, opts), tracks.length === 1 ? tracks[0].title : `${tracks.length} songs`),
     album: (e: React.MouseEvent, a: AlbumSummary) => openMenuAt(e, albumItems(a), a.title),
     artist: (e: React.MouseEvent, a: ArtistSummary) => openMenuAt(e, artistItems(a), a.name),
     remote: (e: React.MouseEvent, tracks: RemoteTrack[], onDownload?: () => void, opts?: MenuOptions, extra?: MenuItem[]) =>
-      openMenuAt(e, remoteItems(tracks, onDownload, opts, extra), tracks.length === 1 ? tracks[0].title : `${tracks.length} tracks`),
+      openMenuAt(e, remoteItems(tracks, onDownload, opts, extra), tracks.length === 1 ? tracks[0].title : `${tracks.length} songs`),
     playlist: (e: React.MouseEvent, p: PlaylistSummary) => openMenuAt(e, playlistItems(p), p.name),
     remoteAlbum: (e: React.MouseEvent, a: RemoteAlbum) => openMenuAt(e, remoteAlbumItems(a), a.title),
     /** Arbitrary item list (e.g. queue entries that prepend their own actions). */

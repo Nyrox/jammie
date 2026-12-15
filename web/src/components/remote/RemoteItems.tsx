@@ -181,10 +181,15 @@ export function RemoteTrackRow({
         </Link>
       )}
       <span className="w-12 shrink-0 text-right text-xs text-muted tabular-nums">{formatDuration(t.duration_ms)}</span>
-      <IconButton size="sm" label="Download to library" onClick={download} className="opacity-60 group-hover:opacity-100">
+      <IconButton size="sm" label="Download to library" onClick={download} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100">
         <Download className="size-4" />
       </IconButton>
-      <IconButton size="sm" label="More actions" onClick={(e) => menus.remote(e, [t], download)} className="opacity-60 group-hover:opacity-100">
+      <IconButton
+        size="sm"
+        label="More actions"
+        onClick={(e) => menus.remote(e, [t], download, undefined, recommended ? notInterestedSongItems(t.artist, t.title) : undefined)}
+        className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100"
+      >
         <MoreHorizontal className="size-4" />
       </IconButton>
     </div>

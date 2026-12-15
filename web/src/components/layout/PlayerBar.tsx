@@ -17,7 +17,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { formatDuration } from "@/lib/format";
+import { formatDuration, providerLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { setLoved } from "@/offline/actions";
 import { entryInfo, usePlayer } from "@/stores/player";
@@ -131,7 +131,7 @@ export function WhyThisTrack({ trackKey }: { trackKey: string | null }) {
   if (!rt) return null;
   return (
     <div className="relative" ref={ref}>
-      <IconButton label="Why this track?" active={open} onClick={() => setOpen(!open)}>
+      <IconButton label="Why this song?" active={open} onClick={() => setOpen(!open)}>
         <Sparkles className="size-4" />
       </IconButton>
       {open && (
@@ -196,7 +196,7 @@ export function PlayerBar() {
                 )}
                 <div className="truncate text-xs text-muted">
                   <ArtistLinks artists={track?.artists} fallback={info.artist} />
-                  {entry?.remote && <span className="ml-1.5 text-fuchsia-300">· {entry.remote.provider}</span>}
+                  {entry?.remote && <span className="ml-1.5 text-fuchsia-300">· {providerLabel(entry.remote.provider)}</span>}
                 </div>
               </div>
               {track && (

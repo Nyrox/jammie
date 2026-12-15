@@ -551,7 +551,7 @@ function UrlPreviewBody({ p, url }: { p: ParsedUrlPreview; url: string }) {
             )}
             {libraryPath && (
               <LinkButton to={libraryPath} variant="ghost">
-                Open in library
+                Show in library
               </LinkButton>
             )}
           </div>

@@ -258,7 +258,7 @@ export function GenrePage() {
         )}
         <div className="mt-4 flex flex-wrap gap-2">
           <Button variant="primary" icon={<Radio className="size-4" />} onClick={() => void startRadio([{ kind: "genre", id: d.genre.id }], {}, d.genre.name)}>
-            Genre radio
+            Start radio
           </Button>
           <LinkButton to={`/albums?q=${encodeURIComponent(`genre:${quoteValue(d.genre.name)}`)}`} icon={<Disc3 className="size-4" />}>
             All albums
@@ -295,7 +295,7 @@ export function GenrePage() {
       )}
 
       {d.top_tracks.length > 0 && (
-        <Section title="Top tracks">
+        <Section title="Top songs">
           <TrackList tracks={d.top_tracks.slice(0, 10)} context={{ kind: "genre", id: d.genre.id }} />
         </Section>
       )}

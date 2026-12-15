@@ -14,6 +14,7 @@ import { History, Play, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import type { QueueEntry, TrackSummary } from "@/api/types";
 import { formatDuration, formatLongDuration } from "@/lib/format";
+import { providerLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { entryInfo, usePlayer } from "@/stores/player";
 import { useRadio } from "@/stores/radio";
@@ -93,7 +94,7 @@ function QueueRow({
           </span>
           <span className="block truncate text-xs text-muted">
             <ArtistLinks artists={track?.artists} fallback={info.artist} />
-            {entry.remote && <span className="text-fuchsia-300"> · {entry.remote.provider}</span>}
+            {entry.remote && <span className="text-fuchsia-300"> · {providerLabel(entry.remote.provider)}</span>}
           </span>
         </span>
         {current ? (
@@ -109,7 +110,7 @@ function QueueRow({
           </span>
         )}
         {reason && (
-          <IconButton size="sm" label="Why this track?" active={why} aria-expanded={why} onClick={() => setWhy(!why)}>
+          <IconButton size="sm" label="Why this song?" active={why} aria-expanded={why} onClick={() => setWhy(!why)}>
             <Sparkles className="size-3.5" />
           </IconButton>
         )}

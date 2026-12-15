@@ -129,11 +129,11 @@ export function RemoteAlbumPage() {
           title={`Downloads from ${providerLabel(downloadFrom.provider)}`}
           onClick={() => void acquire(downloadFrom.provider, "album", downloadFrom.id, downloadFrom.title)}
         >
-          Download album
+          Download to library
         </Button>
         {inLibrary && (
           <LinkButton to={`/albums/${inLibrary}`} size="lg" variant="ghost" icon={<Library className="size-4" />}>
-            In your library
+            Show in library
           </LinkButton>
         )}
         <LinkButton href={a.url} size="lg" variant="ghost" icon={<ExternalLink className="size-4" />}>
@@ -244,7 +244,7 @@ export function RemoteArtistPage() {
 export function OnlineTopTracks({ m }: { m: MergedArtist }) {
   if (m.tracks.length === 0) return null;
   return (
-    <Section title="Top tracks">
+    <Section title="Top songs">
       {m.tracks.slice(0, 10).map((g, i) => (
         <RemoteTrackRow key={g.key} t={g.primary} index={i} list={m.playable} sources={g.all} />
       ))}

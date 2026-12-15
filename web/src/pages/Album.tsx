@@ -151,9 +151,9 @@ function AlbumView({ d, offline }: { d: AlbumDetail; offline: boolean }) {
         { label: "Identify (MusicBrainz)…", icon: <ScanSearch className="size-4" />, disabled: offline, onSelect: () => setDialog("identify") },
         { label: "Change cover…", icon: <ImageIcon className="size-4" />, disabled: offline, onSelect: () => setDialog("cover") },
         { label: "Refresh metadata", icon: <RefreshCw className="size-4" />, disabled: offline, onSelect: () => void enrich() },
-        { label: "Merge other albums into this…", icon: <GitMerge className="size-4" />, disabled: offline, onSelect: () => setDialog("merge") },
+        { label: "Merge duplicates into this…", icon: <GitMerge className="size-4" />, disabled: offline, onSelect: () => setDialog("merge") },
         { separator: true },
-        { label: "Find this album online…", icon: <Search className="size-4" />, disabled: offline, onSelect: () => setDialog("find") },
+        { label: "Find online…", icon: <Search className="size-4" />, disabled: offline, onSelect: () => setDialog("find") },
         { label: "Download as zip", icon: <FileArchive className="size-4" />, disabled: offline, onSelect: () => window.open(albumZipUrl(a.id), "_blank") },
         { separator: true },
         { label: "Delete album…", icon: <Trash2 className="size-4" />, danger: true, disabled: offline, onSelect: () => setDialog("delete") },
@@ -239,7 +239,7 @@ function AlbumView({ d, offline }: { d: AlbumDetail; offline: boolean }) {
           <Radio className="size-5" />
         </IconButton>
         <IconButton
-          label={pinned ? `Downloaded (${downloadedCount}/${tracks.length}) — remove` : "Download for offline"}
+          label={pinned ? `Remove download (${downloadedCount}/${tracks.length} downloaded)` : "Download for offline"}
           size="lg"
           active={pinned}
           onClick={() => void (pinned ? unpin("album", a.id) : pin("album", a.id))}
@@ -278,7 +278,7 @@ function AlbumView({ d, offline }: { d: AlbumDetail; offline: boolean }) {
           />
         </div>
       ))}
-      {tracks.length === 0 && <Empty title="No tracks">This album has no playable tracks.</Empty>}
+      {tracks.length === 0 && <Empty title="No songs" />}
 
       {d.missing_tracks.length > 0 && !offline && (
         <Section

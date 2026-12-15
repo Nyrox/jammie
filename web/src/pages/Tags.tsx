@@ -153,11 +153,11 @@ export function TagPage() {
         <div className="mt-4 flex flex-wrap gap-2">
           {d.tracks.length > 0 && (
             <Button variant="primary" icon={<Play className="size-4 fill-current" />} onClick={() => usePlayer.getState().playTracks(d.tracks, 0, { kind: "tag", id: d.tag.id })}>
-              Play tracks
+              Play
             </Button>
           )}
           <Button icon={<Radio className="size-4" />} onClick={() => void startRadio([{ kind: "tag", id: d.tag.id }], {}, d.tag.name)}>
-            Tag radio
+            Start radio
           </Button>
           <Button variant="ghost" icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>
             Edit
@@ -186,7 +186,7 @@ export function TagPage() {
         </Section>
       )}
       {d.tracks.length > 0 && (
-        <Section title="Tracks">
+        <Section title="Songs">
           <TrackList tracks={d.tracks} context={{ kind: "tag", id: d.tag.id }} />
         </Section>
       )}

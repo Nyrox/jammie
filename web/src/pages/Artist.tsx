@@ -157,7 +157,7 @@ function ArtistView({ d }: { d: ArtistDetail }) {
         <Button size="lg" icon={<Shuffle className="size-4" />} onClick={() => void playArtist(a.id, "now", true)}>
           Shuffle
         </Button>
-        <IconButton size="lg" label="Start artist radio" onClick={() => void startRadio([{ kind: "artist", id: a.id }], {}, a.name)}>
+        <IconButton size="lg" label="Start radio" onClick={() => void startRadio([{ kind: "artist", id: a.id }], {}, a.name)}>
           <Radio className="size-5" />
         </IconButton>
         <IconButton size="lg" label={pinned ? "Remove download" : "Download for offline"} active={pinned} onClick={() => void (pinned ? unpin("artist", a.id) : pin("artist", a.id))}>
@@ -178,10 +178,10 @@ function ArtistView({ d }: { d: ArtistDetail }) {
                   onSelect: async () => useUi.getState().openAddToPlaylist({ tracks: await artistTrackList(a.id), remote: [] }),
                 },
                 { separator: true },
-                { label: "Edit artist…", icon: <Pencil className="size-4" />, onSelect: () => useUi.getState().openEdit({ kind: "artist", id: a.id }) },
-                { label: "Refresh artist info", icon: <RefreshCw className="size-4" />, onSelect: () => void enrich() },
+                { label: "Edit metadata…", icon: <Pencil className="size-4" />, onSelect: () => useUi.getState().openEdit({ kind: "artist", id: a.id }) },
+                { label: "Refresh metadata", icon: <RefreshCw className="size-4" />, onSelect: () => void enrich() },
                 { label: "Merge duplicates into this…", icon: <GitMerge className="size-4" />, onSelect: () => setMerge(true) },
-                { label: "Search online", icon: <Search className="size-4" />, onSelect: () => navigate(`/search?tab=remote&q=${encodeURIComponent(a.name)}`) },
+                { label: "Find online", icon: <Search className="size-4" />, onSelect: () => navigate(`/search?tab=remote&q=${encodeURIComponent(a.name)}`) },
               ],
               a.name,
             )

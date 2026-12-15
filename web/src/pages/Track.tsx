@@ -78,10 +78,10 @@ function TrackView({ d }: { d: TrackDetail }) {
         { label: "Add to playlist…", icon: <ListPlus className="size-4" />, onSelect: () => useUi.getState().openAddToPlaylist({ tracks: [t], remote: [] }) },
         { separator: true },
         { label: "Edit metadata…", icon: <Pencil className="size-4" />, onSelect: () => useUi.getState().openEdit({ kind: "track", id: t.id }) },
-        { label: "Find other sources…", icon: <Search className="size-4" />, onSelect: () => setDialog("find") },
+        { label: "Find online…", icon: <Search className="size-4" />, onSelect: () => setDialog("find") },
         { label: "Merge duplicates into this…", icon: <GitMerge className="size-4" />, onSelect: () => setDialog("merge") },
         { separator: true },
-        { label: "Delete track…", danger: true, icon: <Trash2 className="size-4" />, onSelect: () => setDialog("delete") },
+        { label: "Delete from library…", danger: true, icon: <Trash2 className="size-4" />, onSelect: () => setDialog("delete") },
       ],
       t.title,
     );
@@ -127,7 +127,7 @@ function TrackView({ d }: { d: TrackDetail }) {
           Play
         </Button>
         <Button size="lg" icon={<ListEnd className="size-4" />} onClick={() => playList([t], "end", null)}>
-          Queue
+          Add to queue
         </Button>
         <IconButton size="lg" label="Start radio" onClick={() => void startRadio([{ kind: "track", id: t.id }], {}, t.title)}>
           <Radio className="size-5" />

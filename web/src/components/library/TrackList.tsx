@@ -67,7 +67,7 @@ export function TrackList({
   onEndReached,
   extraMenu,
   onPlay,
-  emptyText = "No tracks",
+  emptyText = "No songs",
 }: TrackListProps) {
   const menus = useMenus();
   const { cur, playing } = useIsCurrent();
@@ -381,7 +381,7 @@ const TrackRow = memo(function TrackRow({
           onMenu(e, t);
         }}
         className={cn(
-          "shrink-0 rounded p-1 text-muted opacity-0 group-hover:opacity-100 hover:bg-white/10 hover:text-white focus-visible:opacity-100",
+          "shrink-0 rounded p-1 text-muted opacity-0 group-hover:opacity-100 hover:bg-white/10 hover:text-white focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100",
           selected && "opacity-100",
         )}
       >

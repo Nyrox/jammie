@@ -6,6 +6,7 @@ import { api } from "@/api/endpoints";
 import { qk } from "@/api/queryClient";
 import { artUrl, remoteArtUrl } from "@/api/urls";
 import { accentFrom } from "@/lib/color";
+import { providerLabel } from "@/lib/format";
 import { startRadio } from "@/lib/playback";
 import { setLoved, setRating } from "@/offline/actions";
 import { entryInfo, usePlayer } from "@/stores/player";
@@ -147,7 +148,7 @@ export function NowPlaying() {
               { value: "info", label: "Details" },
               { value: "lyrics", label: "Lyrics" },
               { value: "queue", label: <span className="inline-flex items-center gap-1"><ListMusic className="size-3.5" />Queue</span> },
-              ...(reason ? [{ value: "why" as const, label: "Why this track" }] : []),
+              ...(reason ? [{ value: "why" as const, label: "Why this song?" }] : []),
             ]}
           />
           <div className="mt-4 min-h-0 flex-1 overflow-y-auto">
@@ -191,7 +192,7 @@ export function NowPlaying() {
                 )}
                 {entry?.remote && (
                   <p className="text-muted">
-                    Streaming from {entry.remote.provider}.{" "}
+                    Streaming from {providerLabel(entry.remote.provider)}.{" "}
                     <a href={entry.remote.url} target="_blank" rel="noreferrer" className="text-accent hover:underline">
                       Open source page
                     </a>

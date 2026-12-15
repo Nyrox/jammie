@@ -181,7 +181,7 @@ function PlaylistView({ d }: { d: PlaylistDetail }) {
             Regenerate
           </Button>
         )}
-        <IconButton size="lg" label="Start radio from playlist" disabled={offline} onClick={() => void startRadio([{ kind: "playlist", id: p.id }], {}, p.name)}>
+        <IconButton size="lg" label="Start radio" disabled={offline} onClick={() => void startRadio([{ kind: "playlist", id: p.id }], {}, p.name)}>
           <Radio className="size-5" />
         </IconButton>
         <IconButton size="lg" label={pinned ? "Remove download" : "Download for offline"} active={pinned} onClick={() => void (pinned ? unpin("playlist", p.id) : pin("playlist", p.id))}>

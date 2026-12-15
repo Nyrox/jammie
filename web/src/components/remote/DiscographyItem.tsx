@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { Ban, Check, Download, EyeOff, ListChecks, Search } from "lucide-react";
+import { Ban, Check, Download, ListChecks, Search } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
@@ -138,8 +138,8 @@ export function DiscographyItem({
             </Button>
           )}
           {!e.dismissed && (
-            <IconButton size="sm" label="Dismiss (hide from missing)" onClick={() => void dismiss()}>
-              <EyeOff className="size-3.5" />
+            <IconButton size="sm" label="Don't recommend this again" onClick={() => void dismiss()}>
+              <Ban className="size-3.5" />
             </IconButton>
           )}
         </div>

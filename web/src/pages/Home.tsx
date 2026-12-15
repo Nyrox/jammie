@@ -81,7 +81,7 @@ function OnlineHome() {
       )}
 
       {h.mixes.length > 0 && (
-        <Section title="Made for you">
+        <Section title="Your mixes">
           <Shelf>
             {h.mixes.map((m) => (
               <ShelfItem key={m.id}>

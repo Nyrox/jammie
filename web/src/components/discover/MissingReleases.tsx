@@ -67,7 +67,7 @@ export function MissingSection() {
           setRows(4);
         }}
         tabs={[
-          { value: "tracks", label: "Tracks", count: nSongs },
+          { value: "tracks", label: "Songs", count: nSongs },
           { value: "albums", label: "Albums", count: r?.releases.length ?? 0 },
         ]}
       />
