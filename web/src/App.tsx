@@ -23,7 +23,6 @@ import { PlaylistsPage } from "@/pages/Playlists";
 import { PlaylistPage } from "@/pages/Playlist";
 import { SearchPage } from "@/pages/Search";
 import { RemoteAlbumPage, RemoteArtistPage } from "@/pages/Remote";
-import { RadioPage } from "@/pages/Radio";
 import { DiscoverPage } from "@/pages/Discover";
 import { StatsPage } from "@/pages/Stats";
 import { HistoryPage } from "@/pages/History";
@@ -76,7 +75,6 @@ function AuthedApp() {
         <Route index element={<HomePage />} />
         <Route path="search" element={<SearchPage />} />
         <Route path="discover" element={<DiscoverPage />} />
-        <Route path="radio" element={<RadioPage />} />
         <Route path="artists" element={<ArtistsPage />} />
         <Route path="artists/:id" element={<ArtistPage />} />
         <Route path="albums" element={<AlbumsPage />} />

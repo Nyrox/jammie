@@ -59,7 +59,6 @@ interface UiStore {
   tagEditor: TagTarget | null;
   edit: EditTarget | null;
   confirm: ConfirmRequest | null;
-  radioSeed: { kind: "artist" | "album" | "track" | "genre" | "tag" | "playlist"; id: string; label: string } | null;
   albumView: "grid" | "list";
   /** Albums page: include singles (hidden by default; artist pages always show them). */
   albumSingles: boolean;
@@ -99,7 +98,6 @@ export const useUi = create<UiStore>()(
       tagEditor: null,
       edit: null,
       confirm: null,
-      radioSeed: null,
       albumView: "grid",
       albumSingles: false,
       listSorts: {},

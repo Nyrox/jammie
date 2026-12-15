@@ -13,7 +13,6 @@ import {
   ListMusic,
   Mic2,
   Music,
-  Radio,
   ScanSearch,
   Search,
   Settings,
@@ -82,7 +81,6 @@ export function Sidebar() {
       <Item to="/" end icon={<Home />} label="Home" />
       <Item to="/search" icon={<Search />} label="Search" />
       <Item to="/discover" icon={<Compass />} label="Discover" />
-      <Item to="/radio" icon={<Radio />} label="Radio" />
       <Heading>Library</Heading>
       <Item to="/artists" icon={<Mic2 />} label="Artists" />
       <Item to="/albums" icon={<Disc3 />} label="Albums" />

@@ -275,7 +275,6 @@ describe("app smoke", () => {
     "/tags",
     "/playlists",
     "/playlists/p1",
-    "/radio",
     "/discover",
     "/stats",
     "/history",
