@@ -39,6 +39,7 @@ import { useDownloads } from "@/stores/downloads";
 import { confirmAction, useUi, type MenuItem } from "@/stores/ui";
 import { openMenuAt } from "@/components/ui/ContextMenu";
 import { acquire } from "@/components/remote/acquire";
+import { openAlbumByName, openArtistByName } from "@/components/remote/RemoteItems";
 
 const sep: MenuItem = { separator: true };
 const icon = "size-4";
@@ -46,7 +47,7 @@ const icon = "size-4";
 function confirmDelete(title: string, what: string): Promise<boolean> {
   return confirmAction({
     title,
-    message: `${what} is removed from the library. Stored files that no other track uses are deleted too.`,
+    message: `${what} will be removed from the library. Stored files that no other track uses are deleted too.`,
     confirmLabel: "Delete",
     danger: true,
   });
@@ -138,16 +139,35 @@ export function useMenus() {
         },
       );
     } else {
+      // The same actions as for one track, applied to the whole selection.
+      const n = tracks.length;
+      const allLoved = tracks.every((t) => t.loved);
+      const allPinned = tracks.every((t) => isPinned("track", t.id));
       items.push(
+        allLoved
+          ? { label: `Unlove ${n} tracks`, icon: <HeartOff className={icon} />, onSelect: () => tracks.forEach((t) => void setLoved("track", t.id, false)) }
+          : { label: `Love ${n} tracks`, icon: <Heart className={icon} />, onSelect: () => tracks.forEach((t) => !t.loved && void setLoved("track", t.id, true)) },
+        allPinned
+          ? { label: "Remove downloads", icon: <CloudDownload className={icon} />, onSelect: () => tracks.forEach((t) => void unpin("track", t.id)) }
+          : { label: "Download for offline", icon: <Download className={icon} />, onSelect: () => tracks.forEach((t) => void pin("track", t.id)) },
         {
-          label: "Download for offline",
-          icon: <Download className={icon} />,
-          onSelect: () => tracks.forEach((t) => void pin("track", t.id)),
-        },
-        {
-          label: `Edit ${tracks.length} tracks…`,
+          label: `Edit ${n} tracks…`,
           icon: <Pencil className={icon} />,
           onSelect: () => ui().openEdit({ kind: "tracks", tracks }),
+        },
+        sep,
+        {
+          label: `Delete ${n} tracks from library…`,
+          danger: true,
+          icon: <Trash2 className={icon} />,
+          onSelect: async () => {
+            if (!(await confirmDelete(`Delete ${n} tracks?`, `${n} tracks`))) return;
+            const results = await Promise.allSettled(tracks.map((t) => api.tracks.remove(t.id, true)));
+            invalidateEntities(["track", "album"]);
+            const failed = results.filter((r) => r.status === "rejected").length;
+            if (failed) toast.error(`${n - failed} deleted, ${failed} failed`);
+            else toast.success(`${n} tracks deleted`);
+          },
         },
       );
     }
@@ -283,14 +303,24 @@ export function useMenus() {
       ...(single?.library_track_id
         ? [{ label: "Show in library", icon: <Library className={icon} />, onSelect: () => navigate(`/tracks/${single.library_track_id}`) }]
         : []),
-      ...(single?.album_id
+      ...(single && (single.album_id || single.album)
         ? [
             {
               label: "Go to album",
               icon: <Disc3 className={icon} />,
-              onSelect: () => navigate(`/remote/${single.provider}/albums/${encodeURIComponent(single.album_id!)}`),
+              onSelect: () =>
+                single.album
+                  ? void openAlbumByName(single.artist, single.album, navigate)
+                  : navigate(`/remote/${single.provider}/albums/${encodeURIComponent(single.album_id!)}`),
             },
           ]
+        : []),
+      ...(single
+        ? (single.artists.length ? single.artists : [single.artist]).slice(0, 3).map((name) => ({
+            label: `Go to ${name}`,
+            icon: <User className={icon} />,
+            onSelect: () => void openArtistByName(single.provider, name, navigate),
+          }))
         : []),
       ...(single
         ? [

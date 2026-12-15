@@ -42,6 +42,26 @@ export async function openArtistByName(provider: RemoteProvider | undefined, nam
   navigate(`/search?q=${encodeURIComponent(name)}`);
 }
 
+/**
+ * Open an album known by artist and title: the library's if it has it, else the album online
+ * (merged across providers), else a search.
+ */
+export async function openAlbumByName(artist: string, album: string, navigate: (to: string) => void): Promise<void> {
+  const [ak, tk] = [artistKey(artist), artistKey(album)];
+  try {
+    const lib = await api.search.suggest(`${artist} ${album}`, 8);
+    const hit = lib.find((s) => s.kind === "album" && artistKey(s.label) === tk && artistKey(s.sublabel ?? "") === ak);
+    if (hit) return navigate(`/albums/${hit.id}`);
+    const res = await api.remote.search({ q: `${artist} ${album}`, kinds: "album", limit: 8 });
+    const all = res.results.flatMap((r) => r.albums);
+    const a = all.find((x) => artistKey(x.title) === tk && artistKey(x.artist) === ak) ?? all.find((x) => artistKey(x.title) === tk);
+    if (a) return navigate(a.library_album_id ? `/albums/${a.library_album_id}` : remoteAlbumPath(a));
+  } catch {
+    // Fall through to a search.
+  }
+  navigate(`/search?tab=remote&q=${encodeURIComponent(`${artist} ${album}`)}`);
+}
+
 /** A remote track's artists, each opening that artist (see {@link openArtistByName}). */
 export function RemoteArtistLinks({ t }: { t: RemoteTrack }) {
   const navigate = useNavigate();
