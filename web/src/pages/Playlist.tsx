@@ -23,6 +23,7 @@ import {
   Pencil,
   Pin,
   PinOff,
+  Plus,
   Play,
   Radio,
   RefreshCw,
@@ -35,14 +36,14 @@ import { toast } from "sonner";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { qk } from "@/api/queryClient";
-import type { PlaylistDetail, PlaylistItem, QueueEntry, TrackSort, TrackSummary } from "@/api/types";
+import type { PlaylistDetail, PlaylistItem, QueueEntry, RadioTrack, TrackSort, TrackSummary } from "@/api/types";
 import { formatDuration, formatLongDuration, plural, relativeTime } from "@/lib/format";
 import { playPlaylist, startRadio } from "@/lib/playback";
 import { cn } from "@/lib/utils";
 import { useOffline } from "@/stores/net";
 import { entryFromRemote, entryFromTrack, usePlayer } from "@/stores/player";
 import { useDownloads } from "@/stores/downloads";
-import { deletePlaylist, movePlaylistItems, removeFromPlaylist, updatePlaylist } from "@/offline/actions";
+import { addToPlaylist, deletePlaylist, movePlaylistItems, removeFromPlaylist, updatePlaylist } from "@/offline/actions";
 import { pin, unpin } from "@/offline/downloads";
 import { offlinePlaylist } from "@/offline/library";
 import { useLiveQuery } from "@/components/layout/useLiveQuery";
@@ -59,7 +60,7 @@ import { openMenuAt } from "@/components/ui/ContextMenu";
 import { Button, IconButton } from "@/components/ui/Button";
 import { ConfirmDialog, Dialog } from "@/components/ui/Dialog";
 import { Field, Select, TextArea, TextInput } from "@/components/ui/Inputs";
-import { Cover, Empty, ErrorState, Loading } from "@/components/ui/Misc";
+import { Cover, Empty, ErrorState, Loading, Section } from "@/components/ui/Misc";
 
 export function PlaylistPage() {
   const { id = "" } = useParams();
@@ -223,9 +224,7 @@ function PlaylistView({ d }: { d: PlaylistDetail }) {
       {p.kind === "smart" && !offline && <SmartEditor d={d} />}
 
       {items.length === 0 ? (
-        <Empty title="This playlist is empty">
-          {manual ? "Add tracks from any context menu (“Add to playlist…”) or save your queue here." : "No tracks match yet."}
-        </Empty>
+        <Empty title="This playlist is empty" />
       ) : manual ? (
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
           <SortableContext items={items.map((i) => i.id)} strategy={verticalListSortingStrategy}>
@@ -243,6 +242,8 @@ function PlaylistView({ d }: { d: PlaylistDetail }) {
           ))}
         </ol>
       )}
+
+      {manual && !offline && <PlaylistSuggestions d={d} items={items} />}
 
       {dialog === "edit" && <EditPlaylistDialog d={d} onClose={() => setDialog(null)} />}
       <ConfirmDialog
@@ -363,6 +364,108 @@ const SMART_SORTS: { value: TrackSort | ""; label: string }[] = [
   { value: "artist", label: "Artist" },
   { value: "random", label: "Random" },
 ];
+
+const songKey = (title: string, artist: string) => `${title}|${artist}`.toLowerCase().replace(/[^\p{L}\p{N}|]+/gu, "");
+
+/** Songs that fit the playlist (from the library and online), each added with one click. */
+function PlaylistSuggestions({ d, items }: { d: PlaylistDetail; items: PlaylistItem[] }) {
+  const p = d.playlist;
+  const [round, setRound] = useState(0);
+  const [added, setAdded] = useState<Set<string>>(new Set());
+  const songs = useMemo(
+    () => items.map((it) => (it.track ? { title: it.track.title, artist: it.track.artists[0]?.name ?? it.track.artist_credit } : it.remote ? { title: it.remote.title, artist: it.remote.artist } : null)).filter((x): x is { title: string; artist: string } => !!x),
+    [items],
+  );
+  const q = useQuery({
+    queryKey: ["playlist-suggestions", p.id, round, items.length > 0],
+    enabled: items.length > 0,
+    staleTime: 30 * 60_000,
+    queryFn: async () => {
+      // A different handful of the playlist's songs each round.
+      const pick = [...songs].sort(() => Math.random() - 0.5).slice(0, 5);
+      const res = await api.radio.generate({
+        seeds: [{ kind: "playlist", id: p.id }],
+        similar_to: pick,
+        size: 20,
+        discovery: 0.5,
+        avoid_recent_hours: 0,
+        exclude_track_ids: items.flatMap((it) => (it.track ? [it.track.id] : [])),
+        random_seed: Date.now(),
+      });
+      return res.tracks;
+    },
+  });
+  const have = useMemo(() => new Set(songs.map((x) => songKey(x.title, x.artist))), [songs]);
+  const list = (q.data ?? []).filter((t) => {
+    const title = t.track?.title ?? t.remote?.title ?? "";
+    const artist = t.track?.artists[0]?.name ?? t.track?.artist_credit ?? t.remote?.artist ?? "";
+    return !have.has(songKey(title, artist)) && !added.has(t.track?.id ?? `${t.remote?.provider}:${t.remote?.id}`);
+  });
+  if (items.length === 0) return null;
+  const add = async (t: RadioTrack) => {
+    const key = t.track?.id ?? `${t.remote?.provider}:${t.remote?.id}`;
+    setAdded((cur) => new Set(cur).add(key));
+    try {
+      await addToPlaylist(p.id, t.track ? [t.track] : [], t.remote ? [t.remote] : []);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  };
+  return (
+    <Section
+      title="Suggested songs"
+      className="mt-10"
+      action={
+        <IconButton label="Other suggestions" onClick={() => setRound((r) => r + 1)} disabled={q.isFetching}>
+          <RefreshCw className={cn("size-4", q.isFetching && "animate-spin")} />
+        </IconButton>
+      }
+    >
+      {q.isPending ? (
+        <Loading />
+      ) : list.length === 0 ? (
+        <p className="text-sm text-muted">No suggestions right now.</p>
+      ) : (
+        <ul>
+          {list.slice(0, 10).map((t) => {
+            const lib = t.track;
+            const rem = t.remote;
+            const title = lib?.title ?? rem?.title ?? "";
+            const play = () => (lib ? usePlayer.getState().playTracks([lib], 0, null) : rem && usePlayer.getState().playRemote([rem], 0, null));
+            return (
+              <li key={lib?.id ?? `${rem?.provider}:${rem?.id}`} className="group flex items-center gap-3 rounded-md px-2 py-1.5 hover:bg-white/5" onDoubleClick={play}>
+                <div className="relative shrink-0">
+                  <Cover hash={lib?.cover} url={rem?.artwork_url} alt={title} size={64} className="size-10" rounded="rounded" />
+                  <button
+                    type="button"
+                    aria-label={`Play ${title}`}
+                    onClick={play}
+                    className="absolute inset-0 flex items-center justify-center rounded bg-black/55 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100"
+                  >
+                    <Play className="size-4 fill-white" />
+                  </button>
+                </div>
+                <span className="min-w-0 flex-1">
+                  <span dir="auto" className="block truncate text-sm">
+                    {title}
+                  </span>
+                  <span className="block truncate text-xs text-muted">
+                    {lib ? <ArtistLinks artists={lib.artists} fallback={lib.artist_credit} /> : rem?.artist}
+                    {rem && <ProviderBadge provider={rem.provider} className="ml-2" />}
+                  </span>
+                </span>
+                <span className="hidden text-xs text-muted tabular-nums sm:block">{formatDuration(lib?.duration_ms ?? rem?.duration_ms ?? null)}</span>
+                <Button size="sm" variant="ghost" icon={<Plus className="size-4" />} onClick={() => void add(t)}>
+                  Add
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Section>
+  );
+}
 
 function SmartEditor({ d }: { d: PlaylistDetail }) {
   const qc = useQueryClient();
