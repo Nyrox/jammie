@@ -24,7 +24,7 @@ use crate::sync::sessions::Sessions;
 pub fn init_tracing(cfg: &Config) {
     let filter = EnvFilter::try_from_env("JAMMIE_LOG")
         .or_else(|_| EnvFilter::try_from_default_env())
-        .unwrap_or_else(|_| EnvFilter::new("info,tower_http=warn,hyper=warn,reqwest=warn"));
+        .unwrap_or_else(|_| EnvFilter::new("info,tower_http=warn,hyper=warn,reqwest=warn,discord_rich_presence=error"));
     let b = tracing_subscriber::fmt().with_env_filter(filter).with_target(false);
     if cfg.log_json {
         b.json().init();

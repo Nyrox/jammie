@@ -7,7 +7,7 @@ import { Field, TextInput } from "@/components/ui/Inputs";
 
 export function ServerSetup({ onCancel }: { onCancel?: () => void }) {
   const current = serverOrigin();
-  const [address, setAddress] = useState(current ? current.replace(/^https?:\/\//, "") : "jammie.pema.dev");
+  const [address, setAddress] = useState(current ? current.replace(/^https?:\/\//, "") : "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

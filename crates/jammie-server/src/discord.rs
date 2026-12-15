@@ -163,6 +163,7 @@ fn worker(rx: Receiver<Option<Shown>>) {
     let mut client: Option<(String, DiscordIpcClient)> = None;
     let mut want: Option<Shown> = None;
     let mut shown: Option<Shown> = None;
+    let mut warned = false;
     loop {
         // Retry now and then while Discord isn't running.
         match rx.recv_timeout(Duration::from_secs(20)) {
@@ -193,9 +194,14 @@ fn worker(rx: Receiver<Option<Shown>>) {
             }
             let mut c = DiscordIpcClient::new(&w.app_id);
             if let Err(e) = c.connect() {
-                tracing::warn!(error = %e, "discord: not connected (is the Discord app running?)");
+                // Said once per outage: a server without Discord nearby retries every 20 s.
+                if !warned {
+                    tracing::warn!(error = %e, "discord: not connected (is the Discord app running on this computer?)");
+                    warned = true;
+                }
                 continue; // Discord isn't running; try again later.
             }
+            warned = false;
             tracing::info!("discord: connected");
             client = Some((w.app_id.clone(), c));
         }
