@@ -8,7 +8,7 @@ import { errorMessage } from "@/api/client";
 import { qk } from "@/api/queryClient";
 import type { RadioPreset, RadioRequest, RadioResponse, RadioTrack, RadioWeights, Seed, SeedKind, Suggestion } from "@/api/types";
 import { formatDuration } from "@/lib/format";
-import { playRadioResponse } from "@/lib/playback";
+import { playRadioResponse, startRadio } from "@/lib/playback";
 import { cn } from "@/lib/utils";
 import { useRadio } from "@/stores/radio";
 import { useUi } from "@/stores/ui";
@@ -250,15 +250,122 @@ export function RadioPage() {
 
         <div className="min-w-0">
           {!shown ? (
-            <Empty icon={<RadioIcon className="size-10" />} title="No radio yet">
-              Every track comes with a score breakdown: genre match, similar artists, co-listening, your ratings, freshness and more.
-            </Empty>
+            <QuickStart
+              seeds={seeds}
+              onToggle={(s) =>
+                setSeeds((cur) => (cur.some((x) => x.kind === s.kind && x.id === s.id) ? cur.filter((x) => !(x.kind === s.kind && x.id === s.id)) : [...cur, s]))
+              }
+            />
           ) : (
             <RadioResult res={shown} onSave={result ? () => void save() : undefined} />
           )}
         </div>
       </div>
     </div>
+  );
+}
+
+/** Before the first radio: one-click seeds from what you play. Click to add as a seed, or play
+ *  to start that radio right away. */
+function QuickStart({ seeds, onToggle }: { seeds: SeedChip[]; onToggle: (s: SeedChip) => void }) {
+  const artists = useQuery({ queryKey: ["radio-quick", "artists"], queryFn: () => api.stats.topArtists({ range: "quarter", limit: 12 }), staleTime: 10 * 60_000 });
+  const tracks = useQuery({ queryKey: ["radio-quick", "tracks"], queryFn: () => api.stats.topTracks({ range: "month", limit: 8 }), staleTime: 10 * 60_000 });
+  const genres = useQuery({ queryKey: qk.genres, queryFn: api.genres.list, staleTime: 10 * 60_000 });
+  const on = (kind: SeedKind, id: string) => seeds.some((x) => x.kind === kind && x.id === id);
+  const topGenres = useMemo(() => [...(genres.data ?? [])].sort((a, b) => b.track_count - a.track_count).slice(0, 16), [genres.data]);
+  const play = (s: SeedChip) => void startRadio([{ kind: s.kind, id: s.id }], {}, s.label);
+  return (
+    <div className="space-y-8">
+      {(artists.data?.length ?? 0) > 0 && (
+        <section>
+          <h2 className="mb-3 text-sm font-semibold text-muted uppercase">Your artists</h2>
+          <div className="grid grid-cols-3 gap-4 sm:grid-cols-4 lg:grid-cols-6">
+            {artists.data!.map(({ artist: a }) => {
+              const seed: SeedChip = { kind: "artist", id: a.id, label: a.name };
+              return (
+                <div key={a.id} className="group relative min-w-0 text-center">
+                  <button type="button" aria-pressed={on("artist", a.id)} onClick={() => onToggle(seed)} className="block w-full">
+                    <ArtistImage
+                      hash={a.image}
+                      name={a.name}
+                      className={cn("w-full transition group-hover:brightness-75", on("artist", a.id) && "ring-2 ring-accent ring-offset-2 ring-offset-surface-0")}
+                    />
+                    <div dir="auto" className={cn("mt-2 truncate text-sm font-semibold", on("artist", a.id) && "text-accent")}>
+                      {a.name}
+                    </div>
+                  </button>
+                  <PlayOverlay label={`${a.name} radio`} onClick={() => play(seed)} />
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+      {topGenres.length > 0 && (
+        <section>
+          <h2 className="mb-3 text-sm font-semibold text-muted uppercase">Genres</h2>
+          <div className="flex flex-wrap gap-2">
+            {topGenres.map((g) => (
+              <button
+                key={g.id}
+                type="button"
+                aria-pressed={on("genre", g.id)}
+                onClick={() => onToggle({ kind: "genre", id: g.id, label: g.name })}
+                className={cn(
+                  "rounded-full border px-3.5 py-1.5 text-sm transition",
+                  on("genre", g.id) ? "border-accent bg-accent/15 text-accent" : "border-white/10 bg-white/5 hover:bg-white/10",
+                )}
+              >
+                {g.name}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+      {(tracks.data?.length ?? 0) > 0 && (
+        <section>
+          <h2 className="mb-3 text-sm font-semibold text-muted uppercase">Songs on repeat</h2>
+          <div className="grid gap-1 sm:grid-cols-2">
+            {tracks.data!.map(({ track: t }) => {
+              const seed: SeedChip = { kind: "track", id: t.id, label: t.title };
+              return (
+                <div key={t.id} className={cn("group relative flex items-center gap-3 rounded-md p-1.5 hover:bg-white/5", on("track", t.id) && "bg-accent/10")}>
+                  <button type="button" aria-pressed={on("track", t.id)} onClick={() => onToggle(seed)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+                    <Cover hash={t.cover} alt={t.album_title} size={64} className="size-10 shrink-0" rounded="rounded" />
+                    <span className="min-w-0">
+                      <span dir="auto" className={cn("block truncate text-sm", on("track", t.id) && "text-accent")}>
+                        {t.title}
+                      </span>
+                      <span className="block truncate text-xs text-muted">{t.artist_credit}</span>
+                    </span>
+                  </button>
+                  <IconButton size="sm" label={`${t.title} radio`} onClick={() => play(seed)} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100">
+                    <Play className="size-3.5 fill-current" />
+                  </IconButton>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+      {!artists.data?.length && !tracks.data?.length && !topGenres.length && (
+        <Empty icon={<RadioIcon className="size-10" />} title="No radio yet" />
+      )}
+    </div>
+  );
+}
+
+function PlayOverlay({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className="absolute top-[calc(50%-1.75rem)] left-1/2 flex size-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-accent text-accent-fg opacity-0 shadow-xl transition group-hover:opacity-100 focus-visible:opacity-100"
+    >
+      <Play className="ml-0.5 size-4 fill-current" />
+    </button>
   );
 }
 
