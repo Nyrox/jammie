@@ -64,6 +64,7 @@ pub fn refresh(s: &AppState) {
             Some(ps) if ps.playing => shown_for(&s, &ps, mode, cfg.discord_app_id.unwrap_or_default(), cfg.discord_custom).await,
             _ => None,
         };
+        tracing::debug!(shown = ?shown.as_ref().map(|x| &x.title), "discord: update");
         let _ = sender().send(shown);
     });
 }
@@ -83,11 +84,15 @@ async fn shown_for(s: &AppState, ps: &PlaybackState, mode: DiscordMode, app_id: 
         } else {
             let id = e.track_id.clone()?;
             let t = s.db.read(move |c| crate::library::summary::track_summaries(c, &[id])).await.ok()?.pop()?;
-            (t.title, t.artist_credit, Some(t.album_title), None, t.duration_ms)
+            // The album's own cover, through a temporary link to it in the bucket.
+            let cover = match &t.cover {
+                Some(hash) => cover_link(s, hash).await,
+                None => None,
+            };
+            (t.title, t.artist_credit, Some(t.album_title), cover, t.duration_ms)
         }
     };
-    // Discord needs a public image: library covers are only on this computer, so look the
-    // album up on Deezer.
+    // Discord needs a public image: else look the album up on Deezer.
     let image = match image {
         Some(u) if u.starts_with("https://") => Some(u),
         _ => match &album {
@@ -102,6 +107,21 @@ async fn shown_for(s: &AppState, ps: &PlaybackState, mode: DiscordMode, app_id: 
     };
     let start_ms = now - into;
     Some(Shown { app_id, title, artist, album, image, start_ms, end_ms: duration.filter(|d| *d > 0).map(|d| start_ms + d) })
+}
+
+/// A presigned link to a stored cover, reused for 6 hours (valid 12) so Discord isn't sent a
+/// new URL on every playback update. None without S3.
+async fn cover_link(s: &AppState, hash: &str) -> Option<String> {
+    static LINKS: Mutex<Vec<(String, String, i64)>> = Mutex::new(Vec::new());
+    let now = time::now_ms();
+    if let Some((_, url, _)) = LINKS.lock().unwrap().iter().find(|(h, _, at)| h == hash && now - at < 6 * time::HOUR) {
+        return Some(url.clone());
+    }
+    let url = s.storage.presign(&crate::storage::Storage::art_key(hash), Duration::from_secs(12 * 3600)).await?;
+    let mut links = LINKS.lock().unwrap();
+    links.retain(|(h, _, at)| h != hash && now - at < 6 * time::HOUR);
+    links.push((hash.to_string(), url.clone(), now));
+    Some(url)
 }
 
 fn worker(rx: Receiver<Option<Shown>>) {
@@ -137,9 +157,11 @@ fn worker(rx: Receiver<Option<Shown>>) {
                 let _ = c.close();
             }
             let mut c = DiscordIpcClient::new(&w.app_id);
-            if c.connect().is_err() {
+            if let Err(e) = c.connect() {
+                tracing::warn!(error = %e, "discord: not connected (is the Discord app running?)");
                 continue; // Discord isn't running; try again later.
             }
+            tracing::info!("discord: connected");
             client = Some((w.app_id.clone(), c));
         }
         let (_, c) = client.as_mut().expect("connected");
@@ -161,12 +183,17 @@ fn worker(rx: Receiver<Option<Shown>>) {
             .state(pad(&w.artist))
             .assets(assets)
             .timestamps(ts);
-        if c.set_activity(activity).is_ok() {
-            shown = Some(w);
-        } else {
-            // Discord closed: reconnect on the next try.
-            client = None;
-            shown = None;
+        match c.set_activity(activity) {
+            Ok(()) => {
+                tracing::info!(title = %w.title, "discord: showing");
+                shown = Some(w);
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "discord: couldn't set the activity");
+                // Discord closed: reconnect on the next try.
+                client = None;
+                shown = None;
+            }
         }
     }
 }

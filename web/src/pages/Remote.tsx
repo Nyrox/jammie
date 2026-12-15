@@ -1,19 +1,20 @@
 import { useMemo } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Download, ExternalLink, Library, Play } from "lucide-react";
+import { Download, ExternalLink, Library, Play, Radio, Shuffle } from "lucide-react";
 import { api } from "@/api/endpoints";
 import { qk } from "@/api/queryClient";
 import type { RemoteProvider, RemoteTrack } from "@/api/types";
 import { albumTypeLabel, formatLongDuration, plural, providerLabel } from "@/lib/format";
-import { playRemote } from "@/lib/playback";
+import { playRemote, startRadio } from "@/lib/playback";
 import { alignTracks, firstStreamable, useAlbumSources } from "@/lib/albumSources";
 import { PROVIDER_RANK } from "@/lib/remoteGroup";
 import { artistKey, mergeArtist, useOnlineArtist, type MergedArtist } from "@/lib/onlineArtist";
 import { ProviderBadge } from "@/components/library/Badges";
 import { RemoteAlbumCard, RemoteTrackRow, remoteArtistPath } from "@/components/remote/RemoteItems";
 import { acquire } from "@/components/remote/acquire";
-import { Button, LinkButton } from "@/components/ui/Button";
+import { Button, IconButton, LinkButton } from "@/components/ui/Button";
+import { InfoTip } from "@/components/ui/InfoTip";
 import { ArtistImage, Cover, ErrorState, Loading, Section } from "@/components/ui/Misc";
 
 const PROVIDERS: RemoteProvider[] = ["youtube", "soundcloud", "bandcamp", "spotify"];
@@ -96,6 +97,9 @@ export function RemoteAlbumPage() {
                 ),
               )}
             </span>
+            {a.provider === "spotify" && playable.length === 0 && (
+              <InfoTip text="Spotify is used for discovery only: playing or downloading finds each song on YouTube, SoundCloud or Bandcamp." />
+            )}
           </div>
           <h1 dir="auto" className="text-3xl font-extrabold tracking-tight break-words sm:text-5xl">
             {a.title}
@@ -111,18 +115,14 @@ export function RemoteAlbumPage() {
               </span>
             )}
             <span className="text-muted">
-              {a.year ? ` · ${a.year}` : ""} · {plural(a.tracks.length || a.track_count || 0, "track")}
+              {a.year ? ` · ${a.year}` : ""} · {plural(a.tracks.length || a.track_count || 0, "song")}
               {total ? ` · ${formatLongDuration(total)}` : ""}
             </span>
           </div>
         </div>
       </div>
-      <div className="mb-6 flex flex-wrap gap-2">
-        {playable.length > 0 && (
-          <Button variant="primary" size="lg" icon={<Play className="size-5 fill-current" />} onClick={() => playRemote(playable, "now")}>
-            Play
-          </Button>
-        )}
+      <div className="mb-6 flex flex-wrap items-center gap-2">
+        <PlayButtons tracks={playable} label={a.title} />
         <Button
           size="lg"
           icon={<Download className="size-4" />}
@@ -140,9 +140,6 @@ export function RemoteAlbumPage() {
           {providerLabel(a.provider)}
         </LinkButton>
       </div>
-      {a.provider === "spotify" && playable.length === 0 && (
-        <p className="mb-4 text-xs text-muted">Spotify is used for discovery only — playing or downloading finds each track on YouTube, SoundCloud or Bandcamp.</p>
-      )}
       <div className="mb-8">
         {rows.map((r) => {
           // Badges: every source once, the one that plays highlighted.
@@ -205,26 +202,22 @@ export function RemoteArtistPage() {
               <ProviderBadge key={d.artist.provider} provider={d.artist.provider} />
             ))}
           </div>
-          <h1 dir="auto" className="text-4xl font-extrabold tracking-tight sm:text-6xl">
+          <h1 dir="auto" className="text-3xl font-extrabold tracking-tight break-words sm:text-5xl">
             {artist.name}
           </h1>
           <p className="mt-2 text-sm text-muted">
             {m.followers ? `${Intl.NumberFormat(undefined, { notation: "compact" }).format(m.followers)} followers` : ""}
             {m.genres.length ? `${m.followers ? " · " : ""}${m.genres.slice(0, 4).join(", ")}` : ""}
           </p>
-          <div className="mt-4 flex flex-wrap justify-center gap-2 sm:justify-start">
-            {m.playable.length > 0 && (
-              <Button variant="primary" icon={<Play className="size-4 fill-current" />} onClick={() => playRemote(m.playable, "now")}>
-                Play top tracks
-              </Button>
-            )}
-            {m.details.map((d) => (
-              <LinkButton key={d.artist.provider} href={d.artist.url} variant="ghost" icon={<ExternalLink className="size-4" />}>
-                {providerLabel(d.artist.provider)}
-              </LinkButton>
-            ))}
-          </div>
         </div>
+      </div>
+      <div className="mb-6 flex flex-wrap items-center gap-2">
+        <PlayButtons tracks={m.playable} label={artist.name} />
+        {m.details.map((d) => (
+          <LinkButton key={d.artist.provider} href={d.artist.url} size="lg" variant="ghost" icon={<ExternalLink className="size-4" />}>
+            {providerLabel(d.artist.provider)}
+          </LinkButton>
+        ))}
       </div>
       <OnlineTopTracks m={m} />
       {m.albums.length > 0 && (
@@ -237,6 +230,28 @@ export function RemoteArtistPage() {
         </Section>
       )}
     </div>
+  );
+}
+
+/** Play, Shuffle and Start radio for online songs (an album's, an artist's top songs). */
+function PlayButtons({ tracks, label }: { tracks: RemoteTrack[]; label: string }) {
+  if (tracks.length === 0) return null;
+  return (
+    <>
+      <Button variant="primary" size="lg" icon={<Play className="size-5 fill-current" />} onClick={() => playRemote(tracks, "now")}>
+        Play
+      </Button>
+      <Button size="lg" icon={<Shuffle className="size-4" />} onClick={() => playRemote([...tracks].sort(() => Math.random() - 0.5), "now")}>
+        Shuffle
+      </Button>
+      <IconButton
+        size="lg"
+        label="Start radio"
+        onClick={() => void startRadio([], { similar_to: tracks.slice(0, 5).map((t) => ({ title: t.title, artist: t.artist })) }, label)}
+      >
+        <Radio className="size-5" />
+      </IconButton>
+    </>
   );
 }
 

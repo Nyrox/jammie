@@ -37,9 +37,12 @@ export function isCoarsePointer(): boolean {
   return !!coarseQuery?.matches;
 }
 
-/** True when a (double) click originated on a button, link or form control inside a row. */
+/**
+ * True when a (double) click originated on a button, link or form control inside a row.
+ * Elements marked `data-row-passthrough` (song title links) count as part of the row.
+ */
 export function fromInteractive(e: React.MouseEvent): boolean {
   const t = e.target as Element | null;
-  const hit = t?.closest?.('button, a, input, select, textarea, label, [role="button"], [role="slider"]');
+  const hit = t?.closest?.('button:not([data-row-passthrough]), a:not([data-row-passthrough]), input, select, textarea, label, [role="button"], [role="slider"]');
   return !!hit && hit !== e.currentTarget && (e.currentTarget as Element).contains(hit);
 }

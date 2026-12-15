@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { ArrowUp, CheckCircle2, File, Folder, FolderUp, HardDrive, Music, Server, Upload, X } from "lucide-react";
+import { ArrowUp, CheckCircle2, File, Folder, FolderUp, HardDrive, Import as ImportIcon, Music, Server, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { api, uploadFiles } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
@@ -11,7 +11,7 @@ import { formatBytes, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/stores/auth";
 import { useOffline } from "@/stores/net";
-import { Button, Spinner } from "@/components/ui/Button";
+import { Button, LinkButton, Spinner } from "@/components/ui/Button";
 import { pollQuickConnect } from "@/components/settings/oauth";
 import { Checkbox, Field, Select, Switch, TextInput } from "@/components/ui/Inputs";
 import { InfoTip } from "@/components/ui/InfoTip";
@@ -23,10 +23,10 @@ export function ImportPage() {
   const offline = useOffline();
   const features = useAuth((s) => s.server?.features);
   const [tab, setTab] = useState<Tab>("upload");
-  if (offline) return <Empty title="Importing needs a connection" />;
+  if (offline) return <Empty icon={<ImportIcon className="size-10" />} title="Importing needs a connection" />;
   return (
     <div>
-      <PageHeader title="Import" tip="Duplicates are detected by fingerprint and merged into one track with several sources.">
+      <PageHeader title="Import" tip="Duplicates are detected by fingerprint and merged into one song with several sources.">
         <Tabs<Tab>
           value={tab}
           onChange={setTab}
@@ -404,7 +404,7 @@ function JellyfinWizard() {
 
   if (started)
     return (
-      <Empty icon={<CheckCircle2 className="size-10 text-emerald-400" />} title="Import running" action={<Link to="/activity"><Button>View progress</Button></Link>}>
+      <Empty icon={<CheckCircle2 className="size-10 text-emerald-400" />} title="Import running" action={<LinkButton to="/activity">View progress</LinkButton>}>
         Files are copied from Jellyfin, matched against MusicBrainz, and your play counts, favourites and playlists come along.
       </Empty>
     );
@@ -506,7 +506,7 @@ function JellyfinWizard() {
             <div className="font-semibold">{info.server_name}</div>
             <div className="text-xs text-muted">
               Jellyfin {info.version}
-              {info.track_count != null ? ` · ${plural(info.track_count, "track")}` : ""}
+              {info.track_count != null ? ` · ${plural(info.track_count, "song")}` : ""}
             </div>
           </div>
           <Field label="Import history and favourites of">
@@ -580,8 +580,8 @@ function LastfmPanel() {
   });
   if (!connected)
     return (
-      <Empty title="Connect your Last.fm account first" action={<Link to="/settings/integrations"><Button>Open settings</Button></Link>}>
-        Connect Last.fm under Settings → Integrations to import the tracks you listen to most.
+      <Empty title="Connect your Last.fm account first" action={<LinkButton to="/settings/integrations">Open settings</LinkButton>}>
+        Connect Last.fm under Settings → Integrations to import the songs you listen to most.
       </Empty>
     );
   const p = preview.data;
@@ -592,7 +592,7 @@ function LastfmPanel() {
         label={
           <>
             Minimum plays
-            <InfoTip text="Adds every track you've played at least this many times on Last.fm (all time). Tracks already in your library are skipped; the rest are looked up on YouTube, SoundCloud and Bandcamp in your source priority order, and confident matches are downloaded. Run it again later to pick up new favourites." />
+            <InfoTip text="Adds every song you've played at least this many times on Last.fm (all time). Songs already in your library are skipped; the rest are looked up on YouTube, SoundCloud and Bandcamp in your source priority order, and confident matches are downloaded. Run it again later to pick up new favourites." />
           </>
         }
         hint={invalid ? <>Enter a number of 1 or more.</> : undefined}
@@ -604,10 +604,10 @@ function LastfmPanel() {
       {p && (
         <div className={cn("space-y-3 rounded-xl border border-line p-4", preview.isFetching && "opacity-70 transition-opacity")}>
           <p className="text-sm">
-            <span className="font-semibold">{plural(p.tracks, "track")}</span> played {p.min_plays}+ times by {p.username}:{" "}
+            <span className="font-semibold">{plural(p.tracks, "song")}</span> played {p.min_plays}+ times by {p.username}:{" "}
             {p.in_library} already in your library, <span className="font-semibold">{p.missing} to find</span>.
           </p>
-          {p.truncated && <p className="text-xs text-amber-300">Only your 10,000 most played tracks are considered. Raise the minimum to narrow it down.</p>}
+          {p.truncated && <p className="text-xs text-amber-300">Only your 10,000 most played songs are considered. Raise the minimum to narrow it down.</p>}
           {p.sample.length > 0 && (
             <ul className="space-y-1 text-sm">
               {p.sample.map((t) => (
@@ -629,7 +629,7 @@ function LastfmPanel() {
               setBusy(true);
               try {
                 await api.imports.lastfm({ min_plays: p.min_plays });
-                toast.success(`Looking for ${plural(p.missing, "track")}`, { description: "Progress and the tracks that couldn't be found are under Activity." });
+                toast.success(`Looking for ${plural(p.missing, "song")}`, { description: "Progress and the songs that couldn't be found are under Activity." });
               } catch (e) {
                 toast.error(errorMessage(e));
               } finally {
@@ -637,7 +637,7 @@ function LastfmPanel() {
               }
             }}
           >
-            {p.missing === 0 ? "Everything is in your library" : `Find and download ${plural(p.missing, "track")}`}
+            {p.missing === 0 ? "Everything is in your library" : `Find and download ${plural(p.missing, "song")}`}
           </Button>
         </div>
       )}
@@ -650,7 +650,7 @@ function BandcampPanel() {
   const [busy, setBusy] = useState(false);
   if (!features?.bandcamp_purchases)
     return (
-      <Empty title="Connect your Bandcamp account first" action={<Link to="/settings#integrations"><Button>Open settings</Button></Link>}>
+      <Empty title="Connect your Bandcamp account first" action={<LinkButton to="/settings/integrations">Open settings</LinkButton>}>
         Add your Bandcamp identity cookie under Settings → Integrations to download your purchases in lossless quality.
       </Empty>
     );

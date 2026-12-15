@@ -3,8 +3,8 @@ import { Chip } from "@/components/ui/Misc";
 import { cn } from "@/lib/utils";
 
 export const FEATURE_LABELS: Record<keyof RadioWeights, { label: string; help: string }> = {
-  genre: { label: "Genre match", help: "Similarity of the track's genres to the seeds' genre profile" },
-  same_artist: { label: "Same artist", help: "Track is by one of the seed artists" },
+  genre: { label: "Genre match", help: "Similarity of the song's genres to the seeds' genre profile" },
+  same_artist: { label: "Same artist", help: "Song is by one of the seed artists" },
   similar_artist: { label: "Similar artist", help: "Artist is similar to a seed artist (Last.fm, MusicBrainz, co-listening)" },
   co_listen: { label: "Co-listening", help: "You played it in the same sessions as the seeds" },
   tags: { label: "Shared tags", help: "Shares your tags with the seeds" },

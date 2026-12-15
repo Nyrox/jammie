@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, EyeOff, GitMerge } from "lucide-react";
+import { CheckCircle2, Copy, EyeOff, GitMerge } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
@@ -27,7 +27,7 @@ export function DuplicatesPage() {
   const offline = useOffline();
   const q = useQuery({ queryKey: qk.duplicates, queryFn: api.library.duplicates, enabled: !offline });
   const [dismissed, setDismissed] = useState(hidden);
-  if (offline) return <Empty title="Duplicates need a connection" />;
+  if (offline) return <Empty icon={<Copy className="size-10" />} title="Duplicates need a connection" />;
   const groups = (q.data ?? []).filter((g) => !dismissed.has(groupKey(g)));
   const dismiss = (g: DuplicateGroup) => {
     const n = new Set(dismissed).add(groupKey(g));

@@ -28,7 +28,7 @@ async function pinLabel(p: DevicePin): Promise<{ label: string; sub: string; cov
     }
     case "track": {
       const t = (await db.tracks.get(p.entity_id))?.data.track;
-      return { label: t?.title ?? "Track", sub: t?.artist_credit ?? "", cover: t?.cover ?? null, to: `/tracks/${p.entity_id}` };
+      return { label: t?.title ?? "Song", sub: t?.artist_credit ?? "", cover: t?.cover ?? null, to: `/tracks/${p.entity_id}` };
     }
     default:
       return { label: p.entity_id, sub: p.entity_type, cover: null, to: "/" };
@@ -61,15 +61,15 @@ export function DownloadsPage() {
             <Button icon={<RefreshCw className="size-4" />} disabled={offline} onClick={() => void refreshPins().then(() => reconcile())}>
               Sync now
             </Button>
-            <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => setConfirm(true)} disabled={!downloaded.size}>
-              Remove all
+            <Button variant="danger" icon={<Trash2 className="size-4" />} onClick={() => setConfirm(true)} disabled={!downloaded.size}>
+              Remove all…
             </Button>
           </>
         }
       />
       <div className="mb-8 grid gap-3 sm:grid-cols-3">
         <div className="rounded-2xl border border-line bg-surface p-4">
-          <div className="text-xs text-muted">Tracks on this device</div>
+          <div className="text-xs text-muted">Songs on this device</div>
           <div className="mt-1 text-2xl font-semibold">{downloaded.size.toLocaleString()}</div>
         </div>
         <div className="rounded-2xl border border-line bg-surface p-4">
@@ -84,7 +84,7 @@ export function DownloadsPage() {
       </div>
 
       {(activeList.length > 0 || pending > 0) && (
-        <Section title="In progress" subtitle={pending ? `${plural(pending, "track")} waiting` : undefined}>
+        <Section title="In progress" subtitle={pending ? `${plural(pending, "song")} waiting` : undefined}>
           <ul className="space-y-2">
             {activeList.map(([id, p]) => (
               <li key={id} className="flex items-center gap-3 text-sm">

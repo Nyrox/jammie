@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router";
-import { openArtistByName } from "@/components/remote/RemoteItems";
+import { OnlineArtistCard } from "@/components/remote/RemoteItems";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Compass, Globe } from "lucide-react";
 import { api } from "@/api/endpoints";
@@ -13,9 +12,7 @@ import { MixCard } from "@/components/library/Mixes";
 import { MissingSection } from "@/components/discover/MissingReleases";
 import { NewSongsSection } from "@/components/discover/DiscoverSongs";
 import { ReasonList } from "@/components/library/Reasons";
-import { openMenuAt } from "@/components/ui/ContextMenu";
-import { notInterestedArtistItems } from "@/lib/notInterested";
-import { ArtistImage, Empty, ErrorState, HScroll, Loading, PageHeader, Section } from "@/components/ui/Misc";
+import { Empty, ErrorState, HScroll, Loading, PageHeader, Section } from "@/components/ui/Misc";
 
 const ARTIST_PAGE = 24;
 
@@ -90,23 +87,8 @@ export function DiscoverPage() {
 
 function RecommendedArtist({ a }: { a: SimilarArtist }) {
   const [why, setWhy] = useState(false);
-  const navigate = useNavigate();
   return (
-    <div className="min-w-0 text-center" onContextMenu={(e) => openMenuAt(e, notInterestedArtistItems(a.name), a.name)}>
-      <Link
-        to={`/search?tab=remote&q=${encodeURIComponent(a.name)}`}
-        className="group block"
-        onClick={(e) => {
-          if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
-          e.preventDefault();
-          void openArtistByName(undefined, a.name, navigate);
-        }}
-      >
-        <ArtistImage url={a.image_url} name={a.name} className="w-full transition group-hover:brightness-75" />
-        <div dir="auto" className="mt-2 truncate text-sm font-semibold group-hover:underline">
-          {a.name}
-        </div>
-      </Link>
+    <OnlineArtistCard a={{ name: a.name, library_artist_id: a.artist?.id }} image={a.image_url} recommended>
       <button type="button" className="inline-flex items-center gap-1 text-xs text-muted hover:text-white" onClick={() => setWhy(!why)} aria-expanded={why}>
         <Globe className="size-3" /> {Math.round(a.score * 100)}% · why?
       </button>
@@ -115,6 +97,6 @@ function RecommendedArtist({ a }: { a: SimilarArtist }) {
           <ReasonList reasons={a.reasons} compact />
         </div>
       )}
-    </div>
+    </OnlineArtistCard>
   );
 }

@@ -2,10 +2,11 @@ import { Link, useNavigate } from "react-router";
 import { Check, Download, ExternalLink, MoreHorizontal, Play } from "lucide-react";
 import type { RemoteAlbum, RemoteArtist, RemoteProvider, RemoteTrack } from "@/api/types";
 import { api } from "@/api/endpoints";
-import { formatDuration, providerLabel } from "@/lib/format";
-import { playRemote } from "@/lib/playback";
+import { formatDuration, plural, providerLabel } from "@/lib/format";
+import { playArtist, playRemote } from "@/lib/playback";
 import { cn } from "@/lib/utils";
-import { useMenus } from "@/components/menus/menus";
+import { useMenus, type NamedArtist } from "@/components/menus/menus";
+import { CardPlayButton } from "@/components/library/CardPlayButton";
 import { ArtistImage, Cover } from "@/components/ui/Misc";
 import { IconButton } from "@/components/ui/Button";
 import { ProviderBadge } from "@/components/library/Badges";
@@ -229,21 +230,29 @@ export function SourceBadges({ active, sources }: { active: RemoteTrack; sources
   );
 }
 
+/** A remote album's tracks that can be streamed (fetched: search results carry none). */
+async function remoteAlbumTracks(a: Pick<RemoteAlbum, "provider" | "id">): Promise<RemoteTrack[]> {
+  return (await api.remote.album(a.provider, a.id)).tracks.filter((t) => t.streamable);
+}
+
 export function RemoteAlbumCard({ a, subtitle }: { a: RemoteAlbum; subtitle?: React.ReactNode }) {
   const menus = useMenus();
   return (
     <div className="group relative w-full min-w-0" onContextMenu={(e) => menus.remoteAlbum(e, a)}>
-      <Link to={remoteAlbumPath(a)} className="block">
-        <div className="relative overflow-hidden rounded-lg shadow-lg shadow-black/30">
-          <Cover url={a.artwork_url} alt={a.title} seed={a.id} className="w-full transition group-hover:brightness-75" />
-          <ProviderBadge provider={a.provider} className="absolute top-1.5 left-1.5" />
-          {a.library_album_id && (
-            <span className="absolute top-1.5 right-1.5 rounded-full bg-emerald-500/90 p-1" title="In your library">
-              <Check className="size-3 text-black" />
-            </span>
-          )}
-        </div>
-      </Link>
+      <div className="relative">
+        <Link to={remoteAlbumPath(a)} className="block">
+          <div className="relative overflow-hidden rounded-lg shadow-lg shadow-black/30">
+            <Cover url={a.artwork_url} alt={a.title} seed={a.id} className="w-full transition group-hover:brightness-75" />
+            <ProviderBadge provider={a.provider} className="absolute top-1.5 left-1.5" />
+            {a.library_album_id && (
+              <span className="absolute top-1.5 right-1.5 rounded-full bg-emerald-500/90 p-1" title="In your library">
+                <Check className="size-3 text-black" />
+              </span>
+            )}
+          </div>
+        </Link>
+        <CardPlayButton label={`Play ${a.title}`} onPlay={async () => playRemote(await remoteAlbumTracks(a), "now")} />
+      </div>
       <div className="mt-2 flex min-w-0 items-start gap-1">
         <div className="min-w-0 flex-1">
           <Link to={remoteAlbumPath(a)} dir="auto" className="block truncate text-sm font-semibold hover:underline">
@@ -260,7 +269,7 @@ export function RemoteAlbumCard({ a, subtitle }: { a: RemoteAlbum; subtitle?: Re
                   <span dir="auto">{a.artist}</span>
                 )}
                 {a.year ? ` · ${a.year}` : ""}
-                {a.track_count ? ` · ${a.track_count} tracks` : ""}
+                {a.track_count ? ` · ${plural(a.track_count, "song")}` : ""}
               </>
             )}
           </div>
@@ -279,20 +288,82 @@ export function RemoteAlbumCard({ a, subtitle }: { a: RemoteAlbum; subtitle?: Re
   );
 }
 
-export function RemoteArtistCard({ a }: { a: RemoteArtist }) {
-  const to = a.library_artist_id ? `/artists/${a.library_artist_id}` : remoteArtistPath(a);
+/**
+ * An artist that may not be in the library: online, or known only by name (recommendations,
+ * similar artists). Opens its library page, its page online, or finds it by name.
+ */
+export function OnlineArtistCard({
+  a,
+  image,
+  subtitle,
+  recommended = false,
+  children,
+}: {
+  a: NamedArtist;
+  image?: string | null;
+  subtitle?: React.ReactNode;
+  /** A recommendation: the menu offers "Don't recommend this artist again". */
+  recommended?: boolean;
+  children?: React.ReactNode;
+}) {
+  const menus = useMenus();
+  const navigate = useNavigate();
+  const to = a.library_artist_id
+    ? `/artists/${a.library_artist_id}`
+    : a.provider && a.id
+      ? remoteArtistPath({ provider: a.provider, id: a.id })
+      : `/search?tab=remote&q=${encodeURIComponent(a.name)}`;
+  const byName = !a.library_artist_id && !(a.provider && a.id);
+  const onClick = (e: React.MouseEvent) => {
+    if (!byName || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    void openArtistByName(a.provider, a.name, navigate);
+  };
+  const play = a.library_artist_id
+    ? () => playArtist(a.library_artist_id!)
+    : a.provider && a.id
+      ? async () => playRemote((await api.remote.artist(a.provider!, a.id!)).top_tracks, "now")
+      : null;
+  const menu = (e: React.MouseEvent) => menus.remoteArtist(e, a, { recommended });
   return (
-    <Link to={to} className="group block w-full min-w-0 text-center">
-      <ArtistImage url={a.image_url} name={a.name} className="w-full shadow-lg shadow-black/30 transition group-hover:brightness-75" />
-      <div dir="auto" className="mt-2 truncate text-sm font-semibold group-hover:underline">
+    <div className="group relative w-full min-w-0 text-center" onContextMenu={menu}>
+      <div className="relative">
+        <Link to={to} onClick={onClick} className="block rounded-full">
+          <ArtistImage url={image} name={a.name} className="w-full shadow-lg shadow-black/30 transition group-hover:brightness-75" />
+        </Link>
+        {play && <CardPlayButton label={`Play ${a.name}`} onPlay={play} round />}
+      </div>
+      <button
+        type="button"
+        aria-label={`More actions for ${a.name}`}
+        title="More actions"
+        onClick={menu}
+        className="absolute top-1 right-1 rounded-full bg-black/60 p-1 text-white/80 opacity-0 transition group-hover:opacity-100 hover:bg-black/80 hover:text-white focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100"
+      >
+        <MoreHorizontal className="size-4" />
+      </button>
+      <Link to={to} onClick={onClick} dir="auto" className="mt-2 block truncate text-sm font-semibold hover:underline">
         {a.name}
-      </div>
-      <div className="truncate text-xs text-muted">
-        {providerLabel(a.provider)}
-        {a.followers ? ` · ${Intl.NumberFormat(undefined, { notation: "compact" }).format(a.followers)} followers` : ""}
-        {a.library_artist_id ? " · in library" : ""}
-      </div>
-    </Link>
+      </Link>
+      {subtitle && <div className="truncate text-xs text-muted">{subtitle}</div>}
+      {children}
+    </div>
+  );
+}
+
+export function RemoteArtistCard({ a }: { a: RemoteArtist }) {
+  return (
+    <OnlineArtistCard
+      a={{ name: a.name, provider: a.provider, id: a.id, url: a.url, library_artist_id: a.library_artist_id }}
+      image={a.image_url}
+      subtitle={
+        <>
+          {providerLabel(a.provider)}
+          {a.followers ? ` · ${Intl.NumberFormat(undefined, { notation: "compact" }).format(a.followers)} followers` : ""}
+          {a.library_artist_id ? " · in library" : ""}
+        </>
+      }
+    />
   );
 }
 

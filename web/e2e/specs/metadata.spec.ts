@@ -111,7 +111,7 @@ test("edit a track title and lyrics, survives reload, revert an override", async
   await row.hover();
   await row.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Edit metadata…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Edit track" });
+  const dialog = page.getByRole("dialog", { name: "Edit song" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel("Title", { exact: true })).toHaveValue(TRACK);
   await dialog.getByLabel("Title", { exact: true }).fill(NEW_TRACK_TITLE);

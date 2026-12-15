@@ -46,7 +46,7 @@ export function StatsPage() {
 
   return (
     <div>
-      <PageHeader title="Stats">
+      <PageHeader title="Stats" tip="A play counts when you listen to at least half a song or four minutes, the same rule Last.fm uses for scrobbles.">
         <Tabs value={range} onChange={setRange} tabs={RANGES} />
       </PageHeader>
       {overview.isPending && <Loading />}
@@ -56,7 +56,7 @@ export function StatsPage() {
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
             <StatTile label="Plays" value={o.plays.toLocaleString()} />
             <StatTile label="Listening time" value={formatLongDuration(o.ms_played)} />
-            <StatTile label="Different tracks" value={o.distinct_tracks.toLocaleString()} />
+            <StatTile label="Different songs" value={o.distinct_tracks.toLocaleString()} />
             <StatTile label="Different artists" value={o.distinct_artists.toLocaleString()} />
             <StatTile
               label="Skips"
@@ -125,7 +125,7 @@ export function StatsPage() {
                 format={playsFmt}
               />
             </ChartCard>
-            <ChartCard title="Top tracks">
+            <ChartCard title="Top songs">
               <BarList
                 items={(tracks.data ?? []).map((t) => ({
                   key: t.track.id,
@@ -139,7 +139,6 @@ export function StatsPage() {
               />
             </ChartCard>
           </div>
-          <p className="text-xs text-faint">Plays count when you listen to at least half a track or four minutes — the same rule Last.fm uses for scrobbles.</p>
         </div>
       )}
     </div>

@@ -4,7 +4,7 @@ import type { QueryFilter } from "@/api/types";
 export const FILTER_FIELDS: { field: string; example: string; help: string }[] = [
   { field: "artist", example: 'artist:"my bloody"', help: "Artist name contains" },
   { field: "album", example: "album:loveless", help: "Album title contains" },
-  { field: "title", example: "title:soon", help: "Track title contains" },
+  { field: "title", example: "title:soon", help: "Song title contains" },
   { field: "genre", example: "genre:shoegaze", help: "Has genre (includes sub-genres)" },
   { field: "tag", example: "tag:summer", help: "Has your tag" },
   { field: "year", example: "year:1988..1995", help: "Release year or range" },

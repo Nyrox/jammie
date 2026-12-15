@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   DndContext,
@@ -15,7 +15,6 @@ import { CSS } from "@dnd-kit/utilities";
 import {
   CloudDownload,
   Download,
-  GripVertical,
   ListEnd,
   ListPlus,
   ListStart,
@@ -38,7 +37,7 @@ import { errorMessage } from "@/api/client";
 import { qk } from "@/api/queryClient";
 import type { PlaylistDetail, PlaylistItem, QueueEntry, RadioTrack, TrackSort, TrackSummary } from "@/api/types";
 import { formatDuration, formatLongDuration, plural, relativeTime } from "@/lib/format";
-import { playPlaylist, startRadio } from "@/lib/playback";
+import { playPlaylist, startRadio, type EnqueueMode } from "@/lib/playback";
 import { cn } from "@/lib/utils";
 import { useOffline } from "@/stores/net";
 import { entryFromRemote, entryFromTrack, usePlayer } from "@/stores/player";
@@ -53,9 +52,11 @@ import { FilterBox } from "@/components/library/ListControls";
 import { ProviderBadge, QualityBadge } from "@/components/library/Badges";
 import { useMenus } from "@/components/menus/menus";
 import { ArtistLinks } from "@/components/library/ArtistLinks";
-import { remoteAlbumPath } from "@/components/remote/RemoteItems";
+import { RemoteArtistLinks, remoteAlbumPath } from "@/components/remote/RemoteItems";
+import { RowLove, SongTitleLink } from "@/components/library/SongTitle";
+import { useRowSelection } from "@/components/library/useRowSelection";
 import { fromInteractive, isCoarsePointer } from "@/components/ui/hooks";
-import { useUi } from "@/stores/ui";
+import { useUi, type MenuItem } from "@/stores/ui";
 import { openMenuAt } from "@/components/ui/ContextMenu";
 import { Button, IconButton } from "@/components/ui/Button";
 import { ConfirmDialog, Dialog } from "@/components/ui/Dialog";
@@ -91,9 +92,26 @@ function PlaylistView({ d }: { d: PlaylistDetail }) {
   const pinned = useDownloads((s) => s.pins.some((x) => x.entity_type === "playlist" && x.entity_id === p.id));
   const manual = p.kind === "manual";
   const ctx = useMemo(() => ({ kind: "playlist", id: p.id }), [p.id]);
+  const menus = useMenus();
+  const listRef = useRef<HTMLOListElement>(null);
+
+  // "Edit details…" from a playlist's menu elsewhere lands here with `?edit=1`.
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    if (params.get("edit") !== "1") return;
+    setDialog("edit");
+    setParams(
+      (cur) => {
+        const n = new URLSearchParams(cur);
+        n.delete("edit");
+        return n;
+      },
+      { replace: true },
+    );
+  }, [params, setParams]);
 
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(PointerSensor, { activationConstraint: isCoarsePointer() ? { delay: 250, tolerance: 6 } : { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
@@ -124,9 +142,66 @@ function PlaylistView({ d }: { d: PlaylistDetail }) {
     void movePlaylistItems(p.id, [String(active.id)], { mode: from < to ? "after" : "before", item_id: anchor.id });
   };
 
-  const removeItem = (it: PlaylistItem) => {
-    setItems((xs) => xs.filter((x) => x.id !== it.id));
-    void removeFromPlaylist(p.id, [it.id]);
+  const removeItems = (xs: PlaylistItem[]) => {
+    const ids = new Set(xs.map((x) => x.id));
+    setItems((cur) => cur.filter((x) => !ids.has(x.id)));
+    void removeFromPlaylist(p.id, [...ids]);
+  };
+
+  const sel = useRowSelection(items, (it) => it.id, {
+    play: (i) => !unavailable(items[i]) && playFrom(i),
+    reveal: (i) => listRef.current?.querySelector(`[data-row="${i}"]`)?.scrollIntoView({ block: "nearest" }),
+  });
+
+  /** Play or queue some of the playlist's items (library songs and online ones). */
+  const playItems = (xs: PlaylistItem[], mode: EnqueueMode) => {
+    const lib = xs.flatMap((x) => (x.track ? [x.track] : []));
+    const entries = xs.flatMap((x) => (x.track ? [entryFromTrack(x.track)] : x.remote?.streamable ? [entryFromRemote(x.remote)] : []));
+    if (!entries.length) return;
+    const pl = usePlayer.getState();
+    pl.rememberTracks(lib);
+    if (mode === "now") pl.playEntries(entries, 0, ctx);
+    else {
+      pl.enqueueEntries(entries, mode);
+      toast.success(mode === "next" ? `Playing next: ${plural(entries.length, "song")}` : `Added to queue: ${plural(entries.length, "song")}`);
+    }
+  };
+
+  const openMenu = (e: React.MouseEvent, targets: PlaylistItem[]) => {
+    const n = targets.length;
+    const remove: MenuItem[] = manual
+      ? [{ label: n === 1 ? "Remove from playlist" : `Remove ${n} songs from playlist`, icon: <X className="size-4" />, onSelect: () => removeItems(targets) }]
+      : [];
+    const lib = targets.flatMap((x) => (x.track ? [x.track] : []));
+    if (n === 1 && targets[0].remote && !targets[0].track) return menus.remote(e, [targets[0].remote], undefined, {}, remove);
+    if (lib.length === n) return menus.track(e, lib, remove);
+    // Library and online songs together: what applies to both.
+    const remote = targets.flatMap((x) => (!x.track && x.remote ? [x.remote] : []));
+    menus.open(
+      e,
+      [
+        { label: "Play", icon: <Play className="size-4" />, onSelect: () => playItems(targets, "now") },
+        { label: "Play next", icon: <ListStart className="size-4" />, onSelect: () => playItems(targets, "next") },
+        { label: "Add to queue", icon: <ListEnd className="size-4" />, onSelect: () => playItems(targets, "end") },
+        { label: "Add to playlist…", icon: <ListPlus className="size-4" />, onSelect: () => useUi.getState().openAddToPlaylist({ tracks: lib, remote }) },
+        ...(remove.length ? [{ separator: true }, ...remove] : []),
+      ],
+      `${n} songs`,
+    );
+  };
+
+  const onRowMenu = (e: React.MouseEvent, i: number) => openMenu(e, sel.menuTargets(i));
+
+  // Menu key / Shift+F10 on the focused list: the menu for the selection.
+  const onListMenu = (e: React.MouseEvent) => {
+    if (e.target !== e.currentTarget || sel.selected.size === 0) return;
+    const el = listRef.current?.querySelector<HTMLElement>(`[data-row="${sel.anchor.current ?? 0}"]`);
+    const r = el?.getBoundingClientRect();
+    e.preventDefault();
+    openMenu(
+      { clientX: r ? r.left + 48 : e.clientX, clientY: r ? r.bottom : e.clientY, type: "contextmenu", preventDefault() {}, stopPropagation() {} } as unknown as React.MouseEvent,
+      sel.selectedItems(),
+    );
   };
 
   const regenerate = async () => {
@@ -134,7 +209,7 @@ function PlaylistView({ d }: { d: PlaylistDetail }) {
     try {
       const res = await api.playlists.regenerate(p.id);
       qc.setQueryData(qk.playlist(p.id), res);
-      toast.success("Fresh tracks picked");
+      toast.success("Fresh songs picked");
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {
@@ -146,6 +221,33 @@ function PlaylistView({ d }: { d: PlaylistDetail }) {
     const res = await updatePlaylist(p.id, { pinned: !p.pinned });
     if (res) qc.setQueryData(qk.playlist(p.id), res);
   };
+
+  const list = (draggable: boolean) => (
+    <ol
+      ref={listRef}
+      role="grid"
+      aria-rowcount={items.length}
+      aria-multiselectable
+      tabIndex={0}
+      onKeyDown={sel.onKeyDown}
+      onContextMenu={onListMenu}
+      className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+    >
+      {items.map((it, i) => (
+        <SortableRow
+          key={it.id}
+          it={it}
+          index={i}
+          selected={sel.selected.has(it.id)}
+          onClick={(e) => sel.onRowClick(e, i)}
+          onPlay={() => playFrom(i)}
+          onMenu={(e) => onRowMenu(e, i)}
+          onRemove={manual ? () => removeItems([it]) : undefined}
+          draggable={draggable}
+        />
+      ))}
+    </ol>
+  );
 
   return (
     <div>
@@ -165,7 +267,7 @@ function PlaylistView({ d }: { d: PlaylistDetail }) {
             </p>
           )}
           <p className="mt-2 text-sm text-muted">
-            {plural(items.length, "track")} · {formatLongDuration(p.duration_ms)} · updated {relativeTime(p.updated_at)}
+            {plural(items.length, "song")} · {formatLongDuration(p.duration_ms)} · updated {relativeTime(p.updated_at)}
           </p>
         </div>
       </div>
@@ -228,19 +330,11 @@ function PlaylistView({ d }: { d: PlaylistDetail }) {
       ) : manual ? (
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
           <SortableContext items={items.map((i) => i.id)} strategy={verticalListSortingStrategy}>
-            <ol>
-              {items.map((it, i) => (
-                <SortableRow key={it.id} it={it} index={i} onPlay={() => playFrom(i)} onRemove={() => removeItem(it)} draggable />
-              ))}
-            </ol>
+            {list(true)}
           </SortableContext>
         </DndContext>
       ) : (
-        <ol>
-          {items.map((it, i) => (
-            <SortableRow key={it.id} it={it} index={i} onPlay={() => playFrom(i)} />
-          ))}
-        </ol>
+        list(false)
       )}
 
       {manual && !offline && <PlaylistSuggestions d={d} items={items} />}
@@ -250,7 +344,7 @@ function PlaylistView({ d }: { d: PlaylistDetail }) {
         open={dialog === "delete"}
         onClose={() => setDialog(null)}
         title="Delete playlist?"
-        message={`“${p.name}” will be deleted. The tracks stay in your library.`}
+        message={`“${p.name}” will be deleted. Its songs stay in your library.`}
         confirmLabel="Delete"
         danger
         onConfirm={async () => {
@@ -262,56 +356,61 @@ function PlaylistView({ d }: { d: PlaylistDetail }) {
   );
 }
 
+const unavailable = (it: PlaylistItem | undefined) => !it?.track && !it?.remote?.streamable;
+
 function SortableRow({
   it,
   index,
+  selected,
+  onClick,
   onPlay,
+  onMenu,
   onRemove,
   draggable,
 }: {
   it: PlaylistItem;
   index: number;
+  selected: boolean;
+  onClick: (e: React.MouseEvent) => void;
   onPlay: () => void;
+  onMenu: (e: React.MouseEvent) => void;
   onRemove?: () => void;
   draggable?: boolean;
 }) {
   const s = useSortable({ id: it.id, disabled: !draggable });
-  const menus = useMenus();
   const { cur, playing } = useIsCurrent();
   const t = it.track;
   const r = it.remote;
   const isCurrent = !!t && cur === t.id;
-  const unavailable = !t && !r?.streamable;
-  const extra = onRemove ? [{ label: "Remove from playlist", icon: <X className="size-4" />, onSelect: onRemove }] : [];
-  const menu = (e: React.MouseEvent) => {
-    if (t) menus.track(e, [t], extra);
-    else if (r) menus.remote(e, [r], undefined, {}, extra);
-  };
+  const off = unavailable(it);
   return (
     <li
       ref={s.setNodeRef}
+      role="row"
+      aria-selected={selected}
+      data-row={index}
       style={{ transform: CSS.Transform.toString(s.transform), transition: s.transition }}
       className={cn(
-        "group flex h-[52px] items-center gap-3 rounded-md px-2 text-sm select-none hover:bg-white/6",
+        "group flex h-[52px] cursor-default items-center gap-3 rounded-md px-2 text-sm select-none",
+        selected ? "bg-white/12" : "hover:bg-white/6",
         s.isDragging && "relative z-10 bg-surface-3 shadow-xl",
-        unavailable && "opacity-50",
+        off && "opacity-50",
       )}
-      onDoubleClick={(e) => !unavailable && !fromInteractive(e) && onPlay()}
-      onClick={(e) => !unavailable && isCoarsePointer() && !fromInteractive(e) && onPlay()}
-      onContextMenu={menu}
+      {...(draggable ? { ...s.attributes, ...s.listeners, role: "row", "aria-roledescription": "Reorderable song" } : {})}
+      onClick={onClick}
+      onDoubleClick={(e) => !off && !fromInteractive(e) && onPlay()}
+      onContextMenu={(e) => {
+        e.stopPropagation();
+        onMenu(e);
+      }}
     >
-      {draggable && (
-        <button type="button" aria-label={`Reorder ${itemTitle(it)}`} className="cursor-grab touch-none text-faint hover:text-white active:cursor-grabbing" {...s.attributes} {...s.listeners}>
-          <GripVertical className="size-4" />
-        </button>
-      )}
       <span className="flex w-6 shrink-0 justify-center text-muted tabular-nums">
         {isCurrent ? (
           <NowPlayingEq playing={playing} />
         ) : (
           <>
-            <span className="group-hover:hidden">{index + 1}</span>
-            <button type="button" aria-label={`Play ${itemTitle(it)}`} onClick={onPlay} className="hidden group-hover:block hover:text-accent disabled:hidden" disabled={unavailable}>
+            <span className={cn(!off && "group-hover:hidden")}>{index + 1}</span>
+            <button type="button" aria-label={`Play ${itemTitle(it)}`} onClick={onPlay} className="hidden group-hover:block hover:text-accent disabled:hidden" disabled={off}>
               <Play className="size-4 fill-current" />
             </button>
           </>
@@ -319,12 +418,16 @@ function SortableRow({
       </span>
       <Cover hash={t?.cover} url={r?.artwork_url} alt="" seed={t?.album_id ?? r?.id} size={64} className="size-10 shrink-0" rounded="rounded" />
       <div className="min-w-0 flex-[2]">
-        <div dir="auto" className={cn("truncate font-medium", isCurrent && "text-accent")}>
-          {itemTitle(it)}
+        <div className="flex">
+          {t ? (
+            <SongTitleLink id={t.id} title={t.title} className={cn("font-medium", isCurrent && "text-accent")} />
+          ) : (
+            <span dir="auto" className="truncate font-medium">
+              {itemTitle(it)}
+            </span>
+          )}
         </div>
-        <div className="truncate text-xs text-muted">
-          <ArtistLinks artists={t?.artists} fallback={r?.artist} />
-        </div>
+        <div className="truncate text-xs text-muted">{t ? <ArtistLinks artists={t.artists} fallback={t.artist_credit} /> : r ? <RemoteArtistLinks t={r} /> : null}</div>
       </div>
       <div className="hidden min-w-0 flex-1 truncate text-xs text-muted md:block" dir="auto">
         {t ? (
@@ -341,13 +444,19 @@ function SortableRow({
       </div>
       <span className="hidden shrink-0 lg:block">{t ? <QualityBadge q={t.quality} compact /> : r ? <ProviderBadge provider={r.provider} /> : null}</span>
       <span className="hidden w-20 shrink-0 text-right text-xs text-faint xl:block">{relativeTime(it.added_at)}</span>
+      {t ? <RowLove t={t} selected={selected} /> : <span className="w-5 shrink-0" />}
       <span className="w-12 shrink-0 text-right text-xs text-muted tabular-nums">{formatDuration(t?.duration_ms ?? r?.duration_ms)}</span>
       {onRemove && (
         <IconButton size="sm" label="Remove from playlist" onClick={onRemove} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100">
           <X className="size-4" />
         </IconButton>
       )}
-      <IconButton size="sm" label="More actions" onClick={menu} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100">
+      <IconButton
+        size="sm"
+        label="More actions"
+        onClick={onMenu}
+        className={cn("opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100", selected && "opacity-100")}
+      >
         <MoreHorizontal className="size-4" />
       </IconButton>
     </li>

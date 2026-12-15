@@ -56,7 +56,7 @@ export function playList(tracks: TrackSummary[], mode: EnqueueMode, context: Pla
 }
 
 function label(tracks: TrackSummary[]): string {
-  return tracks.length === 1 ? tracks[0].title : `${tracks.length} tracks`;
+  return tracks.length === 1 ? tracks[0].title : `${tracks.length} songs`;
 }
 
 export async function playAlbum(id: string, mode: EnqueueMode = "now", shuffle?: boolean): Promise<void> {
@@ -168,7 +168,7 @@ export async function startRadio(seeds: Seed[], extra: Partial<RadioRequest> = {
     const p = usePlayer.getState();
     p.rememberTracks(lib);
     p.playEntries(entries, 0, { kind: "radio", id: seeds.map((s) => `${s.kind}:${s.id}`).join(",") });
-    toast.success(res.title, { id, description: `${entries.length} tracks` });
+    toast.success(res.title, { id, description: `${entries.length} songs` });
   } catch (e) {
     toast.error(`Radio failed: ${errorMessage(e)}`, { id });
   }

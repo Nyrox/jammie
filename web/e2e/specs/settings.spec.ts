@@ -8,6 +8,7 @@ import { appReady, expect, test } from "../support/fixtures";
 const SECTIONS: [id: string, link: string, heading: string][] = [
   ["account", "Account", "Account"],
   ["devices", "Devices", "Devices"],
+  ["appearance", "Appearance", "Appearance"],
   ["playback", "Playback", "Playback"],
   ["library", "Library", "Library"],
   ["integrations", "Integrations", "Integrations"],

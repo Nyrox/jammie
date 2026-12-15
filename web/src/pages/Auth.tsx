@@ -99,7 +99,7 @@ export function SetupPage() {
         <Field label="Username">
           <TextInput autoFocus autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required />
         </Field>
-        <Field label="Password" hint={<>At least 8 characters.</>}>
+        <Field label="Password" hint="At least 8 characters">
           <TextInput type="password" autoComplete="new-password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required />
         </Field>
         <Field label="Confirm password" hint={mismatch ? <span className="text-red-300">Passwords don't match</span> : undefined}>

@@ -166,7 +166,7 @@ async function loadCurrent(autoplay: boolean, startMs: number) {
   if (token !== loadToken) return;
   reporter.switchTo(entry, track ?? null, s.context);
   if (!spec) {
-    toast.error("This track can't be streamed directly — skipping");
+    toast.error("This song can't be streamed directly — skipping");
     usePlayer.getState().next();
     return;
   }

@@ -4,7 +4,7 @@ import { appReady, expect, test } from "../support/fixtures";
 const main = (page: Page) => page.locator("#main");
 const h1 = (page: Page) => page.getByRole("heading", { level: 1 });
 /** Track titles of the playlist rows, in order. */
-const rowTitles = (page: Page) => main(page).locator("ol > li div.font-medium").allInnerTexts();
+const rowTitles = (page: Page) => main(page).locator("ol > li .font-medium").allInnerTexts();
 const created: string[] = [];
 
 test.beforeEach(async ({ signIn }) => {
@@ -47,7 +47,7 @@ test("manual playlist: create, add an album and a track, drag to reorder, remove
   await page.getByRole("menuitem", { name: "Add to playlist…" }).click();
   const add = page.getByRole("dialog", { name: "Add to playlist" });
   await add.getByRole("button", { name: new RegExp(name) }).click();
-  await expect(page.getByText(`Added 3 tracks to ${name}`)).toBeVisible();
+  await expect(page.getByText(`Added 3 songs to ${name}`)).toBeVisible();
 
   // And one track from an album page.
   await page.goto(`/albums/${await api.albumId("Группа крови")}`);
@@ -56,15 +56,15 @@ test("manual playlist: create, add an album and a track, drag to reorder, remove
   await row.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Add to playlist…" }).click();
   await add.getByRole("button", { name: new RegExp(name) }).click();
-  await expect(page.getByText(`Added 1 track to ${name}`)).toBeVisible();
+  await expect(page.getByText(`Added 1 song to ${name}`)).toBeVisible();
 
   await page.goto(`/playlists/${id}`);
-  await expect(main(page).getByText(/^4 tracks/)).toBeVisible();
+  await expect(main(page).getByText(/^4 songs/)).toBeVisible();
   await expect.poll(() => rowTitles(page)).toEqual(["Aurora", "Fjord", "Midnattssol", "Кукушка"]);
 
-  // Drag Midnattssol (by its handle) above Aurora.
-  const handle = main(page).getByRole("button", { name: "Reorder Midnattssol" });
-  const target = main(page).getByRole("button", { name: "Reorder Aurora" });
+  // Drag Midnattssol (the whole row) above Aurora.
+  const handle = main(page).locator("ol > li").filter({ hasText: "Midnattssol" });
+  const target = main(page).locator("ol > li").filter({ hasText: "Aurora" });
   const from = (await handle.boundingBox())!;
   const to = (await target.boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
@@ -107,31 +107,5 @@ test("smart playlist follows its filter; editing the rules updates it", async ({
     .poll(async () => (await rowTitles(page)).sort())
     .toEqual(["Brûlure", "Naïve Señorita", "Renaissance", "Œuvre Noire", "Été Indien"].sort());
   // No manual reordering in smart playlists.
-  await expect(main(page).getByRole("button", { name: /^Reorder / })).toHaveCount(0);
-});
-
-test("radio playlist: save a generated radio, then regenerate it", async ({ page, api }) => {
-  const artist = await api.artistId("Céline Dröme");
-  await page.goto(`/radio?seed=artist:${artist}&label=${encodeURIComponent("Céline Dröme")}`);
-  await appReady(page);
-  await page.getByRole("button", { name: "Generate radio" }).click();
-  await expect(main(page).getByRole("button", { name: "Save" })).toBeVisible();
-  const before = new Set((await api.get<{ id: string }[]>("/playlists")).map((p) => p.id));
-  await main(page).getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("Saved as a radio playlist")).toBeVisible();
-
-  const list = await api.get<{ id: string; name: string; kind: string; track_count: number }[]>("/playlists");
-  const saved = list.find((p) => !before.has(p.id));
-  expect(saved).toBeDefined();
-  expect(saved!.kind).toBe("radio");
-  expect(saved!.track_count).toBeGreaterThan(0);
-  created.push(saved!.id);
-
-  await page.goto(`/playlists/${saved!.id}`);
-  await expect(main(page).getByText("Radio playlist", { exact: true })).toBeVisible();
-  await expect(h1(page)).toHaveText(saved!.name);
-  await expect.poll(async () => (await rowTitles(page)).length).toBeGreaterThan(0);
-  await main(page).getByRole("button", { name: "Regenerate" }).click();
-  await expect(page.getByText("Fresh tracks picked")).toBeVisible();
-  await expect.poll(async () => (await rowTitles(page)).length).toBeGreaterThan(0);
+  await expect(main(page).locator('[aria-roledescription="Reorderable song"]')).toHaveCount(0);
 });

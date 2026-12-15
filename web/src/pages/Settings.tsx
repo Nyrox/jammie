@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router";
-import { ArrowDown, ArrowUp, LogOut, Monitor, RotateCcw, Smartphone, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, LogOut, Monitor, RotateCcw, Smartphone, Trash2, WifiOff } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
@@ -27,13 +27,16 @@ import { FEATURE_LABELS } from "@/components/library/Reasons";
 import { Button, IconButton } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/Dialog";
 import { Field, Select, Slider, Switch, TextInput } from "@/components/ui/Inputs";
-import { Badge, ErrorState, Loading, PageHeader } from "@/components/ui/Misc";
+import { Badge, Empty, ErrorState, Loading, PageHeader } from "@/components/ui/Misc";
+import { InfoTip } from "@/components/ui/InfoTip";
 import { IntegrationsSection } from "@/components/settings/Integrations";
 import { Card, useSaveSettings } from "@/components/settings/shared";
+import { useUi } from "@/stores/ui";
 
 const SECTIONS = [
   ["account", "Account"],
   ["devices", "Devices"],
+  ["appearance", "Appearance"],
   ["playback", "Playback"],
   ["library", "Library"],
   ["integrations", "Integrations"],
@@ -76,9 +79,10 @@ export function SettingsPage() {
         <PageHeader title="Settings" />
         <AccountSection />
         {!offline && <DevicesSection />}
+        <AppearanceSection />
         <PlaybackSection settings={q.data} />
         {offline ? (
-          <p className="mb-6 text-sm text-muted">Server settings are available when you're online.</p>
+          <Empty compact icon={<WifiOff className="size-8" />} title="Server settings need a connection" />
         ) : q.isPending ? (
           <Loading />
         ) : q.isError ? (
@@ -230,6 +234,26 @@ function DevicesSection() {
   );
 }
 
+function AppearanceSection() {
+  const scale = useUi((s) => s.uiScale);
+  return (
+    <Card id="appearance" title="Appearance">
+      <div>
+        <div className="mb-1 flex justify-between text-sm">
+          <span>Interface size</span>
+          <span className="text-muted">{Math.round(scale * 100)}%</span>
+        </div>
+        <Slider label="Interface size" min={75} max={200} step={5} value={Math.round(scale * 100)} onChange={(v) => useUi.getState().setUiScale(v / 100)} />
+        {scale !== 1 && (
+          <Button size="sm" variant="ghost" className="mt-2" onClick={() => useUi.getState().setUiScale(1)}>
+            Reset to 100%
+          </Button>
+        )}
+      </div>
+    </Card>
+  );
+}
+
 function PlaybackSection({ settings }: { settings?: Settings }) {
   const normalize = usePlayer((s) => s.normalize);
   const endlessOnline = usePlayer((s) => s.endlessOnline);
@@ -240,13 +264,13 @@ function PlaybackSection({ settings }: { settings?: Settings }) {
   useEffect(() => setPb(settings?.playback ?? null), [settings]);
   const codecs = supportedCodecs();
   return (
-    <Card id="playback" title="Playback">
+    <Card id="playback" title="Playback" description={`This browser can decode ${codecs.join(", ") || "unknown formats"}; other formats are transcoded by the server.`}>
       <div className="space-y-3">
         <Switch
           checked={normalize}
           onChange={(v) => usePlayer.getState().setNormalize(v)}
           label="Loudness normalisation"
-          description="Evens out volume between tracks using ReplayGain-style analysis (EBU R128)."
+          description="Evens out volume between songs using ReplayGain-style analysis (EBU R128)."
         />
         <div>
           <div className="mb-1 flex justify-between text-sm">
@@ -264,11 +288,13 @@ function PlaybackSection({ settings }: { settings?: Settings }) {
         </div>
         <div>
           <div className="mb-1 flex justify-between text-sm">
-            <span>Crossfade</span>
+            <span className="flex items-center gap-1.5">
+              Crossfade
+              <InfoTip text="Albums play gaplessly when crossfade is off. This setting is per browser." />
+            </span>
             <span className="text-muted">{crossfade ? `${crossfade} s` : "Off (gapless)"}</span>
           </div>
           <Slider label="Crossfade seconds" min={0} max={12} step={1} value={crossfade} onChange={(v) => usePlayer.getState().setCrossfade(v)} />
-          <p className="mt-1 text-xs text-muted">Albums play gaplessly when crossfade is off. This setting is per browser.</p>
         </div>
         <Switch
           checked={youtubeEmbed}
@@ -276,7 +302,6 @@ function PlaybackSection({ settings }: { settings?: Settings }) {
           label="Instant YouTube playback"
           description="Plays YouTube songs in YouTube's own player, hidden. They start right away, without normalisation or crossfade. Videos YouTube won't embed play through the server instead, which takes a few seconds to start. Turn off to always use the server. Per browser."
         />
-        <p className="text-xs text-muted">This browser can decode: {codecs.join(", ") || "unknown"}. Other formats are transcoded by the server.</p>
       </div>
       {pb && (
         <div className="mt-5 border-t border-line pt-4">
@@ -334,7 +359,10 @@ function LibrarySection({ s }: { s: Settings }) {
         />
         <div>
           <div className="mb-1 flex justify-between text-sm">
-            <span>Apply matches automatically at</span>
+            <span className="flex items-center gap-1.5">
+              Apply matches automatically at
+              <InfoTip text="Below this, albums land in Metadata review." />
+            </span>
             <span className="text-muted">{Math.round(lib.auto_apply_threshold * 100)}% or better</span>
           </div>
           <Slider
@@ -345,7 +373,6 @@ function LibrarySection({ s }: { s: Settings }) {
             value={lib.auto_apply_threshold}
             onChange={(v) => setLib({ ...lib, auto_apply_threshold: v })}
           />
-          <p className="mt-1 text-xs text-muted">Below this, albums land in Metadata review.</p>
         </div>
         <div>
           <div className="mb-1 text-xs font-medium tracking-wide text-muted uppercase">Source priority</div>

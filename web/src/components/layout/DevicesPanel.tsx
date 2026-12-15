@@ -14,7 +14,8 @@ import { usePlayer } from "@/stores/player";
 import { useSessions } from "@/stores/sessions";
 import { useUi } from "@/stores/ui";
 import { Button, IconButton } from "@/components/ui/Button";
-import { Cover } from "@/components/ui/Misc";
+import { Cover, Empty } from "@/components/ui/Misc";
+import { InfoTip } from "@/components/ui/InfoTip";
 import { useDismiss } from "@/components/ui/hooks";
 
 function PlatformIcon({ platform }: { platform: string }) {
@@ -125,7 +126,14 @@ export function DevicesPanel() {
         This device: <span className="text-white">{useAuth.getState().me?.device.name}</span>
       </p>
       {others.length === 0 ? (
-        <p className="py-6 text-center text-sm text-muted">No other devices yet. Log in on another device to control it from here.</p>
+        <Empty
+          compact
+          title={
+            <>
+              No other devices <InfoTip text="Sign in on another device to control it from here." />
+            </>
+          }
+        />
       ) : (
         <ul className="max-h-[60vh] space-y-2 overflow-y-auto">
           {others.map((s) => (

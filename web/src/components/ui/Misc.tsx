@@ -419,16 +419,19 @@ export function Empty({
   title,
   children,
   action,
+  compact,
 }: {
   icon?: ReactNode;
   title: ReactNode;
   children?: ReactNode;
   action?: ReactNode;
+  /** Inside a section or panel rather than filling a page. */
+  compact?: boolean;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 py-16 text-center">
+    <div className={cn("flex flex-col items-center justify-center gap-2 text-center", compact ? "py-6" : "py-16")}>
       {icon && <div className="mb-1 text-white/30">{icon}</div>}
-      <h3 className="text-lg font-semibold">{title}</h3>
+      <h3 className={cn("flex items-center justify-center gap-1.5 font-semibold", compact ? "text-sm text-muted" : "text-lg")}>{title}</h3>
       {children && <div className="max-w-md text-sm text-muted">{children}</div>}
       {action && <div className="mt-3">{action}</div>}
     </div>

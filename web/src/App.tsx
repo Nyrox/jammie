@@ -9,6 +9,7 @@ import { loadDownloadState, refreshPins } from "@/offline/downloads";
 import { AppShell } from "@/components/layout/AppShell";
 import { useShortcuts } from "@/components/layout/useShortcuts";
 import { Button, Spinner } from "@/components/ui/Button";
+import { InfoTip } from "@/components/ui/InfoTip";
 import { LoginPage, SetupPage } from "@/pages/Auth";
 import { HomePage } from "@/pages/Home";
 import { ArtistsPage } from "@/pages/Artists";
@@ -108,10 +109,10 @@ function Unreachable() {
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
       <WifiOff className="size-10 text-white/40" />
-      <h1 className="text-2xl font-bold">Can't reach the Jammie server</h1>
-      <p className="max-w-sm text-sm text-muted">
-        Check your connection. Once you've signed in on this device, Jammie also works offline with your downloaded music.
-      </p>
+      <h1 className="flex items-center gap-2 text-2xl font-bold">
+        Can't reach the Jammie server
+        <InfoTip text="Check your connection. Once you've signed in on this device, Jammie also works offline with your downloaded music." />
+      </h1>
       <Button variant="primary" icon={<RefreshCw className="size-4" />} onClick={() => void useAuth.getState().bootstrap()}>
         Retry
       </Button>

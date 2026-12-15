@@ -142,8 +142,8 @@ function CandidateRow({ c, current, applying, onApply }: { c: MatchCandidate; cu
             <table className="mt-2 w-full text-xs">
               <thead className="text-left text-faint">
                 <tr>
-                  <th className="py-1 font-normal">Your track</th>
-                  <th className="py-1 font-normal">Release track</th>
+                  <th className="py-1 font-normal">Your song</th>
+                  <th className="py-1 font-normal">Release song</th>
                   <th className="py-1 text-right font-normal">Distance</th>
                 </tr>
               </thead>

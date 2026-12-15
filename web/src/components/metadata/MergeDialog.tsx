@@ -60,7 +60,7 @@ export function MergeDialog({
     : kind === "artist"
       ? data.artists.map((a) => ({ id: a.id, label: a.name, sub: `${a.album_count} albums${a.disambiguation ? ` · ${a.disambiguation}` : ""}`, image: a.image }))
       : kind === "album"
-        ? data.albums.map((a) => ({ id: a.id, label: a.title, sub: `${a.artist_credit}${a.year ? ` · ${a.year}` : ""} · ${a.track_count} tracks`, image: a.cover }))
+        ? data.albums.map((a) => ({ id: a.id, label: a.title, sub: `${a.artist_credit}${a.year ? ` · ${a.year}` : ""} · ${a.track_count} songs`, image: a.cover }))
         : data.tracks.map((t) => ({ id: t.id, label: t.title, sub: `${t.artist_credit} · ${t.album_title} · ${formatDuration(t.duration_ms)}`, image: t.cover }));
   const others = items.filter((c) => c.id !== id);
 

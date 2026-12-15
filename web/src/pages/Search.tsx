@@ -10,7 +10,7 @@ import { groupAlbums, groupTracks } from "@/lib/remoteGroup";
 import { playRemote } from "@/lib/playback";
 import { usePlayer } from "@/stores/player";
 import { warmUpYouTube } from "@/audio/bridge";
-import { providerLabel } from "@/lib/format";
+import { plural, providerLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useOffline } from "@/stores/net";
 import { useAuth } from "@/stores/auth";
@@ -22,7 +22,7 @@ import { PlaylistCard } from "./Playlists";
 import { RemoteAlbumCard, RemoteArtistCard, RemoteTrackRow, openArtistByName, remoteArtistPath } from "@/components/remote/RemoteItems";
 import { acquire, acquireUrl } from "@/components/remote/acquire";
 import { Button, LinkButton } from "@/components/ui/Button";
-import { Chip, Cover, Empty, ErrorState, Loading, Section, Tabs } from "@/components/ui/Misc";
+import { Chip, Cover, Empty, ErrorState, Loading, PageHeader, Section, Tabs } from "@/components/ui/Misc";
 
 type Tab = "library" | "remote";
 const RECENT = "jammie-recent-searches";
@@ -76,19 +76,22 @@ export function SearchPage() {
 
   return (
     <div>
-      <div className="mb-6 flex flex-wrap items-center gap-3">
-        <h1 className="text-3xl font-extrabold tracking-tight">Search</h1>
-        <div className="flex items-center gap-2" role="group" aria-label="Where to search">
-          <ScopeToggle active={showLibrary} onClick={toggleLibrary} icon={<Library className="size-3.5" />} label="Library" />
-          <ScopeToggle active={showOnline} onClick={toggleOnline} icon={<Globe className="size-3.5" />} label="Online" />
-        </div>
-      </div>
+      <PageHeader
+        title="Search"
+        tip="Paste a YouTube, SoundCloud, Bandcamp or Spotify link into the search box to preview, stream or download it."
+        actions={
+          <div className="flex items-center gap-2" role="group" aria-label="Where to search">
+            <ScopeToggle active={showLibrary} onClick={toggleLibrary} icon={<Library className="size-3.5" />} label="Library" />
+            <ScopeToggle active={showOnline} onClick={toggleOnline} icon={<Globe className="size-3.5" />} label="Online" />
+          </div>
+        }
+      />
       {isUrl(q) && !offline ? (
         <UrlPreview url={q.trim()} />
       ) : !q.trim() ? (
         <SearchHome onPick={setQ} />
       ) : !showLibrary ? (
-        offline ? <Empty title="Online search needs a connection" /> : <RemoteResults q={q} />
+        offline ? <Empty icon={<Globe className="size-10" />} title="Online search needs a connection" /> : <RemoteResults q={q} />
       ) : offline ? (
         <OfflineResults q={q} />
       ) : showOnline ? (
@@ -149,19 +152,16 @@ function SearchHome({ onPick }: { onPick: (q: string) => void }) {
     setRecent(next);
   };
   return (
-    <div className="grid gap-8 lg:grid-cols-2">
-      <div>
-        <div className="mb-3 flex items-center gap-3">
-          <h2 className="flex-1 text-lg font-bold">Recent searches</h2>
-          {recent.length > 0 && (
+    <div className="grid gap-x-8 lg:grid-cols-2">
+      {recent.length > 0 && (
+        <Section
+          title="Recent searches"
+          action={
             <Button size="sm" variant="ghost" onClick={() => forget(null)}>
               Clear
             </Button>
-          )}
-        </div>
-        {recent.length === 0 ? (
-          <p className="text-sm text-muted">Nothing yet. Press / anywhere to search.</p>
-        ) : (
+          }
+        >
           <div className="flex flex-wrap gap-2">
             {recent.map((r) => (
               <span key={r} className="group inline-flex max-w-full items-center rounded-full border border-line bg-white/5 text-xs text-white/85 transition hover:bg-white/10">
@@ -180,14 +180,9 @@ function SearchHome({ onPick }: { onPick: (q: string) => void }) {
               </span>
             ))}
           </div>
-        )}
-        <h2 className="mt-8 mb-3 text-lg font-bold">Paste a link</h2>
-        <p className="text-sm text-muted">
-          Paste a YouTube, SoundCloud, Bandcamp or Spotify URL into the search box to preview it, stream it or download it into your library.
-        </p>
-      </div>
-      <div>
-        <h2 className="mb-3 text-lg font-bold">Search language</h2>
+        </Section>
+      )}
+      <Section title="Search filters" tip="Combine them with words; click one to try it." collapseKey="search-filters">
         <ul className="space-y-1.5 text-sm">
           {FILTER_FIELDS.map((f) => (
             <li key={f.field} className="flex gap-3">
@@ -208,7 +203,7 @@ function SearchHome({ onPick }: { onPick: (q: string) => void }) {
             <span className="text-muted">Quoted phrase</span>
           </li>
         </ul>
-      </div>
+      </Section>
     </div>
   );
 }
@@ -223,15 +218,17 @@ function LocalResults({ q, setQ, withOnline = false }: { q: string; setQ: (v: st
     <div className={cn(r.isFetching && "opacity-70 transition-opacity")}>
       <QueryChips d={d} q={q} setQ={setQ} />
       {nothing && withOnline ? (
-        <p className="text-sm text-muted">No matches in your library.</p>
+        <Empty compact title="No matches in your library" />
       ) : nothing ? (
-        <Empty icon={<SearchIcon className="size-10" />} title="No matches in your library" action={
+        <Empty
+          icon={<SearchIcon className="size-10" />}
+          title="No matches in your library"
+          action={
             <LinkButton to={`/search?tab=remote&q=${encodeURIComponent(q)}`} icon={<Globe className="size-4" />}>
               Search online
             </LinkButton>
-          }>
-          Try fewer words, or look for it on YouTube, SoundCloud, Bandcamp and Spotify.
-        </Empty>
+          }
+        />
       ) : (
         <>
           {d.tracks.length > 0 && (
@@ -334,7 +331,6 @@ function OfflineResults({ q }: { q: string }) {
   if (!res) return <Loading />;
   return (
     <div>
-      <p className="mb-4 text-sm text-muted">Offline — searching what's synced to this device.</p>
       {res.tracks.length > 0 && (
         <Section title="Songs">
           <TrackList tracks={res.tracks.slice(0, 50)} />
@@ -515,7 +511,7 @@ function UrlPreview({ url }: { url: string }) {
 function UrlPreviewBody({ p, url }: { p: ParsedUrlPreview; url: string }) {
   const tracks = p.track ? [p.track] : (p.album?.tracks ?? p.playlist?.tracks ?? p.artist?.top_tracks ?? []);
   const title = p.track?.title ?? p.album?.title ?? p.playlist?.title ?? p.artist?.artist.name ?? "Link";
-  const sub = p.track?.artist ?? p.album?.artist ?? (p.artist ? providerLabel(p.artist.artist.provider) : `${tracks.length} tracks`);
+  const sub = p.track?.artist ?? p.album?.artist ?? (p.artist ? providerLabel(p.artist.artist.provider) : plural(tracks.length, "song"));
   const art = p.track?.artwork_url ?? p.album?.artwork_url ?? p.playlist?.artwork_url ?? p.artist?.artist.image_url ?? null;
   const libraryId = p.track?.library_track_id ?? p.album?.library_album_id ?? p.artist?.artist.library_artist_id ?? null;
   const libraryPath = p.track?.library_track_id ? `/tracks/${libraryId}` : p.album?.library_album_id ? `/albums/${libraryId}` : p.artist?.artist.library_artist_id ? `/artists/${libraryId}` : null;

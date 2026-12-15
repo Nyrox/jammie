@@ -12,6 +12,8 @@ import { useInfiniteList } from "@/components/library/useInfiniteList";
 import { useMenus } from "@/components/menus/menus";
 import { ProviderBadge } from "@/components/library/Badges";
 import { ArtistLinks } from "@/components/library/ArtistLinks";
+import { RowLove, SongTitleLink } from "@/components/library/SongTitle";
+import { RemoteArtistLinks, remoteAlbumPath } from "@/components/remote/RemoteItems";
 import { fromInteractive, isCoarsePointer } from "@/components/ui/hooks";
 import { Badge, Cover, Empty, ErrorState, Loading, PageHeader } from "@/components/ui/Misc";
 import { useEffect, useRef } from "react";
@@ -64,7 +66,7 @@ function HistoryRow({ p }: { p: PlayHistoryItem }) {
   const menus = useMenus();
   const t = p.track;
   const r = p.remote;
-  const title = t?.title ?? r?.title ?? "Unknown track";
+  const title = t?.title ?? r?.title ?? "Unknown song";
   const play = () => (t ? playList([t], "now", null) : r ? playRemote([r]) : undefined);
   const onMenu = (e: React.MouseEvent) => (t ? menus.track(e, [t]) : r ? menus.remote(e, [r]) : undefined);
   return (
@@ -89,9 +91,7 @@ function HistoryRow({ p }: { p: PlayHistoryItem }) {
       <div className="min-w-0 flex-[2]">
         <div className="flex items-center gap-1.5">
           {t ? (
-            <Link to={`/tracks/${t.id}`} dir="auto" className="truncate font-medium hover:underline">
-              {title}
-            </Link>
+            <SongTitleLink id={t.id} title={title} className="font-medium" />
           ) : (
             <span dir="auto" className="truncate font-medium">
               {title}
@@ -100,13 +100,24 @@ function HistoryRow({ p }: { p: PlayHistoryItem }) {
           {r && <ProviderBadge provider={r.provider} />}
         </div>
         <div className="truncate text-xs text-muted">
-          <ArtistLinks artists={t?.artists} fallback={t?.artist_credit ?? r?.artist} />
+          {t ? <ArtistLinks artists={t.artists} fallback={t.artist_credit} /> : r ? <RemoteArtistLinks t={r} /> : null}
           {t ? (
             <>
               {" · "}
               <Link to={`/albums/${t.album_id}`} dir="auto" className="hover:text-white hover:underline">
                 {t.album_title}
               </Link>
+            </>
+          ) : r?.album ? (
+            <>
+              {" · "}
+              {r.album_id ? (
+                <Link to={remoteAlbumPath({ provider: r.provider, id: r.album_id })} dir="auto" className="hover:text-white hover:underline">
+                  {r.album}
+                </Link>
+              ) : (
+                <span dir="auto">{r.album}</span>
+              )}
             </>
           ) : null}
         </div>
@@ -123,6 +134,7 @@ function HistoryRow({ p }: { p: PlayHistoryItem }) {
           </Badge>
         ) : null}
       </span>
+      {t ? <RowLove t={t} /> : <span className="w-5 shrink-0" />}
       <span className="w-12 shrink-0 text-right text-xs text-muted tabular-nums" title="Listened">
         {formatDuration(p.ms_played)}
       </span>

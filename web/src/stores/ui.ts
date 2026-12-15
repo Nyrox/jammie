@@ -56,6 +56,8 @@ interface UiStore {
   nowPlayingTab: "info" | "lyrics" | "queue" | "why";
   /** Show romanized lines under Japanese lyrics. */
   lyricsRomaji: boolean;
+  /** Size of text, icons and spacing (1 = default). */
+  uiScale: number;
   mobileNavOpen: boolean;
   devicesOpen: boolean;
   menu: MenuState | null;
@@ -84,6 +86,7 @@ interface UiStore {
   openEdit(t: EditTarget | null): void;
   setNowPlayingTab(t: UiStore["nowPlayingTab"]): void;
   setLyricsRomaji(v: boolean): void;
+  setUiScale(v: number): void;
   setConfirm(c: ConfirmRequest | null): void;
   setAlbumView(v: "grid" | "list"): void;
   setAlbumSingles(v: boolean): void;
@@ -99,6 +102,7 @@ export const useUi = create<UiStore>()(
       nowPlayingOpen: false,
       nowPlayingTab: "info",
       lyricsRomaji: true,
+      uiScale: 1,
       mobileNavOpen: false,
       devicesOpen: false,
       menu: null,
@@ -116,6 +120,7 @@ export const useUi = create<UiStore>()(
       setNowPlaying: (v) => set({ nowPlayingOpen: v }),
       setNowPlayingTab: (t) => set({ nowPlayingTab: t }),
       setLyricsRomaji: (v) => set({ lyricsRomaji: v }),
+      setUiScale: (v) => set({ uiScale: Math.min(2, Math.max(0.75, v)) }),
       setMobileNav: (v) => set({ mobileNavOpen: v }),
       setDevicesOpen: (v) => set({ devicesOpen: v }),
       openMenu: (m) => set({ menu: m }),
@@ -132,7 +137,7 @@ export const useUi = create<UiStore>()(
     }),
     {
       name: "jammie-ui",
-      partialize: (s) => ({ queueOpen: s.queueOpen, albumView: s.albumView, albumSingles: s.albumSingles, listSorts: s.listSorts, discoverMissing: s.discoverMissing, collapsed: s.collapsed, lyricsRomaji: s.lyricsRomaji }),
+      partialize: (s) => ({ queueOpen: s.queueOpen, albumView: s.albumView, albumSingles: s.albumSingles, listSorts: s.listSorts, discoverMissing: s.discoverMissing, collapsed: s.collapsed, lyricsRomaji: s.lyricsRomaji, uiScale: s.uiScale }),
     },
   ),
 );
@@ -146,3 +151,12 @@ export function confirmAction(opts: Omit<ConfirmRequest, "resolve">): Promise<bo
 }
 
 export type AnySummary = TrackSummary | AlbumSummary | ArtistSummary;
+
+/** Everything is sized in rem, so the root font size scales text, icons and spacing together. */
+function applyUiScale(scale: number) {
+  if (typeof document !== "undefined") document.documentElement.style.fontSize = scale === 1 ? "" : `${scale * 100}%`;
+}
+applyUiScale(useUi.getState().uiScale);
+useUi.subscribe((s, prev) => {
+  if (s.uiScale !== prev.uiScale) applyUiScale(s.uiScale);
+});

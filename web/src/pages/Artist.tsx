@@ -15,6 +15,7 @@ import {
   RefreshCw,
   Search,
   Shuffle,
+  Tags,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/api/endpoints";
@@ -42,7 +43,7 @@ import { ArtistImage, Empty, ErrorState, Loading, LoveButton, Rating, Section, T
 import { MergeDialog } from "@/components/metadata/MergeDialog";
 import { DiscographyItem } from "@/components/remote/DiscographyItem";
 import { OnlineTopTracks } from "@/pages/Remote";
-import { openArtistByName } from "@/components/remote/RemoteItems";
+import { OnlineArtistCard } from "@/components/remote/RemoteItems";
 import { useOnlineArtist } from "@/lib/onlineArtist";
 
 type Tab = "overview" | "discography" | "similar" | "about";
@@ -76,15 +77,24 @@ export function ArtistPage() {
 function OfflineArtist({ artist, albums }: { artist: ArtistDetail["artist"]; albums: AlbumSummary[] }) {
   return (
     <div>
-      <div className="mb-6 flex items-end gap-6">
-        <ArtistImage hash={artist.image} name={artist.name} size={512} className="size-36" />
-        <h1 dir="auto" className="text-4xl font-extrabold">
-          {artist.name}
-        </h1>
+      <div className="mb-6 flex flex-col items-center gap-6 sm:flex-row sm:items-end">
+        <ArtistImage hash={artist.image} name={artist.name} size={512} className="size-40 shadow-2xl shadow-black/50 sm:size-52" />
+        <div className="min-w-0 flex-1 text-center sm:text-left">
+          <div className="mb-1 text-xs font-semibold tracking-wide text-white/70 uppercase">Artist</div>
+          <h1 dir="auto" className="text-3xl font-extrabold tracking-tight break-words sm:text-5xl">
+            {artist.name}
+          </h1>
+          <p className="mt-2 text-sm text-muted">{plural(albums.length, "album")}</p>
+        </div>
       </div>
-      <Button variant="primary" icon={<Play className="size-4 fill-current" />} onClick={() => void playArtist(artist.id)} className="mb-6">
-        Play
-      </Button>
+      <div className="mb-6 flex flex-wrap items-center gap-2">
+        <Button variant="primary" size="lg" icon={<Play className="size-5 fill-current" />} disabled={!albums.length} onClick={() => void playArtist(artist.id, "now", false)}>
+          Play
+        </Button>
+        <Button size="lg" icon={<Shuffle className="size-4" />} disabled={!albums.length} onClick={() => void playArtist(artist.id, "now", true)}>
+          Shuffle
+        </Button>
+      </div>
       <CardGrid>
         {albums.map((a) => (
           <AlbumCard key={a.id} album={a} />
@@ -134,12 +144,12 @@ function ArtistView({ d }: { d: ArtistDetail }) {
           <div className="mb-1 text-xs font-semibold tracking-wide text-white/70 uppercase">
             {[d.kind ?? "Artist", d.country, years].filter(Boolean).join(" · ")}
           </div>
-          <h1 dir="auto" className="text-4xl font-extrabold tracking-tight break-words sm:text-6xl">
+          <h1 dir="auto" className="text-3xl font-extrabold tracking-tight break-words sm:text-5xl">
             {a.name}
           </h1>
           {a.disambiguation && <p className="mt-1 text-sm text-muted">{a.disambiguation}</p>}
           <p className="mt-2 text-sm text-muted">
-            {plural(a.album_count, "album")} · {plural(a.track_count, "track")}
+            {plural(a.album_count, "album")} · {plural(a.track_count, "song")}
             {d.stats.play_count ? ` · ${plural(d.stats.play_count, "play")}` : ""}
             {d.stats.last_played_at ? ` · last played ${relativeTime(d.stats.last_played_at)}` : ""}
           </p>
@@ -179,6 +189,11 @@ function ArtistView({ d }: { d: ArtistDetail }) {
                 },
                 { separator: true },
                 { label: "Edit metadata…", icon: <Pencil className="size-4" />, onSelect: () => useUi.getState().openEdit({ kind: "artist", id: a.id }) },
+                {
+                  label: "Edit tags…",
+                  icon: <Tags className="size-4" />,
+                  onSelect: () => useUi.getState().openTagEditor({ entity: "artist", id: a.id, label: a.name, tags: d.tags.map((t) => t.name) }),
+                },
                 { label: "Refresh metadata", icon: <RefreshCw className="size-4" />, onSelect: () => void enrich() },
                 { label: "Merge duplicates into this…", icon: <GitMerge className="size-4" />, onSelect: () => setMerge(true) },
                 { label: "Find online", icon: <Search className="size-4" />, onSelect: () => navigate(`/search?tab=remote&q=${encodeURIComponent(a.name)}`) },
@@ -235,9 +250,11 @@ function Overview({ d }: { d: ArtistDetail }) {
         <Section title="Most played by you">
           <TrackList tracks={d.top_tracks.slice(0, all ? 10 : 5)} context={{ kind: "artist", id: d.artist.id }} showArtist={false} showPlays />
           {d.top_tracks.length > 5 && (
-            <button type="button" className="mt-1 px-2 text-sm text-muted hover:text-white" onClick={() => setAll(!all)}>
-              {all ? "Show less" : "Show more"}
-            </button>
+            <div className="mt-3">
+              <Button size="sm" variant="ghost" onClick={() => setAll(!all)}>
+                {all ? "Show less" : "Show more"}
+              </Button>
+            </div>
           )}
         </Section>
       )}
@@ -247,7 +264,7 @@ function Overview({ d }: { d: ArtistDetail }) {
             {[...albums]
               .sort((x, y) => (y.year ?? 0) - (x.year ?? 0))
               .map((al) => (
-                <AlbumCard key={al.id} album={al} subtitle={`${al.year ?? "—"} · ${plural(al.track_count, "track")}`} />
+                <AlbumCard key={al.id} album={al} subtitle={`${al.year ?? "—"} · ${plural(al.track_count, "song")}`} />
               ))}
           </CardGrid>
         </Section>
@@ -316,7 +333,6 @@ function DiscographyTab({ artistId, artistName }: { artistId: string; artistName
 }
 
 function SimilarTab({ artistId }: { artistId: string }) {
-  const navigate = useNavigate();
   const q = useQuery({ queryKey: qk.artistSimilar(artistId), queryFn: () => api.artists.similar(artistId), staleTime: 10 * 60_000 });
   if (q.isPending) return <Loading />;
   if (q.isError) return <ErrorState error={q.error} retry={() => void q.refetch()} />;
@@ -324,7 +340,7 @@ function SimilarTab({ artistId }: { artistId: string }) {
     <>
       <Section title="In your library">
         {q.data.in_library.length === 0 ? (
-          <p className="text-sm text-muted">No similar artists in your library yet.</p>
+          <Empty compact title="No similar artists in your library" />
         ) : (
           <CardGrid size="sm">
             {q.data.in_library.map((s) => s.artist && <ArtistCard key={s.artist.id} artist={s.artist} subtitle={<SimilarWhy s={s} />} />)}
@@ -335,15 +351,7 @@ function SimilarTab({ artistId }: { artistId: string }) {
         <Section title="Similar artists you don't have">
           <CardGrid size="sm">
             {q.data.not_in_library.map((s) => (
-              <Link key={s.name} to={`/search?tab=remote&q=${encodeURIComponent(s.name)}`} className="group block min-w-0 text-center" onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return; e.preventDefault(); void openArtistByName(undefined, s.name, navigate); }}>
-                <ArtistImage url={s.image_url} name={s.name} className="w-full transition group-hover:brightness-75" />
-                <div dir="auto" className="mt-2 truncate text-sm font-semibold group-hover:underline">
-                  {s.name}
-                </div>
-                <div className="truncate text-xs text-muted">
-                  <SimilarWhy s={s} />
-                </div>
-              </Link>
+              <OnlineArtistCard key={s.name} a={{ name: s.name }} image={s.image_url} subtitle={<SimilarWhy s={s} />} />
             ))}
           </CardGrid>
         </Section>
@@ -372,7 +380,7 @@ function About({ d }: { d: ArtistDetail }) {
             {d.bio_source && <p className="mt-2 text-xs text-faint">Source: {providerLabel(d.bio_source)}</p>}
           </>
         ) : (
-          <p className="text-sm text-muted">No biography yet.</p>
+          <Empty compact title="No biography" />
         )}
       </div>
       <div className="space-y-4">
@@ -404,8 +412,7 @@ function About({ d }: { d: ArtistDetail }) {
         </dl>
         <LinksList links={d.links} entity="artists" id={d.artist.id} />
         {d.genres.length > 0 && (
-          <div>
-            <h3 className="mb-2 text-sm font-semibold text-muted uppercase">Genre sources</h3>
+          <Section title="Genre sources">
             <ul className="space-y-1 text-xs">
               {d.genres.map((g) => (
                 <li key={g.id} className="flex items-center gap-2">
@@ -419,7 +426,7 @@ function About({ d }: { d: ArtistDetail }) {
                 </li>
               ))}
             </ul>
-          </div>
+          </Section>
         )}
       </div>
     </div>

@@ -238,7 +238,7 @@ describe("app smoke", () => {
     const text = container.textContent ?? "";
     expect(text).toContain("Only Shallow");
     expect(text).toContain("Кино");
-    expect(text).toContain("Missing tracks");
+    expect(text).toContain("Missing songs");
     expect(text).toContain("shoegaze");
     expect(text).toContain("Creation");
   });

@@ -99,7 +99,7 @@ export function DiscographyItem({
           </Link>
         )}
         <div className="truncate text-xs text-muted">
-          {[showArtist && e.album_type ? albumTypeLabel(e.album_type) : null, e.year ?? e.release_date, e.track_count ? `${e.track_count} tracks` : null, ...e.secondary_types].filter(Boolean).join(" · ")}
+          {[showArtist && e.album_type ? albumTypeLabel(e.album_type) : null, e.year ?? e.release_date, e.track_count ? `${e.track_count} songs` : null, ...e.secondary_types].filter(Boolean).join(" · ")}
           {lib && lib.track_count < (e.track_count ?? 0) ? ` · have ${lib.track_count}` : ""}
         </div>
         {!lib && (

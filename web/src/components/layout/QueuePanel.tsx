@@ -10,7 +10,7 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { History, Play, Sparkles, Trash2, X } from "lucide-react";
+import { History, ListMusic, Play, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import type { QueueEntry, TrackSummary } from "@/api/types";
 import { formatDuration, formatLongDuration } from "@/lib/format";
@@ -19,11 +19,13 @@ import { cn } from "@/lib/utils";
 import { entryInfo, usePlayer } from "@/stores/player";
 import { useRadio } from "@/stores/radio";
 import { useUi, type MenuItem } from "@/stores/ui";
-import { Cover } from "@/components/ui/Misc";
+import { Cover, Empty } from "@/components/ui/Misc";
 import { IconButton } from "@/components/ui/Button";
 import { NowPlayingEq } from "@/components/library/TrackList";
 import { ReasonList } from "@/components/library/Reasons";
 import { ArtistLinks } from "@/components/library/ArtistLinks";
+import { SongTitleLink } from "@/components/library/SongTitle";
+import { RemoteArtistLinks } from "@/components/remote/RemoteItems";
 import { useMenus } from "@/components/menus/menus";
 import { fromInteractive, isCoarsePointer } from "@/components/ui/hooks";
 
@@ -89,11 +91,17 @@ function QueueRow({
           )}
         </div>
         <span className="min-w-0 flex-1">
-          <span dir="auto" className={cn("block truncate text-sm", current && "text-accent")}>
-            {info.title}
+          <span className="flex">
+            {track ? (
+              <SongTitleLink button id={track.id} title={info.title} className={cn("text-sm", current && "text-accent")} />
+            ) : (
+              <span dir="auto" className={cn("truncate text-sm", current && "text-accent")}>
+                {info.title}
+              </span>
+            )}
           </span>
           <span className="block truncate text-xs text-muted">
-            <ArtistLinks artists={track?.artists} fallback={info.artist} />
+            {entry.remote && !track ? <RemoteArtistLinks t={entry.remote} /> : <ArtistLinks artists={track?.artists} fallback={info.artist} />}
             {entry.remote && <span className="text-fuchsia-300"> · {providerLabel(entry.remote.provider)}</span>}
           </span>
         </span>
@@ -134,6 +142,16 @@ function QueueRow({
   );
 }
 
+/** A group heading in the queue (small: the panel is narrow). */
+function QueueHeading({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
+  return (
+    <div className="flex min-h-7 items-center px-2 pb-1">
+      <h3 className="flex-1 truncate text-xs font-semibold tracking-wide text-muted uppercase">{children}</h3>
+      {action}
+    </div>
+  );
+}
+
 /** The play queue: the sidebar panel, or (`embedded`) the Queue tab of the full-screen player. */
 export function QueuePanel({ embedded = false }: { embedded?: boolean } = {}) {
   const queue = usePlayer((s) => s.queue);
@@ -171,7 +189,7 @@ export function QueuePanel({ embedded = false }: { embedded?: boolean } = {}) {
     const before = usePlayer.getState().queue;
     const n = upcoming.length;
     usePlayer.getState().clearUpcoming();
-    toast(`Cleared ${n === 1 ? "1 track" : `${n} tracks`} from the queue`, {
+    toast(`Cleared ${n === 1 ? "1 song" : `${n} songs`} from the queue`, {
       action: {
         label: "Undo",
         onClick: () => {
@@ -199,13 +217,13 @@ export function QueuePanel({ embedded = false }: { embedded?: boolean } = {}) {
       </div>
       <div className={cn("min-h-0 flex-1 overflow-y-auto", embedded ? "-mx-2" : "px-2 py-3")}>
         {queue.items.length === 0 ? (
-          <p className="px-2 py-12 text-center text-sm text-muted">The queue is empty. Play something!</p>
+          <Empty compact icon={<ListMusic className="size-8" />} title="The queue is empty" />
         ) : (
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
             <SortableContext items={queue.items.map((e) => e.uid)} strategy={verticalListSortingStrategy}>
               {showHistory && history.length > 0 && (
                 <>
-                  <h3 className="px-2 pb-1 text-xs font-semibold tracking-wide text-muted uppercase">Previously played</h3>
+                  <QueueHeading>Previously played</QueueHeading>
                   <ul className="mb-3 opacity-70">
                     {history.map((e, i) => (
                       <QueueRow key={e.uid} entry={e} index={i} tracks={tracks} />
@@ -215,7 +233,7 @@ export function QueuePanel({ embedded = false }: { embedded?: boolean } = {}) {
               )}
               {cur >= 0 && queue.items[cur] && (
                 <>
-                  <h3 className="px-2 pb-1 text-xs font-semibold tracking-wide text-muted uppercase">Now playing</h3>
+                  <QueueHeading>Now playing</QueueHeading>
                   <ul className="mb-3">
                     <QueueRow entry={queue.items[cur]} index={cur} tracks={tracks} current playing={playing} />
                   </ul>
@@ -223,7 +241,7 @@ export function QueuePanel({ embedded = false }: { embedded?: boolean } = {}) {
               )}
               {priority.length > 0 && (
                 <>
-                  <h3 className="px-2 pb-1 text-xs font-semibold tracking-wide text-muted uppercase">Next in queue</h3>
+                  <QueueHeading>Next in queue</QueueHeading>
                   <ul className="mb-3">
                     {priority.map((e) => {
                       const idx = queue.items.indexOf(e);
@@ -236,14 +254,15 @@ export function QueuePanel({ embedded = false }: { embedded?: boolean } = {}) {
               )}
               {rest.length > 0 && (
                 <>
-                  <div className="flex items-center px-2 pb-1">
-                    <h3 className="flex-1 text-xs font-semibold tracking-wide text-muted uppercase">
-                      Up next · {rest.length} · {formatLongDuration(remainingMs)}
-                    </h3>
-                    <IconButton size="sm" label="Clear up next" onClick={clearUpcoming}>
-                      <Trash2 className="size-3.5" />
-                    </IconButton>
-                  </div>
+                  <QueueHeading
+                    action={
+                      <IconButton size="sm" label="Clear up next" onClick={clearUpcoming}>
+                        <Trash2 className="size-3.5" />
+                      </IconButton>
+                    }
+                  >
+                    Up next · {rest.length} · {formatLongDuration(remainingMs)}
+                  </QueueHeading>
                   <ul>
                     {rest.map((e) => {
                       const idx = queue.items.indexOf(e);

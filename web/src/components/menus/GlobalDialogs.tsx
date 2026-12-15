@@ -4,6 +4,7 @@ import { ListMusic, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/api/endpoints";
 import { qk } from "@/api/queryClient";
+import { plural } from "@/lib/format";
 import { addToPlaylist, createPlaylist, setTags } from "@/offline/actions";
 import { useUi } from "@/stores/ui";
 import { useOffline } from "@/stores/net";
@@ -13,6 +14,7 @@ import { Button } from "@/components/ui/Button";
 import { TextInput } from "@/components/ui/Inputs";
 import { Chip, Cover } from "@/components/ui/Misc";
 import { EditDialog } from "@/components/metadata/EditDialog";
+import { BulkTagDialog } from "./BulkTagDialog";
 import type { PlaylistSummary, TagRef } from "@/api/types";
 
 export function GlobalDialogs() {
@@ -20,6 +22,7 @@ export function GlobalDialogs() {
     <>
       <AddToPlaylistDialog />
       <TagEditorDialog />
+      <BulkTagDialog />
       <EditDialog />
       <GlobalConfirm />
     </>
@@ -75,12 +78,12 @@ function AddToPlaylistDialog() {
 
   const add = async (id: string, name: string) => {
     await addToPlaylist(id, target.tracks, target.remote);
-    toast.success(`Added ${count === 1 ? "1 track" : `${count} tracks`} to ${name}`);
+    toast.success(`Added ${count === 1 ? "1 song" : `${count} songs`} to ${name}`);
     close();
   };
 
   return (
-    <Dialog open onClose={close} title="Add to playlist" description={`${count} track${count === 1 ? "" : "s"}`} size="sm">
+    <Dialog open onClose={close} title="Add to playlist" description={`${count} song${count === 1 ? "" : "s"}`} size="sm">
       <form
         className="mb-3 flex gap-2"
         onSubmit={async (e) => {
@@ -117,7 +120,7 @@ function AddToPlaylistDialog() {
                 <span dir="auto" className="block truncate text-sm">
                   {p.name}
                 </span>
-                <span className="text-xs text-muted">{p.track_count} tracks</span>
+                <span className="text-xs text-muted">{plural(p.track_count, "song")}</span>
               </span>
             </button>
           </li>

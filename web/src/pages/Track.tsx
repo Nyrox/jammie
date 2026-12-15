@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRightLeft,
+  CloudDownload,
+  Download,
   ExternalLink,
   Fingerprint,
   GitMerge,
@@ -10,12 +12,14 @@ import {
   ListPlus,
   ListStart,
   MoreHorizontal,
+  Music,
   Pencil,
   Pin,
   Play,
   Radio,
   Scissors,
   Search,
+  Tags,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -28,6 +32,8 @@ import { playList, startRadio } from "@/lib/playback";
 import { cn } from "@/lib/utils";
 import { useOffline } from "@/stores/net";
 import { useUi } from "@/stores/ui";
+import { useDownloads } from "@/stores/downloads";
+import { pin, unpin } from "@/offline/downloads";
 import { setLoved, setRating } from "@/offline/actions";
 import { TrackList } from "@/components/library/TrackList";
 import { ArtistLinks } from "@/components/library/ArtistLinks";
@@ -45,7 +51,7 @@ export function TrackPage() {
   const { id = "" } = useParams();
   const offline = useOffline();
   const q = useQuery({ queryKey: qk.track(id), queryFn: () => api.tracks.get(id), enabled: !offline });
-  if (offline) return <Empty title="Track details need a connection" />;
+  if (offline) return <Empty icon={<Music className="size-10" />} title="Song details need a connection" />;
   if (q.isPending) return <Loading />;
   if (q.isError) return <ErrorState error={q.error} retry={() => void q.refetch()} />;
   return <TrackView d={q.data} />;
@@ -58,6 +64,8 @@ function TrackView({ d }: { d: TrackDetail }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [moving, setMoving] = useState<SourceInfo | null>(null);
   const [removing, setRemoving] = useState<SourceInfo | null>(null);
+  const pinned = useDownloads((s) => s.pins.some((p) => p.entity_type === "track" && p.entity_id === t.id));
+  const togglePin = () => void (pinned ? unpin("track", t.id) : pin("track", t.id));
 
   const refresh = () => invalidateEntities(["track", "album"]);
   const act = async (fn: () => Promise<unknown>, ok: string) => {
@@ -75,9 +83,18 @@ function TrackView({ d }: { d: TrackDetail }) {
       e,
       [
         { label: "Play next", icon: <ListStart className="size-4" />, onSelect: () => playList([t], "next", null) },
+        { label: "Add to queue", icon: <ListEnd className="size-4" />, onSelect: () => playList([t], "end", null) },
         { label: "Add to playlist…", icon: <ListPlus className="size-4" />, onSelect: () => useUi.getState().openAddToPlaylist({ tracks: [t], remote: [] }) },
         { separator: true },
+        pinned
+          ? { label: "Remove download", icon: <CloudDownload className="size-4" />, onSelect: togglePin }
+          : { label: "Download for offline", icon: <Download className="size-4" />, onSelect: togglePin },
         { label: "Edit metadata…", icon: <Pencil className="size-4" />, onSelect: () => useUi.getState().openEdit({ kind: "track", id: t.id }) },
+        {
+          label: "Edit tags…",
+          icon: <Tags className="size-4" />,
+          onSelect: () => useUi.getState().openTagEditor({ entity: "track", id: t.id, label: t.title, tags: d.tags.map((x) => x.name) }),
+        },
         { label: "Find online…", icon: <Search className="size-4" />, onSelect: () => setDialog("find") },
         { label: "Merge duplicates into this…", icon: <GitMerge className="size-4" />, onSelect: () => setDialog("merge") },
         { separator: true },
@@ -97,7 +114,7 @@ function TrackView({ d }: { d: TrackDetail }) {
             Song <QualityBadge q={t.quality} />
             {d.metadata_state !== "matched" && d.metadata_state !== "manual" && <Badge>{d.metadata_state}</Badge>}
           </div>
-          <h1 dir="auto" className="text-3xl font-extrabold tracking-tight break-words sm:text-4xl">
+          <h1 dir="auto" className="text-3xl font-extrabold tracking-tight break-words sm:text-5xl">
             {t.title}
           </h1>
           <div className="mt-2 text-sm">
@@ -132,6 +149,9 @@ function TrackView({ d }: { d: TrackDetail }) {
         <IconButton size="lg" label="Start radio" onClick={() => void startRadio([{ kind: "track", id: t.id }], {}, t.title)}>
           <Radio className="size-5" />
         </IconButton>
+        <IconButton size="lg" label={pinned ? "Remove download" : "Download for offline"} active={pinned} onClick={togglePin}>
+          {pinned ? <CloudDownload className="size-5 text-emerald-300" /> : <Download className="size-5" />}
+        </IconButton>
         <IconButton size="lg" label="More" onClick={more}>
           <MoreHorizontal className="size-5" />
         </IconButton>
@@ -156,14 +176,14 @@ function TrackView({ d }: { d: TrackDetail }) {
                     const r = await api.tracks.split(t.id, { source_ids: [...selected] });
                     setSelected(new Set());
                     return r;
-                  }, "Split into a new track")
+                  }, "Split into a new song")
                 }
               >
                 Split {selected.size} off
               </Button>
             )}
             <Button size="sm" icon={<Search className="size-4" />} onClick={() => setDialog("find")}>
-              Find more
+              Find more…
             </Button>
           </div>
         }
@@ -240,7 +260,7 @@ function TrackView({ d }: { d: TrackDetail }) {
                           <ExternalLink className="size-4" />
                         </a>
                       )}
-                      <IconButton size="sm" label="Move to another track" onClick={() => setMoving(s)}>
+                      <IconButton size="sm" label="Move to another song" onClick={() => setMoving(s)}>
                         <ArrowRightLeft className="size-4" />
                       </IconButton>
                       <IconButton size="sm" label="Delete source" onClick={() => setRemoving(s)}>
@@ -255,9 +275,8 @@ function TrackView({ d }: { d: TrackDetail }) {
         </div>
       </Section>
 
-      <div className="mb-8 grid gap-6 lg:grid-cols-2">
-        <div>
-          <h3 className="mb-2 text-sm font-semibold text-muted uppercase">Details</h3>
+      <div className="grid gap-x-6 lg:grid-cols-2">
+        <Section title="Details">
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
             {(
               [
@@ -289,14 +308,13 @@ function TrackView({ d }: { d: TrackDetail }) {
           <div className="mt-4">
             <LinksList links={d.links} entity="tracks" id={t.id} />
           </div>
-        </div>
+        </Section>
         {d.lyrics && (
-          <div>
-            <h3 className="mb-2 text-sm font-semibold text-muted uppercase">Lyrics</h3>
+          <Section title="Lyrics">
             <p dir="auto" className="max-h-96 overflow-y-auto text-sm leading-relaxed whitespace-pre-line text-white/80">
               {d.lyrics}
             </p>
-          </div>
+          </Section>
         )}
       </div>
 
@@ -319,8 +337,8 @@ function TrackView({ d }: { d: TrackDetail }) {
       <ConfirmDialog
         open={dialog === "delete"}
         onClose={() => setDialog(null)}
-        title="Delete track?"
-        message="The track and its sources are removed. Files not used elsewhere are deleted."
+        title="Delete song?"
+        message="The song and its sources are removed. Files not used elsewhere are deleted."
         confirmLabel="Delete"
         danger
         onConfirm={() =>
@@ -357,8 +375,8 @@ function MoveSourceDialog({ source, fromTrack, onClose, onMoved }: { source: Sou
     enabled: q.trim().length > 1,
   });
   return (
-    <Dialog open onClose={onClose} title="Move source to another track" description={`${providerLabel(source.origin)} · ${source.codec ?? ""}`} size="lg">
-      <TextInput autoFocus icon={<Search className="size-4" />} placeholder="Search tracks…" value={q} onChange={(e) => setQ(e.target.value)} />
+    <Dialog open onClose={onClose} title="Move source to another song" description={`${providerLabel(source.origin)} · ${source.codec ?? ""}`} size="lg">
+      <TextInput autoFocus icon={<Search className="size-4" />} placeholder="Search songs…" value={q} onChange={(e) => setQ(e.target.value)} />
       <ul className="mt-3 max-h-[50vh] overflow-y-auto">
         {results.data?.tracks
           .filter((t) => t.id !== fromTrack)

@@ -19,7 +19,7 @@ export function ReviewPage() {
   const q = useQuery({ queryKey: qk.review, queryFn: api.metadata.review, enabled: !offline });
   const [album, setAlbum] = useState<AlbumSummary | null>(null);
   const [busy, setBusy] = useState(false);
-  if (offline) return <Empty title="Metadata review needs a connection" />;
+  if (offline) return <Empty icon={<ScanSearch className="size-10" />} title="Metadata review needs a connection" />;
 
   const noCandidates = (q.data ?? []).filter((r) => r.candidate_count === 0).map((r) => r.album.id);
 

@@ -23,6 +23,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import { Checkbox, Select, TextArea, TextInput } from "@/components/ui/Inputs";
 import { Chip, ErrorState, Loading } from "@/components/ui/Misc";
+import { InfoTip } from "@/components/ui/InfoTip";
 import { CreditsEditor } from "./CreditsEditor";
 import { creditsFrom, sameCredits } from "./credits";
 
@@ -64,7 +65,7 @@ const ALBUM_FIELDS: FieldSpec[] = [
 ];
 const TRACK_FIELDS: FieldSpec[] = [
   { key: "title", label: "Title", kind: "text", wide: true },
-  { key: "artists", label: "Track artists", kind: "credits", wide: true },
+  { key: "artists", label: "Song artists", kind: "credits", wide: true },
   { key: "disc_number", label: "Disc", kind: "number" },
   { key: "track_number", label: "Track number", kind: "number" },
   { key: "disc_title", label: "Disc title", kind: "text" },
@@ -75,7 +76,7 @@ const TRACK_FIELDS: FieldSpec[] = [
   { key: "lyrics", label: "Lyrics", kind: "textarea", wide: true },
 ];
 const BULK_FIELDS: FieldSpec[] = [
-  { key: "artists", label: "Track artists", kind: "credits", wide: true },
+  { key: "artists", label: "Song artists", kind: "credits", wide: true },
   { key: "disc_number", label: "Disc", kind: "number" },
   { key: "disc_title", label: "Disc title", kind: "text" },
   { key: "bpm", label: "BPM", kind: "number" },
@@ -192,9 +193,9 @@ export function EditDialog() {
           : target?.kind === "artist"
             ? "Edit artist"
             : target?.kind === "track"
-              ? "Edit track"
+              ? "Edit song"
               : target
-                ? `Edit ${target.tracks.length} tracks`
+                ? `Edit ${target.tracks.length} songs`
                 : ""
       }
       description="Edited fields become manual overrides — automatic enrichment never changes them. Revert a field to hand it back."
@@ -436,7 +437,10 @@ function EditBody({ target, onDone }: { target: EditTarget; onDone: () => void }
               />
             </div>
             {genres !== null && genres.length === 0 && (
-              <p className="mt-1 text-xs text-muted">Empty list removes the override — automatic genres (MusicBrainz, RYM, Last.fm…) apply.</p>
+              <p className="mt-1 flex items-center gap-1.5 text-xs text-muted">
+                Automatic genres
+                <InfoTip text="With no genres listed the override is removed, and automatic genres (MusicBrainz, RYM, Last.fm…) apply." />
+              </p>
             )}
           </div>
         )}

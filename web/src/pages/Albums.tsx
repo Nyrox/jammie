@@ -73,7 +73,7 @@ export function AlbumsPage() {
                 <Dices className="size-4" />
               </IconButton>
             )}
-            <SortControls options={SORTS} sort={p.sort} order={p.order} onChange={p.setSort} />
+            {!offline && <SortControls options={SORTS} sort={p.sort} order={p.order} onChange={p.setSort} />}
             <IconButton
               label={showSingles ? "Hide singles" : "Show singles"}
               aria-pressed={showSingles}

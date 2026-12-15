@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Disc3, Pencil, Plus, Radio, Shapes } from "lucide-react";
+import { ChevronDown, ChevronRight, Disc3, Pencil, Play, Plus, Radio, Shapes, Shuffle } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
@@ -9,14 +9,14 @@ import { qk } from "@/api/queryClient";
 import type { GenreDetail, GenreNode } from "@/api/types";
 import { hashColor } from "@/lib/color";
 import { plural } from "@/lib/format";
-import { startRadio } from "@/lib/playback";
+import { playList, startRadio } from "@/lib/playback";
 import { quoteValue } from "@/lib/query";
 import { cn } from "@/lib/utils";
 import { AlbumCard, ArtistCard, CardGrid } from "@/components/library/Cards";
 import { TrackList } from "@/components/library/TrackList";
-import { Button, LinkButton } from "@/components/ui/Button";
+import { Button, IconButton, LinkButton } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
-import { Field, Select, TextArea, TextInput } from "@/components/ui/Inputs";
+import { Field, Select, Switch, TextArea, TextInput } from "@/components/ui/Inputs";
 import { Chip, Empty, ErrorState, HScroll, Loading, PageHeader, Section } from "@/components/ui/Misc";
 
 interface TreeNode {
@@ -60,12 +60,9 @@ export function GenresPage() {
         subtitle={q.data ? plural(q.data.length, "genre") : undefined}
         actions={
           <>
-            <label className="flex items-center gap-2 text-sm text-muted">
-              <input type="checkbox" className="accent-[var(--jm-accent)]" checked={hideEmpty} onChange={(e) => setHideEmpty(e.target.checked)} />
-              Hide empty
-            </label>
-            <Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-              New genre
+            <Switch checked={hideEmpty} onChange={setHideEmpty} label="Hide empty" />
+            <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
+              New genre…
             </Button>
           </>
         }
@@ -229,6 +226,7 @@ export function GenrePage() {
   if (q.isError) return <ErrorState error={q.error} retry={() => void q.refetch()} />;
   const d = q.data;
   const color = hashColor(d.genre.name);
+  const ctx = { kind: "genre", id: d.genre.id };
   return (
     <div>
       <div className="-mx-4 -mt-4 mb-6 px-4 pt-10 pb-8 md:-mx-8 md:px-8" style={{ background: `linear-gradient(180deg, ${color}66, transparent)` }}>
@@ -245,26 +243,32 @@ export function GenrePage() {
             </span>
           ))}
         </nav>
-        <h1 dir="auto" className="text-4xl font-extrabold tracking-tight sm:text-6xl">
+        <h1 dir="auto" className="text-3xl font-extrabold tracking-tight break-words sm:text-5xl">
           {d.genre.name}
         </h1>
         <p className="mt-2 text-sm text-white/80">
-          {plural(d.genre.artist_count, "artist")} · {plural(d.genre.album_count, "album")} · {plural(d.genre.track_count, "track")}
+          {plural(d.genre.artist_count, "artist")} · {plural(d.genre.album_count, "album")} · {plural(d.genre.track_count, "song")}
         </p>
         {d.description && (
           <p dir="auto" className="mt-3 max-w-3xl text-sm text-white/80">
             {d.description}
           </p>
         )}
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Button variant="primary" icon={<Radio className="size-4" />} onClick={() => void startRadio([{ kind: "genre", id: d.genre.id }], {}, d.genre.name)}>
-            Start radio
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <Button variant="primary" size="lg" icon={<Play className="size-5 fill-current" />} disabled={!d.top_tracks.length} onClick={() => playList(d.top_tracks, "now", ctx, 0, false)}>
+            Play
           </Button>
+          <Button size="lg" icon={<Shuffle className="size-4" />} disabled={!d.top_tracks.length} onClick={() => playList(d.top_tracks, "now", ctx, 0, true)}>
+            Shuffle
+          </Button>
+          <IconButton size="lg" label="Start radio" onClick={() => void startRadio([{ kind: "genre", id: d.genre.id }], {}, d.genre.name)}>
+            <Radio className="size-5" />
+          </IconButton>
           <LinkButton to={`/albums?q=${encodeURIComponent(`genre:${quoteValue(d.genre.name)}`)}`} icon={<Disc3 className="size-4" />}>
             All albums
           </LinkButton>
           <Button variant="ghost" icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>
-            Edit
+            Edit…
           </Button>
         </div>
       </div>
@@ -319,6 +323,7 @@ export function GenrePage() {
           </CardGrid>
         </Section>
       )}
+      {d.top_tracks.length + d.top_albums.length + d.top_artists.length === 0 && <Empty icon={<Shapes className="size-10" />} title="Nothing in this genre yet" />}
       {editing && <GenreEditDialog open onClose={() => setEditing(false)} genres={all.data ?? []} genre={d} />}
     </div>
   );

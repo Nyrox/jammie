@@ -31,7 +31,7 @@ import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { invalidateEntities } from "@/api/queryClient";
 import { albumZipUrl } from "@/api/urls";
-import type { AlbumSummary, ArtistSummary, PlaylistSummary, RemoteAlbum, RemoteTrack, TrackSummary } from "@/api/types";
+import type { AlbumSummary, ArtistSummary, MixSummary, PlaylistSummary, RemoteAlbum, RemoteProvider, RemoteTrack, TrackSummary } from "@/api/types";
 import { deletePlaylist, setLoved, updatePlaylist } from "@/offline/actions";
 import { isPinned, pin, unpin } from "@/offline/downloads";
 import { albumTrackList, artistTrackList, playAlbum, playArtist, playList, playPlaylist, playRemote, startRadio } from "@/lib/playback";
@@ -40,6 +40,18 @@ import { confirmAction, useUi, type MenuItem } from "@/stores/ui";
 import { openMenuAt } from "@/components/ui/ContextMenu";
 import { acquire } from "@/components/remote/acquire";
 import { openAlbumByName, openArtistByName } from "@/components/remote/RemoteItems";
+import { notInterestedArtistItems } from "@/lib/notInterested";
+import { plural } from "@/lib/format";
+import { openBulkTags } from "./BulkTagDialog";
+
+/** An artist known by name, and where it is if known: in the library, or on a provider. */
+export interface NamedArtist {
+  name: string;
+  library_artist_id?: string | null;
+  provider?: RemoteProvider;
+  id?: string;
+  url?: string | null;
+}
 
 const sep: MenuItem = { separator: true };
 
@@ -59,7 +71,7 @@ const icon = "size-4";
 function confirmDelete(title: string, what: string): Promise<boolean> {
   return confirmAction({
     title,
-    message: `${what} will be removed from the library. Stored files that no other track uses are deleted too.`,
+    message: `${what} will be removed from the library. Stored files that no other song uses are deleted too.`,
     confirmLabel: "Delete",
     danger: true,
   });
@@ -163,6 +175,7 @@ export function useMenus() {
         allPinned
           ? { label: "Remove download", icon: <CloudDownload className={icon} />, onSelect: () => tracks.forEach((t) => void unpin("track", t.id)) }
           : { label: "Download for offline", icon: <Download className={icon} />, onSelect: () => tracks.forEach((t) => void pin("track", t.id)) },
+        { label: "Edit tags…", icon: <Tags className={icon} />, onSelect: () => openBulkTags(tracks) },
         {
           label: `Edit ${n} songs…`,
           icon: <Pencil className={icon} />,
@@ -238,7 +251,7 @@ export function useMenus() {
       danger: true,
       icon: <Trash2 className={icon} />,
       onSelect: async () => {
-        if (!(await confirmDelete("Delete album?", `“${a.title}” and its ${a.track_count} tracks`))) return;
+        if (!(await confirmDelete("Delete album?", `“${a.title}” and its ${plural(a.track_count, "song")}`))) return;
         try {
           await api.albums.remove(a.id, true);
           invalidateEntities(["album", "track", "artist"]);
@@ -375,6 +388,7 @@ export function useMenus() {
     sep,
     { label: "Go to playlist", icon: <ListMusic className={icon} />, onSelect: () => navigate(`/playlists/${p.id}`) },
     copyItem(p.name),
+    { label: "Edit details…", icon: <Pencil className={icon} />, onSelect: () => navigate(`/playlists/${p.id}?edit=1`) },
     p.pinned
       ? { label: "Unpin from sidebar", icon: <PinOff className={icon} />, onSelect: () => void updatePlaylist(p.id, { pinned: false }) }
       : { label: "Pin to sidebar", icon: <Pin className={icon} />, onSelect: () => void updatePlaylist(p.id, { pinned: true }) },
@@ -439,6 +453,41 @@ export function useMenus() {
   ];
   };
 
+  const mixItems = (m: MixSummary): MenuItem[] => [
+    { label: "Play", icon: <Play className={icon} />, onSelect: () => void startRadio(m.request.seeds, m.request, m.title) },
+    sep,
+    copyItem(m.title),
+  ];
+
+  const remoteArtistItems = (a: NamedArtist, { recommended = false }: { recommended?: boolean } = {}): MenuItem[] => {
+    const open = () => {
+      if (a.library_artist_id) navigate(`/artists/${a.library_artist_id}`);
+      else if (a.provider && a.id) navigate(`/remote/${a.provider}/artists/${encodeURIComponent(a.id)}`);
+      else void openArtistByName(a.provider, a.name, navigate);
+    };
+    const play = a.library_artist_id
+      ? () => void playArtist(a.library_artist_id!, "now")
+      : a.provider && a.id
+        ? async () => playRemote((await api.remote.artist(a.provider!, a.id!)).top_tracks, "now")
+        : null;
+    return [
+      ...(play ? [{ label: "Play", icon: <Play className={icon} />, onSelect: play }] : []),
+      ...(a.library_artist_id
+        ? [{ label: "Start radio", icon: <Radio className={icon} />, onSelect: () => void startRadio([{ kind: "artist", id: a.library_artist_id! }], {}, a.name) }]
+        : []),
+      ...(play ? [sep] : []),
+      { label: "Go to artist", icon: <User className={icon} />, onSelect: open },
+      copyItem(a.name),
+      {
+        label: "Find online",
+        icon: <Search className={icon} />,
+        onSelect: () => navigate(`/search?tab=remote&q=${encodeURIComponent(a.name)}`),
+      },
+      ...(a.url ? [{ label: "Open source page", icon: <ExternalLink className={icon} />, onSelect: () => window.open(a.url!, "_blank", "noopener") }] : []),
+      ...(recommended ? [sep, ...notInterestedArtistItems(a.name)] : []),
+    ];
+  };
+
   return {
     track: (e: React.MouseEvent, tracks: TrackSummary[], extra?: MenuItem[], opts?: MenuOptions) =>
       openMenuAt(e, trackItems(tracks, extra, opts), tracks.length === 1 ? tracks[0].title : `${tracks.length} songs`),
@@ -448,6 +497,9 @@ export function useMenus() {
       openMenuAt(e, remoteItems(tracks, onDownload, opts, extra), tracks.length === 1 ? tracks[0].title : `${tracks.length} songs`),
     playlist: (e: React.MouseEvent, p: PlaylistSummary) => openMenuAt(e, playlistItems(p), p.name),
     remoteAlbum: (e: React.MouseEvent, a: RemoteAlbum) => openMenuAt(e, remoteAlbumItems(a), a.title),
+    /** An artist that may not be in the library (online, or known only by name). */
+    remoteArtist: (e: React.MouseEvent, a: NamedArtist, opts?: { recommended?: boolean }) => openMenuAt(e, remoteArtistItems(a, opts), a.name),
+    mix: (e: React.MouseEvent, m: MixSummary) => openMenuAt(e, mixItems(m), m.title),
     /** Arbitrary item list (e.g. queue entries that prepend their own actions). */
     open: (e: React.MouseEvent, items: MenuItem[], title?: string) => openMenuAt(e, items, title),
     trackItems,

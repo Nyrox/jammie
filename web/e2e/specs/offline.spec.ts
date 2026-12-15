@@ -26,7 +26,7 @@ test("pin an album, find it on Downloads, play it offline", async ({ page, conte
   await expect(page.getByRole("heading", { level: 1, name: "Downloads" })).toBeVisible();
   const pinned = main(page).locator("section").filter({ has: page.getByRole("heading", { name: "Pinned" }) });
   await expect(pinned.getByRole("link", { name: ALBUM })).toBeVisible();
-  await expect(main(page).getByText("Tracks on this device").locator("..")).toContainText("3");
+  await expect(main(page).getByText("Songs on this device").locator("..")).toContainText("3");
 
   // Go offline: the app says so and still plays the pinned album from local storage.
   await context.setOffline(true);

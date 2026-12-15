@@ -55,6 +55,8 @@ import { IdentifyDialog } from "@/components/metadata/IdentifyDialog";
 import { CoverPicker } from "@/components/metadata/CoverPicker";
 import { MergeDialog } from "@/components/metadata/MergeDialog";
 import { FindAlbumDialog, FindTrackDialog } from "@/components/remote/ResolveDialogs";
+import { acquire } from "@/components/remote/acquire";
+import { fromInteractive, isCoarsePointer } from "@/components/ui/hooks";
 
 export function AlbumPage() {
   const { id = "" } = useParams();
@@ -212,7 +214,7 @@ function AlbumView({ d, offline }: { d: AlbumDetail; offline: boolean }) {
             <div className="mt-3 flex flex-wrap items-center gap-x-1 text-sm text-white/85">
               <ArtistLinks artists={a.artists} fallback={a.artist_credit} linkClassName="font-semibold hover:underline" />
               <span className="text-muted">
-                {a.release_date ? ` · ${a.release_date}` : a.year ? ` · ${a.year}` : ""} · {plural(a.track_count, "track")} · {formatLongDuration(a.duration_ms)}
+                {a.release_date ? ` · ${a.release_date}` : a.year ? ` · ${a.year}` : ""} · {plural(a.track_count, "song")} · {formatLongDuration(a.duration_ms)}
               </span>
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-4">
@@ -282,17 +284,16 @@ function AlbumView({ d, offline }: { d: AlbumDetail; offline: boolean }) {
 
       {d.missing_tracks.length > 0 && !offline && (
         <Section
-          title="Missing tracks"
-          subtitle={
+          title="Missing songs"
+          subtitle={albumSources.pending ? "Searching…" : undefined}
+          tip={
             missingStreams.some(Boolean)
-              ? "Not in your library, but these play straight from the source shown. Download them to keep them."
-              : albumSources.pending
-                ? "Looking for these on YouTube, SoundCloud and Bandcamp…"
-                : "The canonical tracklist has tracks your library lacks."
+              ? "On the album's tracklist but not in your library. They play straight from the source shown; download them to keep them."
+              : "On the album's tracklist but not in your library."
           }
           action={
             <Button size="sm" icon={<Search className="size-4" />} onClick={() => setDialog("find")}>
-              Complete album
+              Complete album…
             </Button>
           }
         >
@@ -300,11 +301,14 @@ function AlbumView({ d, offline }: { d: AlbumDetail; offline: boolean }) {
             {d.missing_tracks.map((m, i) => {
               const stream = missingStreams[i];
               const play = stream ? () => playFrom(ordered.findIndex((o) => o.remote === stream)) : undefined;
+              const menu = stream ? (e: React.MouseEvent) => menus.remote(e, [stream], () => void acquire(stream.provider, "track", stream.id, stream.title, a.id)) : undefined;
               return (
               <li
                 key={`${m.disc_number}-${m.track_number}`}
-                className={cn("group flex h-11 items-center gap-3 rounded-md px-2 text-sm hover:bg-white/5", stream ? "text-white/80" : "text-white/50")}
-                onDoubleClick={play}
+                className={cn("group flex h-11 items-center gap-3 rounded-md px-2 text-sm select-none hover:bg-white/5", stream ? "text-white/80" : "text-white/50")}
+                onDoubleClick={(e) => play && !fromInteractive(e) && play()}
+                onClick={(e) => play && isCoarsePointer() && !fromInteractive(e) && play()}
+                onContextMenu={menu}
               >
                 <span className="flex w-8 justify-center tabular-nums">
                   {stream ? (
@@ -334,8 +338,15 @@ function AlbumView({ d, offline }: { d: AlbumDetail; offline: boolean }) {
                 )}
                 <span className="text-xs tabular-nums">{formatDuration(m.duration_ms)}</span>
                 <Button size="sm" variant="ghost" icon={<Search className="size-3.5" />} onClick={() => setMissing(m)}>
-                  Find
+                  Find…
                 </Button>
+                {menu ? (
+                  <IconButton size="sm" label="More actions" onClick={menu} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100">
+                    <MoreHorizontal className="size-4" />
+                  </IconButton>
+                ) : (
+                  <span className="w-7 shrink-0" />
+                )}
               </li>
               );
             })}
@@ -399,7 +410,7 @@ function AlbumView({ d, offline }: { d: AlbumDetail; offline: boolean }) {
             open={dialog === "delete"}
             onClose={() => setDialog(null)}
             title="Delete album?"
-            message={`“${a.title}” and its ${a.track_count} tracks are removed from the library. Stored files not used elsewhere are deleted.`}
+            message={`“${a.title}” and its ${plural(a.track_count, "song")} are removed from the library. Stored files not used elsewhere are deleted.`}
             confirmLabel="Delete"
             danger
             onConfirm={() => void remove()}
@@ -425,9 +436,8 @@ function AlbumInfo({ d, offline }: { d: AlbumDetail; offline: boolean }) {
       </a>,
     ]);
   return (
-    <div className="mb-8 grid gap-6 lg:grid-cols-2">
-      <div>
-        <h3 className="mb-2 text-sm font-semibold text-muted uppercase">Details</h3>
+    <div className="grid gap-x-6 lg:grid-cols-2">
+      <Section title="Details">
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
           {rows.map(([k, v]) => (
             <div key={k} className="contents">
@@ -441,17 +451,15 @@ function AlbumInfo({ d, offline }: { d: AlbumDetail; offline: boolean }) {
             {d.comment}
           </p>
         )}
-      </div>
-      <div className="space-y-4">
+      </Section>
+      <div>
         {(d.links.length > 0 || !offline) && (
-          <div>
-            <h3 className="mb-2 text-sm font-semibold text-muted uppercase">Links</h3>
+          <Section title="Links">
             <LinksList links={d.links} entity={offline ? undefined : "albums"} id={d.album.id} />
-          </div>
+          </Section>
         )}
         {d.editions.length > 0 && (
-          <div>
-            <h3 className="mb-2 text-sm font-semibold text-muted uppercase">Editions</h3>
+          <Section title="Editions">
             <ul className="space-y-1 text-sm">
               {d.editions.map((e) => (
                 <li key={e.mb_release_id} className="flex flex-wrap gap-x-2">
@@ -459,12 +467,12 @@ function AlbumInfo({ d, offline }: { d: AlbumDetail; offline: boolean }) {
                     {e.title ?? d.album.title}
                   </a>
                   <span className="text-muted">
-                    {[e.disambiguation, e.date, e.country, e.format, e.track_count ? `${e.track_count} tracks` : null].filter(Boolean).join(" · ")}
+                    {[e.disambiguation, e.date, e.country, e.format, e.track_count ? plural(e.track_count, "song") : null].filter(Boolean).join(" · ")}
                   </span>
                 </li>
               ))}
             </ul>
-          </div>
+          </Section>
         )}
       </div>
     </div>

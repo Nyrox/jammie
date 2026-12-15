@@ -116,7 +116,7 @@ async function topUp(): Promise<void> {
     resumeIfWaiting();
     return;
   }
-  notifyOnce("Endless mode ran out of new tracks to add");
+  notifyOnce("Endless mode ran out of new songs to add");
 }
 
 /** Playback ran off the end before the top-up arrived: carry on with the first new entry. */

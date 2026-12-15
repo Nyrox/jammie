@@ -113,7 +113,7 @@ export function FindAlbumDialog({
               <div dir="auto" className="truncate text-xs text-muted">
                 {r.album.artist}
                 {r.album.year ? ` · ${r.album.year}` : ""}
-                {r.album.track_count ? ` · ${r.album.track_count} tracks` : ""}
+                {r.album.track_count ? ` · ${r.album.track_count} songs` : ""}
               </div>
             </div>
             <ProviderBadge provider={r.album.provider} />

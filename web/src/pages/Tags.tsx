@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Play, Plus, Radio, Tags as TagsIcon, Trash2 } from "lucide-react";
+import { Pencil, Play, Plus, Radio, Shuffle, Tags as TagsIcon, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
@@ -9,12 +9,11 @@ import { invalidateEntities, qk } from "@/api/queryClient";
 import type { Tag } from "@/api/types";
 import { hashColor } from "@/lib/color";
 import { plural } from "@/lib/format";
-import { startRadio } from "@/lib/playback";
-import { usePlayer } from "@/stores/player";
+import { playList, startRadio } from "@/lib/playback";
 import { Link } from "react-router";
 import { AlbumCard, ArtistCard, CardGrid } from "@/components/library/Cards";
 import { TrackList } from "@/components/library/TrackList";
-import { Button } from "@/components/ui/Button";
+import { Button, IconButton } from "@/components/ui/Button";
 import { ConfirmDialog, Dialog } from "@/components/ui/Dialog";
 import { Field, TextInput } from "@/components/ui/Inputs";
 import { Empty, ErrorState, Loading, PageHeader, Section } from "@/components/ui/Misc";
@@ -30,8 +29,8 @@ export function TagsPage() {
         title="Tags"
         tip="Use them in filters (tag:name) and radios."
         actions={
-          <Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-            New tag
+          <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
+            New tag…
           </Button>
         }
       />
@@ -55,7 +54,7 @@ export function TagsPage() {
               </span>
             </div>
             <div className="mt-1 text-xs text-muted">
-              {[t.artist_count && plural(t.artist_count, "artist"), t.album_count && plural(t.album_count, "album"), t.track_count && plural(t.track_count, "track")]
+              {[t.artist_count && plural(t.artist_count, "artist"), t.album_count && plural(t.album_count, "album"), t.track_count && plural(t.track_count, "song")]
                 .filter(Boolean)
                 .join(" · ") || "Unused"}
             </div>
@@ -141,27 +140,29 @@ export function TagPage() {
   if (q.isError) return <ErrorState error={q.error} retry={() => void q.refetch()} />;
   const d = q.data;
   const color = d.tag.color ?? hashColor(d.tag.name);
+  const ctx = { kind: "tag", id: d.tag.id };
   return (
     <div>
       <div className="-mx-4 -mt-4 mb-6 px-4 pt-10 pb-8 md:-mx-8 md:px-8" style={{ background: `linear-gradient(180deg, ${color}55, transparent)` }}>
         <div className="text-xs font-semibold text-white/70 uppercase">Tag</div>
-        <h1 dir="auto" className="text-4xl font-extrabold tracking-tight sm:text-6xl">
+        <h1 dir="auto" className="text-3xl font-extrabold tracking-tight break-words sm:text-5xl">
           {d.tag.name}
         </h1>
-        <div className="mt-4 flex flex-wrap gap-2">
-          {d.tracks.length > 0 && (
-            <Button variant="primary" icon={<Play className="size-4 fill-current" />} onClick={() => usePlayer.getState().playTracks(d.tracks, 0, { kind: "tag", id: d.tag.id })}>
-              Play
-            </Button>
-          )}
-          <Button icon={<Radio className="size-4" />} onClick={() => void startRadio([{ kind: "tag", id: d.tag.id }], {}, d.tag.name)}>
-            Start radio
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <Button variant="primary" size="lg" icon={<Play className="size-5 fill-current" />} disabled={!d.tracks.length} onClick={() => playList(d.tracks, "now", ctx, 0, false)}>
+            Play
           </Button>
+          <Button size="lg" icon={<Shuffle className="size-4" />} disabled={!d.tracks.length} onClick={() => playList(d.tracks, "now", ctx, 0, true)}>
+            Shuffle
+          </Button>
+          <IconButton size="lg" label="Start radio" onClick={() => void startRadio([{ kind: "tag", id: d.tag.id }], {}, d.tag.name)}>
+            <Radio className="size-5" />
+          </IconButton>
           <Button variant="ghost" icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>
-            Edit
+            Edit…
           </Button>
-          <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => setDeleting(true)}>
-            Delete
+          <Button variant="danger" icon={<Trash2 className="size-4" />} onClick={() => setDeleting(true)}>
+            Delete…
           </Button>
         </div>
       </div>

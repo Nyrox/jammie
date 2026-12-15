@@ -69,7 +69,7 @@ test("connect, import, and carry over play counts, favourites and playlists", as
 
   // Step 2: server summary, user, music libraries only.
   await expect(page.getByText("Mock Jellyfin Ünïcode")).toBeVisible();
-  await expect(page.getByText("Jellyfin 10.10.7 · 5 tracks")).toBeVisible();
+  await expect(page.getByText("Jellyfin 10.10.7 · 5 songs")).toBeVisible();
   await expect(page.getByLabel("Import history and favourites of")).toHaveValue(jf.user.id);
   await expect(page.getByRole("checkbox", { name: "Music (music)" })).toBeChecked();
   await expect(page.getByRole("checkbox", { name: /Movies/ })).toHaveCount(0);
@@ -124,7 +124,7 @@ test("connect, import, and carry over play counts, favourites and playlists", as
   await page.goto("/playlists");
   await page.locator("#main").getByRole("link", { name: "Jelly Favs ✨" }).first().click();
   await expect(page.getByRole("heading", { level: 1, name: "Jelly Favs ✨" })).toBeVisible();
-  const items = page.locator("#main li").filter({ has: page.getByRole("button", { name: /^Reorder / }) });
+  const items = page.locator('#main [aria-roledescription="Reorderable song"]');
   await expect(items).toHaveCount(2);
   await expect(items.nth(0)).toContainText("Brûlure");
   await expect(items.nth(1)).toContainText("Кукушка");

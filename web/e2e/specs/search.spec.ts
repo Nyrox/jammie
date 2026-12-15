@@ -74,7 +74,7 @@ test("filters and the 'understood as' chips", async ({ page }) => {
 test("nothing found offers an online search", async ({ page }) => {
   // Searching everywhere (the default) already shows the online results below.
   await search(page, "zzqxnotathing");
-  await expect(main(page).getByText("No matches in your library.")).toBeVisible();
+  await expect(main(page).getByText("No matches in your library", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Search online" })).toHaveCount(0);
 
   // Library only: nothing found offers to search online instead.

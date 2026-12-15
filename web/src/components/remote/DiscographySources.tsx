@@ -93,7 +93,7 @@ export function DiscographySourcesDialog({
   }, [open, initialKey]);
   const selected = candidates.find((c) => keyOf(c) === picked) ?? candidates[0] ?? null;
 
-  const expected = [entry.year ?? entry.release_date, entry.track_count ? plural(entry.track_count, "track") : null].filter(Boolean).join(" · ");
+  const expected = [entry.year ?? entry.release_date, entry.track_count ? plural(entry.track_count, "song") : null].filter(Boolean).join(" · ");
   return (
     <Dialog
       open={open}
@@ -123,7 +123,7 @@ export function DiscographySourcesDialog({
                         {c.title}
                       </span>
                       <span className={cn("block text-[11px]", countOff ? "text-amber-300" : "text-faint")}>
-                        {c.track_count != null ? plural(c.track_count, "track") : "? tracks"}
+                        {c.track_count != null ? plural(c.track_count, "song") : "? songs"}
                       </span>
                     </span>
                     <Score score={c.confidence} />
@@ -162,7 +162,7 @@ function SourcePreview({ src, entry, onDone }: { src: DiscographySource; entry: 
   const count = tracks.length || a?.track_count || src.track_count;
   const total = tracks.reduce((sum, t) => sum + (t.duration_ms ?? 0), 0);
   const warnings = [
-    entry.track_count != null && count != null && count !== entry.track_count ? `${plural(count, "track")}, expected ${entry.track_count}` : null,
+    entry.track_count != null && count != null && count !== entry.track_count ? `${plural(count, "song")}, expected ${entry.track_count}` : null,
     entry.year != null && a?.year != null && a.year !== entry.year ? `Released ${a.year}, expected ${entry.year}` : null,
     src.confidence < CONFIDENT ? "Low-confidence match" : null,
   ].filter((w): w is string => !!w);
@@ -187,7 +187,7 @@ function SourcePreview({ src, entry, onDone }: { src: DiscographySource; entry: 
           <div className="truncate text-sm text-muted">
             {a && <span dir="auto">{a.artist}</span>}
             {a?.year ? ` · ${a.year}` : ""}
-            {count != null ? ` · ${plural(count, "track")}` : ""}
+            {count != null ? ` · ${plural(count, "song")}` : ""}
             {total ? ` · ${formatLongDuration(total)}` : ""}
           </div>
           {warnings.length > 0 && (

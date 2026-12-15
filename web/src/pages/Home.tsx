@@ -11,7 +11,7 @@ import { useLiveQuery } from "@/components/layout/useLiveQuery";
 import { AlbumCard, CardGrid } from "@/components/library/Cards";
 import { MixCard } from "@/components/library/Mixes";
 import { IconButton, LinkButton } from "@/components/ui/Button";
-import { Empty, ErrorState, HScroll, Loading, Section } from "@/components/ui/Misc";
+import { Empty, ErrorState, HScroll, Loading, PageHeader, Section } from "@/components/ui/Misc";
 import { plural } from "@/lib/format";
 
 function greeting(): string {
@@ -45,23 +45,29 @@ function OnlineHome() {
 
   return (
     <div>
-      <h1 className="mb-1 text-3xl font-extrabold tracking-tight">
-        {greeting()}
-        {me ? <span className="text-muted">, {me.username}</span> : null}
-      </h1>
-      {stats.data && (
-        <p className="mb-6 text-sm text-muted">
-          {plural(stats.data.artists, "artist")} · {plural(stats.data.albums, "album")} · {plural(stats.data.tracks, "track")}
-          {stats.data.needs_review > 0 && (
+      <PageHeader
+        title={
+          <span>
+            {greeting()}
+            {me ? <span className="text-muted">, {me.username}</span> : null}
+          </span>
+        }
+        subtitle={
+          stats.data && (
             <>
-              {" · "}
-              <Link to="/review" className="text-amber-300 hover:underline">
-                {stats.data.needs_review} need review
-              </Link>
+              {plural(stats.data.artists, "artist")} · {plural(stats.data.albums, "album")} · {plural(stats.data.tracks, "song")}
+              {stats.data.needs_review > 0 && (
+                <>
+                  {" · "}
+                  <Link to="/review" className="text-amber-300 hover:underline">
+                    {stats.data.needs_review} need review
+                  </Link>
+                </>
+              )}
             </>
-          )}
-        </p>
-      )}
+          )
+        }
+      />
 
       {empty && (
         <Empty
@@ -146,8 +152,7 @@ function OfflineHome() {
   const albums = useLiveQuery(() => offlineAlbums({ downloadedOnly: downloaded }, "added"), [downloaded]);
   return (
     <div>
-      <h1 className="mb-1 text-3xl font-extrabold tracking-tight">{greeting()}</h1>
-      <p className="mb-6 text-sm text-muted">You're offline — here's what's downloaded on this device.</p>
+      <PageHeader title={greeting()} subtitle={albums?.length ? `${plural(albums.length, "album")} on this device` : undefined} />
       {!albums ? (
         <Loading />
       ) : albums.length === 0 ? (
