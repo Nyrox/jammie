@@ -12,9 +12,9 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "android:sync": "pnpm build && cap sync android",
-    "android:apk": "pnpm android:sync && node scripts/android-gradle.mjs assembleDebug",
-    "android:install": "pnpm android:sync && node scripts/android-gradle.mjs installDebug"
+    "android:sync": "npm run build && cap sync android",
+    "android:apk": "npm run android:sync && node scripts/android-gradle.mjs assembleDebug",
+    "android:install": "npm run android:sync && node scripts/android-gradle.mjs installDebug"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.4",
