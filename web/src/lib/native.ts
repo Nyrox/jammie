@@ -2,15 +2,13 @@
 // elsewhere. Requests go to the server address the user entered, authenticated with the
 // device token (no cookies across origins).
 
+import { Capacitor } from "@capacitor/core";
+
 const SERVER_KEY = "jammie.server";
 const TOKEN_KEY = "jammie.token";
 
-interface CapacitorGlobal {
-  isNativePlatform?: () => boolean;
-  getPlatform?: () => string;
-}
-
-export const isNative: boolean = !!(globalThis as { Capacitor?: CapacitorGlobal }).Capacitor?.isNativePlatform?.();
+// From @capacitor/core itself: `window.Capacitor` is only complete once that module has loaded.
+export const isNative: boolean = Capacitor.isNativePlatform();
 
 function read(key: string): string | null {
   try {

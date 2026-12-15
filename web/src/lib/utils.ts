@@ -1,4 +1,5 @@
 import clsx, { type ClassValue } from "clsx";
+import { isNative } from "./native";
 
 export function cn(...inputs: ClassValue[]): string {
   return clsx(inputs);
@@ -62,7 +63,7 @@ export function seededRng(seed: number): () => number {
 
 export function browserDeviceName(): string {
   const ua = navigator.userAgent;
-  if ((globalThis as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()) {
+  if (isNative) {
     const model = /Android [\d.]+; ([^;)]+?)(?: Build|\))/.exec(ua)?.[1]?.trim();
     return model ? `Jammie app on ${model}` : "Jammie app on Android";
   }
