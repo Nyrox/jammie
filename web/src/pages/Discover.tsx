@@ -1,7 +1,8 @@
 import { useState } from "react";
+import { InfoTip } from "@/components/ui/InfoTip";
 import { OnlineArtistCard } from "@/components/remote/RemoteItems";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Compass, Globe } from "lucide-react";
+import { Compass } from "lucide-react";
 import { api } from "@/api/endpoints";
 import { qk } from "@/api/queryClient";
 import type { SimilarArtist } from "@/api/types";
@@ -11,7 +12,6 @@ import { Button } from "@/components/ui/Button";
 import { MixCard } from "@/components/library/Mixes";
 import { MissingSection } from "@/components/discover/MissingReleases";
 import { NewSongsSection } from "@/components/discover/DiscoverSongs";
-import { ReasonList } from "@/components/library/Reasons";
 import { Empty, ErrorState, HScroll, Loading, PageHeader, Section } from "@/components/ui/Misc";
 
 const ARTIST_PAGE = 24;
@@ -86,17 +86,9 @@ export function DiscoverPage() {
 }
 
 function RecommendedArtist({ a }: { a: SimilarArtist }) {
-  const [why, setWhy] = useState(false);
   return (
     <OnlineArtistCard a={{ name: a.name, library_artist_id: a.artist?.id }} image={a.image_url} recommended>
-      <button type="button" className="inline-flex items-center gap-1 text-xs text-muted hover:text-white" onClick={() => setWhy(!why)} aria-expanded={why}>
-        <Globe className="size-3" /> {Math.round(a.score * 100)}% · why?
-      </button>
-      {why && (
-        <div className="mt-2 text-left">
-          <ReasonList reasons={a.reasons} compact />
-        </div>
-      )}
+      {a.reasons.length > 0 && <InfoTip text={a.reasons.map((r) => r.label).join("\n")} />}
     </OnlineArtistCard>
   );
 }

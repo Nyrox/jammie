@@ -77,15 +77,15 @@ export function NowPlaying() {
       )}
       <div aria-hidden className="absolute inset-0" style={{ background: `linear-gradient(180deg, ${accent}26, ${accent}12), linear-gradient(180deg, #0b0b10b8, #0b0b10cc)` }} />
       <div className="relative flex items-center gap-2 px-4 pt-[max(env(safe-area-inset-top),12px)] pb-2">
-        <IconButton label="Close now playing" onClick={close} autoFocus className="text-white">
+        <IconButton label="Close now playing" onClick={close} autoFocus className="text-white!">
           <ChevronDown className="size-6" />
         </IconButton>
         <div className="flex-1 text-center text-xs tracking-widest text-white/75 uppercase">Now playing</div>
-        <IconButton label="Devices" data-devices-toggle className="text-white" onClick={() => useUi.getState().setDevicesOpen(!useUi.getState().devicesOpen)}>
+        <IconButton label="Devices" data-devices-toggle className="text-white!" onClick={() => useUi.getState().setDevicesOpen(!useUi.getState().devicesOpen)}>
           <MonitorSpeaker className="size-5" />
         </IconButton>
         {(track || entry?.remote) && (
-          <IconButton label="More actions" onClick={onMenu} className="text-white">
+          <IconButton label="More actions" onClick={onMenu} className="text-white!">
             <MoreHorizontal className="size-5" />
           </IconButton>
         )}

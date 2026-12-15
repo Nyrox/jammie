@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { InfoTip } from "@/components/ui/InfoTip";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Loader2, Play } from "lucide-react";
@@ -111,11 +112,7 @@ export function SongList({ songs, rows = 6 }: { songs: ReturnType<typeof usePage
               list={tracks}
               recommended
               extra={
-                s.reasons[0] ? (
-                  <span className="hidden max-w-56 truncate text-xs text-faint xl:block" title={s.reasons.map((r) => r.label).join("\n")}>
-                    {s.reasons[0].label}
-                  </span>
-                ) : undefined
+                s.reasons[0] ? <InfoTip text={s.reasons.map((r) => r.label).join("\n")} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100" /> : undefined
               }
             />
           ) : null,
