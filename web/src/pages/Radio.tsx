@@ -241,7 +241,7 @@ export function RadioPage() {
             label={`Music you don't have: ${Math.round(discovery * 100)}%`}
             hint="Songs by these artists that you're missing, and songs by similar artists new to you, streamed from YouTube, SoundCloud or Bandcamp."
           >
-            <Slider label="Music you don't have" value={discovery} min={0} max={0.5} step={0.05} onChange={setDiscovery} className="mt-3" />
+            <Slider label="Music you don't have" value={discovery} min={0} max={1} step={0.05} onChange={setDiscovery} className="mt-3" />
           </Field>
           <Button variant="primary" size="lg" className="w-full" icon={<Sparkles className="size-4" />} loading={busy} onClick={() => void generate()}>
             Generate radio
