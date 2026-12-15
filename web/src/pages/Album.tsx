@@ -169,7 +169,7 @@ function AlbumView({ d, offline }: { d: AlbumDetail; offline: boolean }) {
   return (
     <div>
       <div
-        className="-mx-4 -mt-4 mb-6 px-4 pt-8 pb-6 md:-mx-8 md:px-8"
+        className="-mx-4 -mt-4 mb-4 px-4 pt-6 pb-2 sm:mb-6 sm:pt-8 sm:pb-6 md:-mx-8 md:px-8"
         style={{ background: `linear-gradient(180deg, ${bg} 0%, transparent 100%)` }}
       >
         <div className="flex flex-col gap-6 sm:flex-row sm:items-end">
@@ -234,8 +234,8 @@ function AlbumView({ d, offline }: { d: AlbumDetail; offline: boolean }) {
         <Button variant="primary" size="lg" icon={<Play className="size-5 fill-current" />} onClick={() => playFrom(0)} disabled={!ordered.length}>
           Play
         </Button>
-        <Button size="lg" icon={<Shuffle className="size-4" />} onClick={() => playFrom(0, true)} disabled={!ordered.length}>
-          Shuffle
+        <Button size="lg" className="max-sm:px-3.5" icon={<Shuffle className="size-4" />} onClick={() => playFrom(0, true)} disabled={!ordered.length}>
+          <span className="max-sm:sr-only">Shuffle</span>
         </Button>
         <IconButton label="Start radio" size="lg" disabled={offline} onClick={() => void startRadio([{ kind: "album", id: a.id }], {}, a.title)}>
           <Radio className="size-5" />

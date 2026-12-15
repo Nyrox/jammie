@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Menu, Search, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 import { api } from "@/api/endpoints";
 import { qk } from "@/api/queryClient";
 import { providerLabel } from "@/lib/format";
@@ -9,7 +9,6 @@ import { onlineSuggestions } from "@/lib/onlineSuggest";
 import { playRemote } from "@/lib/playback";
 import { cn } from "@/lib/utils";
 import { useOffline } from "@/stores/net";
-import { useUi } from "@/stores/ui";
 import { IconButton } from "@/components/ui/Button";
 import { ArtistImage, Cover } from "@/components/ui/Misc";
 import { remoteAlbumPath, remoteArtistPath } from "@/components/remote/RemoteItems";
@@ -134,11 +133,10 @@ export function TopBar() {
   ];
   const showSuggest = focus && entries.length > 0 && debounced.length >= 2;
 
+  // Phones and tablets navigate with the bottom tabs: the bar (its search box) only on Search.
+  const onSearch = location.pathname === "/search";
   return (
-    <div className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-transparent bg-bg/80 px-3 backdrop-blur md:px-6">
-      <IconButton label="Open menu" className="lg:hidden" onClick={() => useUi.getState().setMobileNav(true)}>
-        <Menu className="size-5" />
-      </IconButton>
+    <div className={cn("sticky top-0 z-20 h-14 items-center gap-2 border-b border-transparent bg-bg/80 px-3 backdrop-blur md:px-6", onSearch ? "flex" : "hidden lg:flex")}>
       <div className="hidden items-center gap-1 md:flex">
         <IconButton label="Back" onClick={() => navigate(-1)}>
           <ChevronLeft className="size-5" />

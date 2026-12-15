@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowDownAZ, ArrowUpAZ, Filter, HelpCircle, X } from "lucide-react";
+import { ArrowDownAZ, ArrowUpAZ, ArrowUpDown, Filter, HelpCircle, X } from "lucide-react";
+import { openMenuAt } from "@/components/ui/ContextMenu";
 import type { LetterIndex, SortOrder } from "@/api/types";
 import { FILTER_FIELDS } from "@/lib/query";
 import { naturalOrder } from "@/lib/sortOrder";
@@ -19,8 +20,36 @@ export function SortControls<T extends string>({
   order: SortOrder;
   onChange: (sort: T, order: SortOrder) => void;
 }) {
+  const current = options.find((o) => o.value === sort)?.label ?? "Sort";
   return (
-    <div className="flex items-center gap-1">
+    <>
+      {/* Phones: one button, the choices in the bottom sheet. */}
+      <IconButton
+        label={`Sort: ${current}`}
+        className="sm:hidden"
+        onClick={(e) =>
+          openMenuAt(
+            e,
+            [
+              ...options.map((o) => ({
+                label: o.label,
+                checked: o.value === sort,
+                onSelect: () => onChange(o.value, o.value === sort ? order : naturalOrder(o.value)),
+              })),
+              { separator: true },
+              {
+                label: order === "asc" ? "Ascending" : "Descending",
+                icon: order === "asc" ? <ArrowDownAZ className="size-4" /> : <ArrowUpAZ className="size-4" />,
+                onSelect: () => onChange(sort, order === "asc" ? "desc" : "asc"),
+              },
+            ],
+            "Sort by",
+          )
+        }
+      >
+        <ArrowUpDown className="size-5" />
+      </IconButton>
+    <div className="hidden items-center gap-1 sm:flex">
       {/* A newly picked sort starts in its natural direction (dates and counts newest/biggest first). */}
       <Select aria-label="Sort by" value={sort} onChange={(e) => onChange(e.target.value as T, naturalOrder(e.target.value))} className="w-auto">
         {options.map((o) => (
@@ -36,6 +65,7 @@ export function SortControls<T extends string>({
         {order === "asc" ? <ArrowDownAZ className="size-4" /> : <ArrowUpAZ className="size-4" />}
       </IconButton>
     </div>
+    </>
   );
 }
 
@@ -132,7 +162,7 @@ export function LetterBar({
 }) {
   const available = new Set(index?.letters.map((l) => l.letter.toUpperCase()));
   return (
-    <nav aria-label="Jump to letter" className="hide-scrollbar flex gap-0.5 overflow-x-auto">
+    <nav aria-label="Jump to letter" className="hide-scrollbar hidden gap-0.5 overflow-x-auto sm:flex">
       <button
         type="button"
         onClick={() => onChange(null)}

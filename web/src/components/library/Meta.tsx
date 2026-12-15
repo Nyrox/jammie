@@ -37,7 +37,8 @@ export function TagChips({ tags, target }: { tags: TagRef[]; target?: Omit<TagTa
         <button
           type="button"
           onClick={() => useUi.getState().openTagEditor({ ...target, tags: tags.map((t) => t.name) })}
-          className="inline-flex h-7 items-center gap-1 rounded-full border border-dashed border-line px-2.5 text-xs text-muted hover:border-white/40 hover:text-white"
+          // Phones: "Edit tags…" is in the item's menu.
+          className="hidden h-7 items-center gap-1 rounded-full border border-dashed border-line px-2.5 text-xs text-muted hover:border-white/40 hover:text-white sm:inline-flex"
         >
           {tags.length ? <Tags className="size-3.5" /> : <Plus className="size-3.5" />}
           {tags.length ? "Edit tags" : "Add tags"}

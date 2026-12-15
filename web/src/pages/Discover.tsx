@@ -65,7 +65,7 @@ export function DiscoverPage() {
       <NewSongsSection />
       {mixes.data.length > 0 && (
         <Section title="Your mixes" collapseKey="discover-mixes">
-          <CardGrid>
+          <CardGrid rowOnPhones>
             {mixes.data.map((m) => (
               <MixCard key={m.id} mix={m} />
             ))}
@@ -74,7 +74,7 @@ export function DiscoverPage() {
       )}
       {(forgotten.data?.items.length ?? 0) > 0 && (
         <Section title="Loved, then forgotten" tip="Rated 7 or more, not played for over a year" collapseKey="discover-forgotten">
-          <CardGrid>
+          <CardGrid rowOnPhones>
             {forgotten.data!.items.map((a) => (
               <AlbumCard key={a.id} album={a} />
             ))}

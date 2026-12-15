@@ -76,7 +76,7 @@ export function SongsPage() {
         }
       >
         <div className="flex flex-col gap-3">
-          <FilterBox value={p.q} onChange={p.setQ} placeholder="Filter songs… e.g. rating:>=8 genre:shoegaze" />
+          <FilterBox value={p.q} onChange={p.setQ} placeholder="Filter songs…" />
           {!offline && (p.sort === "title" || p.sort === "artist" || p.sort === "album") && <LetterBar value={p.letter} onChange={p.setLetter} />}
         </div>
       </PageHeader>

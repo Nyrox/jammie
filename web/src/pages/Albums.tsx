@@ -89,7 +89,7 @@ export function AlbumsPage() {
         }
       >
         <div className="flex flex-col gap-3">
-          <FilterBox value={p.q} onChange={p.setQ} placeholder="Filter albums… e.g. year:1990..1999 type:ep is:lossless" />
+          <FilterBox value={p.q} onChange={p.setQ} placeholder="Filter albums…" />
           {!offline && letterSort && <LetterBar index={letters.data} value={p.letter} onChange={p.setLetter} />}
         </div>
       </PageHeader>

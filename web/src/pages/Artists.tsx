@@ -60,7 +60,7 @@ export function ArtistsPage() {
         }
       >
         <div className="flex flex-col gap-3">
-          <FilterBox value={p.q} onChange={p.setQ} placeholder="Filter artists… e.g. genre:jazz country:JP" />
+          <FilterBox value={p.q} onChange={p.setQ} placeholder="Filter artists…" />
           {!offline && p.sort === "name" && <LetterBar index={letters.data} value={p.letter} onChange={p.setLetter} />}
         </div>
       </PageHeader>

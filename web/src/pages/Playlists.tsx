@@ -42,10 +42,10 @@ export function PlaylistsPage() {
         actions={
           <>
             <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setDialog("new")}>
-              New playlist…
+              <span className="max-sm:sr-only">New playlist…</span>
             </Button>
             <Button icon={<Import className="size-4" />} disabled={offline} onClick={() => setDialog("import")}>
-              Import from URL…
+              <span className="max-sm:sr-only">Import from URL…</span>
             </Button>
           </>
         }

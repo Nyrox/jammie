@@ -127,7 +127,7 @@ export function RemoteTrackRow({
       onClick={(e) => t.streamable && isCoarsePointer() && !fromInteractive(e) && play()}
     >
       {index !== undefined && !showCover && (
-        <span className="flex w-6 shrink-0 justify-end text-muted tabular-nums">
+        <span className="hidden w-6 shrink-0 justify-end text-muted tabular-nums sm:flex">
           <span className={cn(t.streamable && "group-hover:hidden")}>{t.track_number ?? index + 1}</span>
           {t.streamable && (
             <button type="button" aria-label={`Play ${t.title}`} onClick={play} className="hidden text-white group-hover:block hover:text-accent">
@@ -181,8 +181,8 @@ export function RemoteTrackRow({
           <Check className="size-4" />
         </Link>
       )}
-      <span className="w-12 shrink-0 text-right text-xs text-muted tabular-nums">{formatDuration(t.duration_ms)}</span>
-      <IconButton size="sm" label="Download to library" onClick={download} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100">
+      <span className="hidden w-12 shrink-0 text-right text-xs text-muted tabular-nums sm:block">{formatDuration(t.duration_ms)}</span>
+      <IconButton size="sm" label="Download to library" onClick={download} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-sm:hidden [@media(pointer:coarse)]:opacity-100">
         <Download className="size-4" />
       </IconButton>
       <IconButton

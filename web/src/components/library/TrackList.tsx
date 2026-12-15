@@ -247,12 +247,13 @@ const TrackRow = memo(function TrackRow({
       }}
       onContextMenu={(e) => onMenu(e, i)}
       className={cn(
-        "group flex h-[52px] cursor-default items-center gap-3 rounded-md px-2 text-sm select-none",
+        "group flex h-[52px] cursor-default items-center gap-3 rounded-md px-2 text-[15px] select-none sm:text-sm",
         selected ? "bg-white/12" : "hover:bg-white/6",
         t.quality.tier === "none" && "opacity-50",
       )}
     >
-      <div className="flex w-8 shrink-0 items-center justify-center text-muted tabular-nums">
+      {/* Phones: no number column (the playing song shows in the accent colour). */}
+      <div className="hidden w-8 shrink-0 items-center justify-center text-muted tabular-nums sm:flex">
         {current ? (
           <NowPlayingEq playing={playing} />
         ) : (
@@ -277,8 +278,10 @@ const TrackRow = memo(function TrackRow({
         <div className="flex items-center gap-2">
           <SongTitleLink id={t.id} title={t.title} className={cn("font-medium", current && "text-accent")} />
           {t.is_bonus && <span className="shrink-0 text-[10px] text-faint uppercase">bonus</span>}
-          <QualityBadge q={t.quality} compact />
-          <ProviderBadges providers={t.providers} max={2} />
+          <span className="hidden items-center gap-2 sm:flex">
+            <QualityBadge q={t.quality} compact />
+            <ProviderBadges providers={t.providers} max={2} />
+          </span>
           {downloaded && <CloudDownload className="size-3.5 shrink-0 text-emerald-400" aria-label="Downloaded" />}
         </div>
         {showArtist && (
@@ -298,8 +301,10 @@ const TrackRow = memo(function TrackRow({
         </Link>
       )}
       {showPlays && <span className="hidden w-14 shrink-0 text-right text-xs text-muted tabular-nums sm:block">{t.play_count}</span>}
-      <RowLove t={t} selected={selected} />
-      <span className="w-12 shrink-0 text-right text-xs text-muted tabular-nums">{formatDuration(t.duration_ms)}</span>
+      <span className="hidden sm:contents">
+        <RowLove t={t} selected={selected} />
+      </span>
+      <span className="hidden w-12 shrink-0 text-right text-xs text-muted tabular-nums sm:block">{formatDuration(t.duration_ms)}</span>
       <button
         type="button"
         aria-label="More actions"

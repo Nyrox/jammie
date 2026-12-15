@@ -239,7 +239,7 @@ function LocalResults({ q, setQ, withOnline = false }: { q: string; setQ: (v: st
           )}
           {d.artists.length > 0 && (
             <Section title="Artists">
-              <CardGrid size="sm">
+              <CardGrid size="sm" rowOnPhones>
                 {d.artists.map((a) => (
                   <ArtistCard key={a.id} artist={a} />
                 ))}
@@ -248,7 +248,7 @@ function LocalResults({ q, setQ, withOnline = false }: { q: string; setQ: (v: st
           )}
           {d.albums.length > 0 && (
             <Section title="Albums">
-              <CardGrid>
+              <CardGrid rowOnPhones>
                 {d.albums.map((a) => (
                   <AlbumCard key={a.id} album={a} />
                 ))}
@@ -257,7 +257,7 @@ function LocalResults({ q, setQ, withOnline = false }: { q: string; setQ: (v: st
           )}
           {d.playlists.length > 0 && (
             <Section title="Playlists">
-              <CardGrid>
+              <CardGrid rowOnPhones>
                 {d.playlists.map((p) => (
                   <PlaylistCard key={p.id} p={p} />
                 ))}
@@ -338,7 +338,7 @@ function OfflineResults({ q }: { q: string }) {
       )}
       {res.artists.length > 0 && (
         <Section title="Artists">
-          <CardGrid size="sm">
+          <CardGrid size="sm" rowOnPhones>
             {res.artists.slice(0, 24).map((a) => (
               <ArtistCard key={a.id} artist={a} />
             ))}
@@ -347,7 +347,7 @@ function OfflineResults({ q }: { q: string }) {
       )}
       {res.albums.length > 0 && (
         <Section title="Albums">
-          <CardGrid>
+          <CardGrid rowOnPhones>
             {res.albums.slice(0, 24).map((a) => (
               <AlbumCard key={a.id} album={a} />
             ))}
@@ -438,7 +438,7 @@ function RemoteResults({ q }: { q: string }) {
       )}
       {(kind === "all" || kind === "album") && albums.length > 0 && (
         <Section title="Albums">
-          <CardGrid>
+          <CardGrid rowOnPhones>
             {albums.slice(0, kind === "all" ? 12 : undefined).map((g) => (
               <RemoteAlbumCard
                 key={g.key}
@@ -474,7 +474,7 @@ function RemoteResults({ q }: { q: string }) {
       )}
       {(kind === "all" || kind === "artist") && artists.length > 0 && (
         <Section title="Artists">
-          <CardGrid size="sm">
+          <CardGrid size="sm" rowOnPhones>
             {artists.slice(0, kind === "all" ? 12 : undefined).map((a) => (
               <RemoteArtistCard key={`${a.provider}:${a.id}`} a={a} />
             ))}
@@ -556,7 +556,7 @@ function UrlPreviewBody({ p, url }: { p: ParsedUrlPreview; url: string }) {
       {tracks.length > 1 && tracks.map((t, i) => <RemoteTrackRow key={`${t.provider}:${t.id}`} t={t} index={i} list={tracks.filter((x) => x.streamable)} />)}
       {p.artist && p.artist.albums.length > 0 && (
         <Section title="Albums">
-          <CardGrid>
+          <CardGrid rowOnPhones>
             {p.artist.albums.map((a) => (
               <RemoteAlbumCard key={`${a.provider}:${a.id}`} a={a} />
             ))}

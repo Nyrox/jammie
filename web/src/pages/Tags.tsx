@@ -152,8 +152,8 @@ export function TagPage() {
           <Button variant="primary" size="lg" icon={<Play className="size-5 fill-current" />} disabled={!d.tracks.length} onClick={() => playList(d.tracks, "now", ctx, 0, false)}>
             Play
           </Button>
-          <Button size="lg" icon={<Shuffle className="size-4" />} disabled={!d.tracks.length} onClick={() => playList(d.tracks, "now", ctx, 0, true)}>
-            Shuffle
+          <Button size="lg" className="max-sm:px-3.5" icon={<Shuffle className="size-4" />} disabled={!d.tracks.length} onClick={() => playList(d.tracks, "now", ctx, 0, true)}>
+            <span className="max-sm:sr-only">Shuffle</span>
           </Button>
           <IconButton size="lg" label="Start radio" onClick={() => void startRadio([{ kind: "tag", id: d.tag.id }], {}, d.tag.name)}>
             <Radio className="size-5" />

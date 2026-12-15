@@ -91,13 +91,19 @@ export function ArtistCard({ artist, subtitle }: { artist: ArtistSummary; subtit
   );
 }
 
-export function CardGrid({ children, size = "md" }: { children: React.ReactNode; size?: "sm" | "md" }) {
+export function CardGrid({ children, size = "md", rowOnPhones = false }: { children: React.ReactNode; size?: "sm" | "md"; rowOnPhones?: boolean }) {
+  const grid =
+    size === "sm"
+      ? "grid grid-cols-[repeat(auto-fill,minmax(100px,1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(130px,1fr))] sm:gap-4"
+      : "grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-x-3 gap-y-5 sm:grid-cols-[repeat(auto-fill,minmax(160px,1fr))] sm:gap-x-4 sm:gap-y-6";
+  if (!rowOnPhones) return <div className={grid}>{children}</div>;
+  // Phones: one horizontally scrolling row (like Home's shelves) instead of a tall grid.
   return (
     <div
       className={
         size === "sm"
-          ? "grid grid-cols-[repeat(auto-fill,minmax(130px,1fr))] gap-4"
-          : "grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-x-4 gap-y-6"
+          ? "hide-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 max-sm:[&>*]:w-28 max-sm:[&>*]:shrink-0 sm:mx-0 sm:grid sm:grid-cols-[repeat(auto-fill,minmax(130px,1fr))] sm:gap-4 sm:overflow-visible sm:px-0"
+          : "hide-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 max-sm:[&>*]:w-40 max-sm:[&>*]:shrink-0 sm:mx-0 sm:grid sm:grid-cols-[repeat(auto-fill,minmax(160px,1fr))] sm:gap-x-4 sm:gap-y-6 sm:overflow-visible sm:px-0"
       }
     >
       {children}

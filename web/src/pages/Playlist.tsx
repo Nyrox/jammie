@@ -276,8 +276,8 @@ function PlaylistView({ d }: { d: PlaylistDetail }) {
         <Button variant="primary" size="lg" icon={<Play className="size-5 fill-current" />} disabled={!items.length} onClick={() => playFrom(0, false)}>
           Play
         </Button>
-        <Button size="lg" icon={<Shuffle className="size-4" />} disabled={!items.length} onClick={() => playFrom(0, true)}>
-          Shuffle
+        <Button size="lg" className="max-sm:px-3.5" icon={<Shuffle className="size-4" />} disabled={!items.length} onClick={() => playFrom(0, true)}>
+          <span className="max-sm:sr-only">Shuffle</span>
         </Button>
         {p.kind === "radio" && (
           <Button size="lg" icon={<RefreshCw className={cn("size-4", regenerating && "animate-spin")} />} disabled={offline || regenerating} onClick={() => void regenerate()}>
@@ -404,7 +404,7 @@ function SortableRow({
         onMenu(e);
       }}
     >
-      <span className="flex w-6 shrink-0 justify-center text-muted tabular-nums">
+      <span className="hidden w-6 shrink-0 justify-center text-muted tabular-nums sm:flex">
         {isCurrent ? (
           <NowPlayingEq playing={playing} />
         ) : (
@@ -444,10 +444,10 @@ function SortableRow({
       </div>
       <span className="hidden shrink-0 lg:block">{t ? <QualityBadge q={t.quality} compact /> : r ? <ProviderBadge provider={r.provider} /> : null}</span>
       <span className="hidden w-20 shrink-0 text-right text-xs text-faint xl:block">{relativeTime(it.added_at)}</span>
-      {t ? <RowLove t={t} selected={selected} /> : <span className="w-5 shrink-0" />}
-      <span className="w-12 shrink-0 text-right text-xs text-muted tabular-nums">{formatDuration(t?.duration_ms ?? r?.duration_ms)}</span>
+      <span className="hidden sm:contents">{t ? <RowLove t={t} selected={selected} /> : <span className="w-5 shrink-0" />}</span>
+      <span className="hidden w-12 shrink-0 text-right text-xs text-muted tabular-nums sm:block">{formatDuration(t?.duration_ms ?? r?.duration_ms)}</span>
       {onRemove && (
-        <IconButton size="sm" label="Remove from playlist" onClick={onRemove} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100">
+        <IconButton size="sm" label="Remove from playlist" onClick={onRemove} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-sm:hidden">
           <X className="size-4" />
         </IconButton>
       )}

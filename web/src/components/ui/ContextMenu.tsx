@@ -14,6 +14,8 @@ export function ContextMenuRoot() {
   const opener = useRef<HTMLElement | null>(null);
 
   const items = menu?.items ?? [];
+  // Phones: a sheet from the bottom of the screen (full width, big rows) instead of a popup.
+  const sheet = !!menu && window.matchMedia("(max-width: 767px)").matches;
   const selectable = items.map((it, i) => (!it.separator && !it.disabled ? i : -1)).filter((i) => i >= 0);
 
   useLayoutEffect(() => {
@@ -27,6 +29,11 @@ export function ContextMenuRoot() {
     }
     if (!opener.current && document.activeElement instanceof HTMLElement && !ref.current.contains(document.activeElement)) {
       opener.current = document.activeElement;
+    }
+    if (window.matchMedia("(max-width: 767px)").matches) {
+      setPos({ left: 0, top: 0 });
+      setActive(-1);
+      return;
     }
     const r = ref.current.getBoundingClientRect();
     const left = Math.min(menu.x, window.innerWidth - r.width - 8);
@@ -51,6 +58,7 @@ export function ContextMenuRoot() {
     // would point at the wrong thing.
     const onScroll = (e: Event) => {
       if (ref.current && e.target instanceof Node && ref.current.contains(e.target)) return;
+      if (window.matchMedia("(max-width: 767px)").matches) return; // the sheet isn't pinned to anything
       close();
     };
     window.addEventListener("mousedown", onDown, true);
@@ -94,7 +102,7 @@ export function ContextMenuRoot() {
     }
   };
 
-  return createPortal(
+  const panel = (
     <div
       ref={ref}
       role="menu"
@@ -102,11 +110,16 @@ export function ContextMenuRoot() {
       aria-label={menu.title ?? "Actions"}
       onKeyDown={onKey}
       onContextMenu={(e) => e.preventDefault()}
-      style={{ left: pos?.left ?? menu.x, top: pos?.top ?? menu.y, visibility: pos ? "visible" : "hidden" }}
-      className="fixed z-[60] max-h-[80vh] min-w-56 overflow-y-auto rounded-xl border border-line bg-surface-2/95 p-1 shadow-2xl backdrop-blur outline-none"
+      style={sheet ? undefined : { left: pos?.left ?? menu.x, top: pos?.top ?? menu.y, visibility: pos ? "visible" : "hidden" }}
+      className={
+        sheet
+          ? "fixed inset-x-0 bottom-0 z-[60] max-h-[80vh] animate-[sheet-up_180ms_ease-out] overflow-y-auto rounded-t-2xl border-t border-line bg-surface-2 px-2 pt-2 pb-[max(env(safe-area-inset-bottom),12px)] shadow-2xl outline-none"
+          : "fixed z-[60] max-h-[80vh] min-w-56 overflow-y-auto rounded-xl border border-line bg-surface-2/95 p-1 shadow-2xl backdrop-blur outline-none"
+      }
     >
+      {sheet && <div aria-hidden className="mx-auto mb-2 h-1 w-10 rounded-full bg-white/20" />}
       {menu.title && (
-        <div dir="auto" className="truncate px-3 pt-1.5 pb-1 text-xs font-medium text-muted">
+        <div dir="auto" className={cn("truncate", sheet ? "mb-1 border-b border-line px-3 pb-3 text-base font-semibold" : "px-3 pt-1.5 pb-1 text-xs font-medium text-muted")}>
           {menu.title}
         </div>
       )}
@@ -125,12 +138,13 @@ export function ContextMenuRoot() {
               it.onSelect?.();
             }}
             className={cn(
-              "flex w-full items-center gap-3 rounded-lg px-3 py-1.5 text-left text-sm disabled:opacity-40",
+              "flex w-full items-center rounded-lg text-left disabled:opacity-40",
+              sheet ? "gap-4 px-3 py-3.5 text-base active:bg-white/10 [&_svg]:size-5" : "gap-3 px-3 py-1.5 text-sm",
               i === active ? "bg-white/10" : "",
               it.danger ? "text-red-400" : "text-white/90",
             )}
           >
-            <span className="flex size-4 items-center justify-center text-white/60">
+            <span className={cn("flex items-center justify-center text-white/60", sheet ? "size-5" : "size-4")}>
               {it.checked ? <Check className="size-4 text-accent" /> : it.icon}
             </span>
             <span className="flex-1 truncate">{it.label}</span>
@@ -138,7 +152,17 @@ export function ContextMenuRoot() {
           </button>
         ),
       )}
-    </div>,
+    </div>
+  );
+  return createPortal(
+    sheet ? (
+      <>
+        <div aria-hidden className="fixed inset-0 z-[59] bg-black/60" onClick={close} />
+        {panel}
+      </>
+    ) : (
+      panel
+    ),
     document.body,
   );
 }

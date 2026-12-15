@@ -166,7 +166,7 @@ export function PlayerBar() {
   };
 
   return (
-    <footer className="relative z-30 border-t border-line bg-surface/95 backdrop-blur">
+    <footer className={cn("relative z-30 border-t border-line bg-surface/95 backdrop-blur", !entry && !otherPlaying && "max-lg:hidden")}>
       {/* Mobile progress line */}
       <MobileProgress />
       <div className="flex h-[72px] items-center gap-3 px-3 md:h-20 md:px-4">

@@ -91,8 +91,8 @@ function OfflineArtist({ artist, albums }: { artist: ArtistDetail["artist"]; alb
         <Button variant="primary" size="lg" icon={<Play className="size-5 fill-current" />} disabled={!albums.length} onClick={() => void playArtist(artist.id, "now", false)}>
           Play
         </Button>
-        <Button size="lg" icon={<Shuffle className="size-4" />} disabled={!albums.length} onClick={() => void playArtist(artist.id, "now", true)}>
-          Shuffle
+        <Button size="lg" className="max-sm:px-3.5" icon={<Shuffle className="size-4" />} disabled={!albums.length} onClick={() => void playArtist(artist.id, "now", true)}>
+          <span className="max-sm:sr-only">Shuffle</span>
         </Button>
       </div>
       <CardGrid>
@@ -164,8 +164,8 @@ function ArtistView({ d }: { d: ArtistDetail }) {
         <Button variant="primary" size="lg" icon={<Play className="size-5 fill-current" />} onClick={() => void playArtist(a.id, "now", false)}>
           Play
         </Button>
-        <Button size="lg" icon={<Shuffle className="size-4" />} onClick={() => void playArtist(a.id, "now", true)}>
-          Shuffle
+        <Button size="lg" className="max-sm:px-3.5" icon={<Shuffle className="size-4" />} onClick={() => void playArtist(a.id, "now", true)}>
+          <span className="max-sm:sr-only">Shuffle</span>
         </Button>
         <IconButton size="lg" label="Start radio" onClick={() => void startRadio([{ kind: "artist", id: a.id }], {}, a.name)}>
           <Radio className="size-5" />

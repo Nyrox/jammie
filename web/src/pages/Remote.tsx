@@ -241,8 +241,8 @@ function PlayButtons({ tracks, label }: { tracks: RemoteTrack[]; label: string }
       <Button variant="primary" size="lg" icon={<Play className="size-5 fill-current" />} onClick={() => playRemote(tracks, "now")}>
         Play
       </Button>
-      <Button size="lg" icon={<Shuffle className="size-4" />} onClick={() => playRemote([...tracks].sort(() => Math.random() - 0.5), "now")}>
-        Shuffle
+      <Button size="lg" className="max-sm:px-3.5" icon={<Shuffle className="size-4" />} onClick={() => playRemote([...tracks].sort(() => Math.random() - 0.5), "now")}>
+        <span className="max-sm:sr-only">Shuffle</span>
       </Button>
       <IconButton
         size="lg"
