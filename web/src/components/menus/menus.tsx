@@ -2,6 +2,7 @@ import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import {
   Album,
+  Copy,
   CloudDownload,
   Download,
   FileArchive,
@@ -41,6 +42,18 @@ import { acquire } from "@/components/remote/acquire";
 import { openAlbumByName, openArtistByName } from "@/components/remote/RemoteItems";
 
 const sep: MenuItem = { separator: true };
+
+function copyItem(name: string): MenuItem {
+  return {
+    label: "Copy name",
+    icon: <Copy className="size-4" />,
+    onSelect: () =>
+      void navigator.clipboard.writeText(name).then(
+        () => toast.success("Copied", { description: name }),
+        () => toast.error("Couldn't copy"),
+      ),
+  };
+}
 const icon = "size-4";
 
 function confirmDelete(title: string, what: string): Promise<boolean> {
@@ -103,6 +116,7 @@ export function useMenus() {
             onSelect: () => navigate(`/artists/${a.id}`),
           })),
         { label: "Song details", icon: <Info className={icon} />, onSelect: () => navigate(`/tracks/${single.id}`) },
+        copyItem(single.title),
         sep,
         single.loved
           ? { label: "Unlove", icon: <HeartOff className={icon} />, onSelect: () => void setLoved("track", single.id, false) }
@@ -190,6 +204,7 @@ export function useMenus() {
     },
     sep,
     { label: "Go to album", icon: <Album className={icon} />, onSelect: () => navigate(`/albums/${a.id}`) },
+    copyItem(a.title),
     ...a.artists
       .filter((x) => x.id)
       .slice(0, 3)
@@ -252,6 +267,7 @@ export function useMenus() {
     },
     sep,
     { label: "Go to artist", icon: <User className={icon} />, onSelect: () => navigate(`/artists/${a.id}`) },
+    copyItem(a.name),
     a.loved
       ? { label: "Unlove", icon: <HeartOff className={icon} />, onSelect: () => void setLoved("artist", a.id, false) }
       : { label: "Love", icon: <Heart className={icon} />, onSelect: () => void setLoved("artist", a.id, true) },
@@ -321,6 +337,7 @@ export function useMenus() {
             onSelect: () => void openArtistByName(single.provider, name, navigate),
           }))
         : []),
+      ...(single ? [copyItem(single.title)] : []),
       ...(single
         ? [
             {
@@ -357,6 +374,7 @@ export function useMenus() {
     },
     sep,
     { label: "Go to playlist", icon: <ListMusic className={icon} />, onSelect: () => navigate(`/playlists/${p.id}`) },
+    copyItem(p.name),
     p.pinned
       ? { label: "Unpin from sidebar", icon: <PinOff className={icon} />, onSelect: () => void updatePlaylist(p.id, { pinned: false }) }
       : { label: "Pin to sidebar", icon: <Pin className={icon} />, onSelect: () => void updatePlaylist(p.id, { pinned: true }) },
@@ -402,6 +420,7 @@ export function useMenus() {
       icon: <Album className={icon} />,
       onSelect: () => navigate(a.library_album_id ? `/albums/${a.library_album_id}` : `/remote/${a.provider}/albums/${encodeURIComponent(a.id)}`),
     },
+    copyItem(a.title),
     ...(a.library_album_id
       ? [{ label: "Show in library", icon: <Library className={icon} />, onSelect: () => navigate(`/albums/${a.library_album_id}`) }]
       : []),
