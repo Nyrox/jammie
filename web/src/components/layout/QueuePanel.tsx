@@ -215,7 +215,7 @@ export function QueuePanel({ embedded = false }: { embedded?: boolean } = {}) {
           </IconButton>
         )}
       </div>
-      <div className={cn("min-h-0 flex-1 overflow-y-auto", embedded ? "-mx-2" : "px-2 py-3")}>
+      <div className={cn("min-h-0 flex-1 overflow-y-auto", embedded ? "" : "px-2 py-3")}>
         {queue.items.length === 0 ? (
           <Empty compact icon={<ListMusic className="size-8" />} title="The queue is empty" />
         ) : (
