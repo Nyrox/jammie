@@ -102,7 +102,7 @@ function SyncedLyrics({ lines, romaji }: { lines: LyricLine[]; romaji: boolean }
             }}
             className={cn(
               "block w-full text-left transition-all duration-300 hover:text-white",
-              state === "now" ? "scale-[1.02] text-white" : state === "past" ? "text-white/35" : "text-white/55",
+              state === "now" ? "text-white" : state === "past" ? "text-white/35" : "text-white/55",
               !l.text && "h-6",
             )}
           >
