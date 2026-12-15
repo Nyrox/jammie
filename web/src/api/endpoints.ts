@@ -1,5 +1,6 @@
 // Typed wrappers for every endpoint in docs/API.md.
-import { http, request } from "./client";
+import { API_BASE, http, request } from "./client";
+import { authToken } from "@/lib/native";
 import type * as T from "./types";
 
 const enc = encodeURIComponent;
@@ -299,8 +300,10 @@ export function uploadFiles(
     const form = new FormData();
     for (const f of files) form.append("files[]", f.file, f.path);
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/v1/imports/upload");
-    xhr.withCredentials = true;
+    xhr.open("POST", `${API_BASE}/imports/upload`);
+    const token = authToken();
+    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    else xhr.withCredentials = true;
     xhr.upload.onprogress = (e) => onProgress(e.loaded, e.total);
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) {

@@ -1,6 +1,8 @@
 import type { ApiError } from "./types";
+import { authToken, isNative, serverOrigin } from "@/lib/native";
 
-export const API_BASE = "/api/v1";
+/** In the Android app, the server's full address; on the web, the page's own origin. */
+export const API_BASE = `${serverOrigin()}/api/v1`;
 
 /** Error thrown for non-2xx API responses (and network failures, with status 0). */
 export class ApiRequestError extends Error {
@@ -64,6 +66,8 @@ export interface RequestOptions {
 
 export async function request<T>(method: string, path: string, opts: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json", ...opts.headers };
+  const token = authToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
   let body: BodyInit | undefined;
   if (opts.raw !== undefined) {
     body = opts.raw;
@@ -77,7 +81,7 @@ export async function request<T>(method: string, path: string, opts: RequestOpti
       method,
       headers,
       body,
-      credentials: "include",
+      credentials: isNative ? "omit" : "include",
       signal: opts.signal,
     });
   } catch (e) {
