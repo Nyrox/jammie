@@ -83,18 +83,33 @@ async fn shown_for(s: &AppState, ps: &PlaybackState, mode: DiscordMode, app_id: 
             (r.title.clone(), r.artist.clone(), r.album.clone(), r.artwork_url.clone(), r.duration_ms)
         } else {
             let id = e.track_id.clone()?;
+            let tid = id.clone();
             let t = s.db.read(move |c| crate::library::summary::track_summaries(c, &[id])).await.ok()?.pop()?;
-            // The album's own cover, through a temporary link to it in the bucket.
-            let cover = match &t.cover {
-                Some(hash) => cover_link(s, hash).await,
+            // The album's own cover: a temporary link to it in the bucket when that's short
+            // enough for Discord, else Cover Art Archive's for its MusicBrainz release.
+            let mut cover = match &t.cover {
+                Some(hash) => cover_link(s, hash).await.filter(|u| u.len() <= MAX_URL),
                 None => None,
             };
+            if cover.is_none() {
+                let mbid: Option<String> = s
+                    .db
+                    .read(move |c| {
+                        Ok(c.query_row("SELECT a.mb_release_id FROM tracks t JOIN albums a ON a.id = t.album_id WHERE t.id = ?1", [tid], |r| r.get(0))?)
+                    })
+                    .await
+                    .ok()
+                    .flatten();
+                if let Some(m) = mbid {
+                    cover = caa_front(&m).await;
+                }
+            }
             (t.title, t.artist_credit, Some(t.album_title), cover, t.duration_ms)
         }
     };
     // Discord needs a public image: else look the album up on Deezer.
     let image = match image {
-        Some(u) if u.starts_with("https://") => Some(u),
+        Some(u) if u.starts_with("https://") && u.len() <= MAX_URL => Some(u),
         _ => match &album {
             Some(a) => s.integrations.get(&s.settings).meta.deezer.album_cover(&artist, a).await.ok().flatten(),
             None => None,
@@ -107,6 +122,26 @@ async fn shown_for(s: &AppState, ps: &PlaybackState, mode: DiscordMode, app_id: 
     };
     let start_ms = now - into;
     Some(Shown { app_id, title, artist, album, image, start_ms, end_ms: duration.filter(|d| *d > 0).map(|d| start_ms + d) })
+}
+
+/// Discord drops the whole activity when an image URL is longer than this.
+const MAX_URL: usize = 300;
+
+/// Cover Art Archive's front cover of a release, if it has one (checked once per release).
+async fn caa_front(mbid: &str) -> Option<String> {
+    static KNOWN: Mutex<Vec<(String, bool)>> = Mutex::new(Vec::new());
+    let url = format!("https://coverartarchive.org/release/{mbid}/front-500");
+    if let Some((_, ok)) = KNOWN.lock().unwrap().iter().find(|(m, _)| m == mbid) {
+        return ok.then_some(url);
+    }
+    let ok = reqwest::Client::new()
+        .head(&url)
+        .timeout(Duration::from_secs(8))
+        .send()
+        .await
+        .is_ok_and(|r| r.status().is_success() || r.status().is_redirection());
+    KNOWN.lock().unwrap().push((mbid.to_string(), ok));
+    ok.then_some(url)
 }
 
 /// A presigned link to a stored cover, reused for 6 hours (valid 12) so Discord isn't sent a
