@@ -166,9 +166,26 @@ pub fn router(state: AppState) -> Router {
             header::REFERRER_POLICY,
             HeaderValue::from_static("same-origin"),
         ))
+        .layer(app_cors())
         .layer(TraceLayer::new_for_http().make_span_with(|req: &axum::http::Request<_>| {
             tracing::debug_span!("http", method = %req.method(), path = %req.uri().path())
         }))
         .layer(CatchPanicLayer::new())
         .with_state(state)
+}
+
+/// The Android app's pages come from `http://localhost` (no port) and call this server with a
+/// bearer token: allow that origin (no cookies are involved, so no credentials).
+fn app_cors() -> tower_http::cors::CorsLayer {
+    use tower_http::cors::{AllowOrigin, Any, CorsLayer};
+    CorsLayer::new()
+        .allow_origin(AllowOrigin::list([
+            HeaderValue::from_static("http://localhost"),
+            HeaderValue::from_static("https://localhost"),
+            HeaderValue::from_static("capacitor://localhost"),
+        ]))
+        .allow_methods(Any)
+        .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE, header::ACCEPT, header::RANGE])
+        .expose_headers([header::CONTENT_RANGE, header::ACCEPT_RANGES, header::CONTENT_LENGTH, header::CONTENT_TYPE])
+        .max_age(std::time::Duration::from_secs(3600))
 }

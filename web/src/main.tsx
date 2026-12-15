@@ -1,4 +1,5 @@
 import { StrictMode } from "react";
+import { isNative } from "@/lib/native";
 import { createRoot } from "react-dom/client";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter } from "react-router";
@@ -21,7 +22,7 @@ window.addEventListener("online", () => {
 });
 window.addEventListener("offline", () => useNet.getState().setOnline(false));
 
-if ("serviceWorker" in navigator && import.meta.env.PROD) {
+if ("serviceWorker" in navigator && import.meta.env.PROD && !isNative) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/sw.js").catch((e) => console.warn("service worker registration failed", e));
   });

@@ -8,6 +8,7 @@ import { GlobalDialogs } from "@/components/menus/GlobalDialogs";
 import { IconButton } from "@/components/ui/Button";
 import { DevicesPanel } from "./DevicesPanel";
 import { NowPlaying } from "./NowPlaying";
+import { BottomNav } from "./BottomNav";
 import { OfflineBanner } from "./OfflineBanner";
 import { PlayerBar } from "./PlayerBar";
 import { QueuePanel } from "./QueuePanel";
@@ -69,6 +70,7 @@ export function AppShell() {
           </div>
         </div>
         <PlayerBar />
+        <BottomNav />
         <NowPlaying />
         <DevicesPanel />
         <ContextMenuRoot />

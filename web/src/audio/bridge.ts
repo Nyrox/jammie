@@ -1,4 +1,5 @@
 // Connects the player store to the AudioEngine, Media Session and play reporting.
+import * as MS from "@/lib/mediaSession";
 import { toast } from "sonner";
 import { api } from "@/api/endpoints";
 import { artUrl, remoteArtUrl, remoteStreamUrl, streamUrl } from "@/api/urls";
@@ -77,11 +78,11 @@ function ensureMetadata(entries: QueueEntry[]) {
 }
 
 function updateMediaSession() {
-  if (!("mediaSession" in navigator)) return;
+  if (!MS.mediaSessionSupported) return;
   const s = usePlayer.getState();
   const info = entryInfo(Q.current(s.queue), s.tracks);
   if (!info) {
-    navigator.mediaSession.metadata = null;
+    MS.setMetadata(null);
     return;
   }
   const art = info.cover
@@ -89,7 +90,7 @@ function updateMediaSession() {
     : info.coverUrl
       ? [{ src: remoteArtUrl(info.coverUrl)!, sizes: "512x512" }]
       : [];
-  navigator.mediaSession.metadata = new MediaMetadata({
+  MS.setMetadata({
     title: info.title,
     artist: info.artist,
     album: info.album ?? "",
@@ -98,11 +99,11 @@ function updateMediaSession() {
 }
 
 function updatePositionState() {
-  if (!("mediaSession" in navigator) || !navigator.mediaSession.setPositionState) return;
+  if (!MS.mediaSessionSupported) return;
   const s = usePlayer.getState();
   if (!s.durationMs || !Number.isFinite(s.durationMs)) return;
   try {
-    navigator.mediaSession.setPositionState({
+    MS.setPositionState({
       duration: s.durationMs / 1000,
       position: Math.min(s.positionMs, s.durationMs) / 1000,
       playbackRate: 1,
@@ -113,8 +114,7 @@ function updatePositionState() {
 }
 
 function setupMediaSessionHandlers() {
-  if (!("mediaSession" in navigator)) return;
-  const ms = navigator.mediaSession;
+  if (!MS.mediaSessionSupported) return;
   const p = () => usePlayer.getState();
   const handlers: [MediaSessionAction, MediaSessionActionHandler][] = [
     ["play", () => p().play()],
@@ -126,13 +126,7 @@ function setupMediaSessionHandlers() {
     ["seekbackward", (d) => p().seekTo(p().positionMs - (d.seekOffset ?? 10) * 1000)],
     ["seekforward", (d) => p().seekTo(p().positionMs + (d.seekOffset ?? 10) * 1000)],
   ];
-  for (const [a, h] of handlers) {
-    try {
-      ms.setActionHandler(a, h);
-    } catch {
-      /* unsupported action */
-    }
-  }
+  for (const [a, h] of handlers) MS.setActionHandler(a, h);
 }
 
 let loadToken = 0;
@@ -210,7 +204,7 @@ export function initAudio(): void {
     onPlayingChange: (playing) => {
       if (playing) consecutiveErrors = 0;
       usePlayer.getState().setPlayingFromEngine(playing);
-      if ("mediaSession" in navigator) navigator.mediaSession.playbackState = playing ? "playing" : "paused";
+      MS.setPlaybackState(playing);
     },
     onBuffering: (b) => usePlayer.getState().setBuffering(b),
     onError: (msg) => {

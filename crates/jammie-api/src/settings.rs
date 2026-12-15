@@ -225,6 +225,9 @@ dto! {
         /// No owner account yet — show the setup screen.
         pub setup_required: bool,
         pub features: Features,
+        /// The address other devices on the network (the Android app) can use, when the server
+        /// listens on all interfaces.
+        pub lan_url: Option<String>,
     }
 
     /// A database backup stored in the bucket.

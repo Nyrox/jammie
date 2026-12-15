@@ -1,0 +1,12 @@
+{
+  "appId": "app.jammie.android",
+  "appName": "Jammie",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

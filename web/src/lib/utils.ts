@@ -62,6 +62,10 @@ export function seededRng(seed: number): () => number {
 
 export function browserDeviceName(): string {
   const ua = navigator.userAgent;
+  if ((globalThis as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()) {
+    const model = /Android [\d.]+; ([^;)]+?)(?: Build|\))/.exec(ua)?.[1]?.trim();
+    return model ? `Jammie app on ${model}` : "Jammie app on Android";
+  }
   const browser = /Edg\//.test(ua)
     ? "Edge"
     : /Firefox\//.test(ua)

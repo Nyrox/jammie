@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Route, Routes } from "react-router";
 import { RefreshCw, WifiOff } from "lucide-react";
 import { useAuth } from "@/stores/auth";
@@ -11,6 +11,9 @@ import { useShortcuts } from "@/components/layout/useShortcuts";
 import { Button, Spinner } from "@/components/ui/Button";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { LoginPage, SetupPage } from "@/pages/Auth";
+import { ServerSetup } from "@/pages/ServerSetup";
+import { isNative, serverOrigin } from "@/lib/native";
+import { initBackButton } from "@/lib/backButton";
 import { HomePage } from "@/pages/Home";
 import { ArtistsPage } from "@/pages/Artists";
 import { AlbumsPage } from "@/pages/Albums";
@@ -25,6 +28,7 @@ import { PlaylistPage } from "@/pages/Playlist";
 import { SearchPage } from "@/pages/Search";
 import { RemoteAlbumPage, RemoteArtistPage } from "@/pages/Remote";
 import { DiscoverPage } from "@/pages/Discover";
+import { LibraryPage } from "@/pages/Library";
 import { StatsPage } from "@/pages/Stats";
 import { HistoryPage } from "@/pages/History";
 import { ActivityPage } from "@/pages/Activity";
@@ -42,6 +46,7 @@ function startServices() {
   if (servicesStarted) return;
   servicesStarted = true;
   initAudio();
+  initBackButton();
   startWebsocket();
   void initSync();
   void loadDownloadState().then(() => refreshPins());
@@ -49,12 +54,18 @@ function startServices() {
 
 export function App() {
   const status = useAuth((s) => s.status);
+  const needsServer = isNative && !serverOrigin();
   useEffect(() => {
-    void useAuth.getState().bootstrap();
-  }, []);
+    if (!needsServer) void useAuth.getState().bootstrap();
+  }, [needsServer]);
   useEffect(() => {
     if (status === "authed") startServices();
   }, [status]);
+  if (needsServer) return <ServerSetup />;
+  return <AppForStatus status={status} />;
+}
+
+function AppForStatus({ status }: { status: ReturnType<typeof useAuth.getState>["status"] }) {
 
   if (status === "loading")
     return (
@@ -76,6 +87,7 @@ function AuthedApp() {
         <Route index element={<HomePage />} />
         <Route path="search" element={<SearchPage />} />
         <Route path="discover" element={<DiscoverPage />} />
+        <Route path="library" element={<LibraryPage />} />
         <Route path="artists" element={<ArtistsPage />} />
         <Route path="artists/:id" element={<ArtistPage />} />
         <Route path="albums" element={<AlbumsPage />} />
@@ -106,6 +118,8 @@ function AuthedApp() {
 }
 
 function Unreachable() {
+  const [change, setChange] = useState(false);
+  if (change) return <ServerSetup onCancel={() => setChange(false)} />;
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
       <WifiOff className="size-10 text-white/40" />
@@ -116,6 +130,11 @@ function Unreachable() {
       <Button variant="primary" icon={<RefreshCw className="size-4" />} onClick={() => void useAuth.getState().bootstrap()}>
         Retry
       </Button>
+      {isNative && (
+        <Button variant="ghost" onClick={() => setChange(true)}>
+          Change server
+        </Button>
+      )}
     </div>
   );
 }

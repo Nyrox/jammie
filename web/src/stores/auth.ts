@@ -1,4 +1,6 @@
 import { create } from "zustand";
+import { ensureLocalServer, usesLocalServer } from "@/lib/localServer";
+import { isNative, setAuthToken } from "@/lib/native";
 import { api } from "@/api/endpoints";
 import { ApiRequestError, setUnauthorizedHandler } from "@/api/client";
 import type { DeviceSettings, Me, ServerInfo } from "@/api/types";
@@ -46,6 +48,8 @@ export const useAuth = create<AuthStore>()((set, get) => ({
   server: null,
 
   async bootstrap() {
+    // Running Jammie on this phone: start it first.
+    if (usesLocalServer()) await ensureLocalServer().catch(() => undefined);
     try {
       const server = await api.server.info();
       cache(CACHED_SERVER, server);
@@ -72,7 +76,8 @@ export const useAuth = create<AuthStore>()((set, get) => ({
   },
 
   async login(username, password) {
-    const res = await api.auth.login({ username, password, device_name: browserDeviceName(), platform: "web" });
+    const res = await api.auth.login({ username, password, device_name: browserDeviceName(), platform: isNative ? "android" : "web" });
+    if (isNative) setAuthToken(res.token);
     const me: Me = { username, device: res.device };
     cache(CACHED_ME, me);
     set({ me, status: "authed" });
@@ -80,7 +85,8 @@ export const useAuth = create<AuthStore>()((set, get) => ({
   },
 
   async setup(username, password) {
-    const res = await api.auth.setup({ username, password, device_name: browserDeviceName(), platform: "web" });
+    const res = await api.auth.setup({ username, password, device_name: browserDeviceName(), platform: isNative ? "android" : "web" });
+    if (isNative) setAuthToken(res.token);
     const me: Me = { username, device: res.device };
     cache(CACHED_ME, me);
     set({ me, status: "authed" });
@@ -94,6 +100,7 @@ export const useAuth = create<AuthStore>()((set, get) => ({
       /* ignore */
     }
     cache(CACHED_ME, null);
+    setAuthToken(null);
     set({ me: null, status: "login" });
   },
 

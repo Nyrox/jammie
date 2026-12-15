@@ -91,6 +91,7 @@ const server: ServerInfo = {
   name: "Jammie",
   version: "0.1.0",
   setup_required: false,
+  lan_url: null,
   features: {
     storage: "s3",
     ffmpeg: true,
