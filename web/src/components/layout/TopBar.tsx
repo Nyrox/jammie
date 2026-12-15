@@ -1,20 +1,17 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, CloudCheck, LogOut, Menu, RefreshCw, Search, Settings, User, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Menu, Search, X } from "lucide-react";
 import { api } from "@/api/endpoints";
 import { qk } from "@/api/queryClient";
-import { providerLabel, relativeTime } from "@/lib/format";
+import { providerLabel } from "@/lib/format";
 import { onlineSuggestions } from "@/lib/onlineSuggest";
 import { playRemote } from "@/lib/playback";
 import { cn } from "@/lib/utils";
-import { syncNow } from "@/offline/sync";
-import { useAuth } from "@/stores/auth";
-import { useNet, useOffline } from "@/stores/net";
+import { useOffline } from "@/stores/net";
 import { useUi } from "@/stores/ui";
 import { IconButton } from "@/components/ui/Button";
 import { ArtistImage, Cover } from "@/components/ui/Misc";
-import { openMenuAt } from "@/components/ui/ContextMenu";
 import { remoteAlbumPath, remoteArtistPath } from "@/components/remote/RemoteItems";
 
 /** One row of the suggestions: from the library or (marked `online`) from a provider. */
@@ -41,10 +38,6 @@ export function TopBar() {
   const [sel, setSel] = useState(-1);
   const input = useRef<HTMLInputElement>(null);
   const offline = useOffline();
-  const syncing = useNet((s) => s.syncing);
-  const lastSync = useNet((s) => s.lastSyncAt);
-  const outbox = useNet((s) => s.outboxCount);
-  const me = useAuth((s) => s.me);
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(q.trim()), 180);
@@ -250,37 +243,6 @@ export function TopBar() {
           </ul>
         )}
       </form>
-      <div className="ml-auto flex items-center gap-1">
-        <IconButton
-          label={
-            offline
-              ? "Offline"
-              : syncing
-                ? "Syncing…"
-                : `Synced ${relativeTime(lastSync)}${outbox ? ` · ${outbox} pending` : ""}`
-          }
-          onClick={() => void syncNow()}
-        >
-          {syncing ? <RefreshCw className="size-4 animate-spin" /> : <CloudCheck className={cn("size-4", outbox && "text-amber-300")} />}
-        </IconButton>
-        <IconButton
-          label="Account"
-          onClick={(e) =>
-            openMenuAt(
-              e,
-              [
-                { label: me?.username ?? "Account", icon: <User className="size-4" />, disabled: true },
-                { label: "Settings", icon: <Settings className="size-4" />, onSelect: () => navigate("/settings") },
-                { separator: true },
-                { label: "Log out", icon: <LogOut className="size-4" />, onSelect: () => void useAuth.getState().logout() },
-              ],
-              me?.device.name,
-            )
-          }
-        >
-          <User className="size-4" />
-        </IconButton>
-      </div>
     </div>
   );
 }

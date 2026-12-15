@@ -10,7 +10,7 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical, History, ListPlus, Play, Sparkles, Trash2, X } from "lucide-react";
+import { History, Play, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import type { QueueEntry, TrackSummary } from "@/api/types";
 import { formatDuration, formatLongDuration } from "@/lib/format";
@@ -19,7 +19,7 @@ import { entryInfo, usePlayer } from "@/stores/player";
 import { useRadio } from "@/stores/radio";
 import { useUi, type MenuItem } from "@/stores/ui";
 import { Cover } from "@/components/ui/Misc";
-import { Button, IconButton } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/Button";
 import { NowPlayingEq } from "@/components/library/TrackList";
 import { ReasonList } from "@/components/library/Reasons";
 import { ArtistLinks } from "@/components/library/ArtistLinks";
@@ -67,19 +67,12 @@ function QueueRow({
       onContextMenu={onMenu}
     >
       <div
-        className="flex items-center gap-2 px-1.5 py-1.5 select-none"
+        className="flex items-center gap-2 px-1.5 py-1.5 select-none active:cursor-grabbing"
+        {...attributes}
+        {...listeners}
         onDoubleClick={(e) => !current && !fromInteractive(e) && jump()}
         onClick={(e) => !current && isCoarsePointer() && !fromInteractive(e) && jump()}
       >
-        <button
-          type="button"
-          aria-label={`Reorder ${info.title}`}
-          className="cursor-grab touch-none text-white/30 hover:text-white active:cursor-grabbing"
-          {...attributes}
-          {...listeners}
-        >
-          <GripVertical className="size-4" />
-        </button>
         <div className="relative shrink-0">
           <Cover hash={info.cover} url={info.coverUrl} alt={info.album ?? info.title} size={64} className="size-9" rounded="rounded" />
           {!current && (
@@ -148,7 +141,8 @@ export function QueuePanel({ embedded = false }: { embedded?: boolean } = {}) {
   const close = () => useUi.getState().setQueueOpen(false);
   const [showHistory, setShowHistory] = useState(false);
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    // The whole row drags: a short move with a mouse, a press and hold on touch (so lists still scroll).
+    useSensor(PointerSensor, { activationConstraint: isCoarsePointer() ? { delay: 250, tolerance: 6 } : { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
@@ -171,12 +165,6 @@ export function QueuePanel({ embedded = false }: { embedded?: boolean } = {}) {
   };
 
   // Same dialog as "Add to playlist…": pick an existing playlist or create a new one.
-  const saveAsPlaylist = () => {
-    const lib = queue.items.map((e) => (e.track_id ? tracks[e.track_id] : undefined)).filter((t): t is TrackSummary => !!t);
-    const remote = queue.items.map((e) => e.remote).filter((r): r is NonNullable<typeof r> => !!r);
-    if (lib.length + remote.length === 0) return;
-    useUi.getState().openAddToPlaylist({ tracks: lib, remote });
-  };
 
   const clearUpcoming = () => {
     const before = usePlayer.getState().queue;
@@ -201,9 +189,6 @@ export function QueuePanel({ embedded = false }: { embedded?: boolean } = {}) {
         {embedded ? <span className="flex-1" /> : <h2 className="flex-1 font-semibold">Queue</h2>}
         <IconButton size="sm" label={showHistory ? "Hide previously played" : "Show previously played"} aria-pressed={showHistory} active={showHistory} onClick={() => setShowHistory(!showHistory)}>
           <History className="size-4" />
-        </IconButton>
-        <IconButton size="sm" label="Save queue as playlist" disabled={queue.items.length === 0} onClick={saveAsPlaylist}>
-          <ListPlus className="size-4" />
         </IconButton>
         {!embedded && (
           <IconButton size="sm" label="Close queue" onClick={close}>
@@ -254,14 +239,9 @@ export function QueuePanel({ embedded = false }: { embedded?: boolean } = {}) {
                     <h3 className="flex-1 text-xs font-semibold tracking-wide text-muted uppercase">
                       Up next · {rest.length} · {formatLongDuration(remainingMs)}
                     </h3>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      icon={<Trash2 className="size-3.5" />}
-                      onClick={clearUpcoming}
-                    >
-                      Clear
-                    </Button>
+                    <IconButton size="sm" label="Clear up next" onClick={clearUpcoming}>
+                      <Trash2 className="size-3.5" />
+                    </IconButton>
                   </div>
                   <ul>
                     {rest.map((e) => {
