@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Jammie note (web/public/favicon.svg), centred in the adaptive icon's safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:translateX="17.6" android:translateY="17.6" android:scaleX="1.15" android:scaleY="1.15">
+        <path android:pathData="M40,14v24.5a8,8 0,1 1,-4 -6.93V20l-12,3v19.5a8,8 0,1 1,-4 -6.93V19l20,-5z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="12"
+                    android:startY="14"
+                    android:endX="40"
+                    android:endY="50">
+                    <item android:offset="0" android:color="#FFA78BFA" />
+                    <item android:offset="1" android:color="#FFF472B6" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+</vector>
