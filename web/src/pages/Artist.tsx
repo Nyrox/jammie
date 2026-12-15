@@ -261,7 +261,7 @@ function Overview({ d }: { d: ArtistDetail }) {
           </CardGrid>
         </Section>
       )}
-      {d.albums.length === 0 && d.appears_on.length === 0 && <Empty title="No albums in your library">Check the Discography tab for releases you can get.</Empty>}
+      {d.albums.length === 0 && d.appears_on.length === 0 && <Empty title="No albums in your library" />}
     </>
   );
 }

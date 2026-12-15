@@ -80,7 +80,7 @@ export function ReviewPage() {
       />
       {q.isPending && <Loading />}
       {q.isError && <ErrorState error={q.error} retry={() => void q.refetch()} />}
-      {q.data?.length === 0 && <Empty icon={<CheckCircle2 className="size-10 text-emerald-400" />} title="All caught up">Every album is matched, manually edited or dismissed.</Empty>}
+      {q.data?.length === 0 && <Empty icon={<CheckCircle2 className="size-10 text-emerald-400" />} title="All caught up" />}
       <ul className="space-y-2">
         {q.data?.map((r) => (
           <li key={r.album.id} className="flex items-center gap-4 rounded-xl border border-line bg-surface p-3">

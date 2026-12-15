@@ -32,7 +32,7 @@ export function HistoryPage() {
     return () => io.disconnect();
   }, [loadMore]);
 
-  if (offline) return <Empty icon={<HistoryIcon className="size-10" />} title="History needs a connection">Plays made offline are kept and reported when you're back.</Empty>;
+  if (offline) return <Empty icon={<HistoryIcon className="size-10" />} title="History needs a connection" />;
   if (list.query.isPending) return <Loading />;
   if (list.query.isError) return <ErrorState error={list.query.error} retry={() => void list.query.refetch()} />;
 

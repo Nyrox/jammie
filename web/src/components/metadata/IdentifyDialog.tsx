@@ -63,7 +63,7 @@ export function IdentifyDialog({ album, open, onClose }: { album: AlbumSummary; 
       </form>
       {search.isPending && <Loading label="Searching MusicBrainz…" />}
       {search.isError && <ErrorState error={search.error} retry={() => search.mutate({})} />}
-      {res && res.candidates.length === 0 && <Empty title="No candidates">Try different search terms or paste a release URL.</Empty>}
+      {res && res.candidates.length === 0 && <Empty title="No candidates" />}
       {res && (
         <ul className="max-h-[60vh] space-y-2 overflow-y-auto pr-1">
           {res.candidates.map((c) => (

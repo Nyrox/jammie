@@ -74,10 +74,7 @@ function OnlineHome() {
               </LinkButton>
               <LinkButton to="/search?tab=remote">Find music online</LinkButton>
             </div>
-          }
-        >
-          Upload files, import a server folder or your Jellyfin library, or download from YouTube, SoundCloud and Bandcamp.
-        </Empty>
+          } />
       )}
 
       {h.mixes.length > 0 && (
@@ -154,7 +151,7 @@ function OfflineHome() {
       {!albums ? (
         <Loading />
       ) : albums.length === 0 ? (
-        <Empty title="Nothing downloaded yet">Pin albums, artists or playlists for offline listening while you're online.</Empty>
+        <Empty title="Nothing downloaded yet" />
       ) : (
         <CardGrid>
           {albums.map((a) => (

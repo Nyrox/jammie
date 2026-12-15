@@ -145,7 +145,7 @@ export function DiscographySourcesDialog({
           {selected ? (
             <SourcePreview key={keyOf(selected)} src={selected} entry={entry} onDone={onClose} />
           ) : (
-            !search.isPending && <Empty title="No sources found">Try searching online for this release.</Empty>
+            !search.isPending && <Empty title="No sources found" />
           )}
         </div>
       </div>

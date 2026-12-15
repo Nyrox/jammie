@@ -38,9 +38,7 @@ export function TagsPage() {
       {q.isPending && <Loading />}
       {q.isError && <ErrorState error={q.error} retry={() => void q.refetch()} />}
       {q.data?.length === 0 && (
-        <Empty icon={<TagsIcon className="size-10" />} title="No tags yet">
-          Tag music from any context menu (“Edit tags…”), or create one here.
-        </Empty>
+        <Empty icon={<TagsIcon className="size-10" />} title="No tags yet" />
       )}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
         {q.data?.map((t) => (

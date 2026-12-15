@@ -45,7 +45,7 @@ export function TrackPage() {
   const { id = "" } = useParams();
   const offline = useOffline();
   const q = useQuery({ queryKey: qk.track(id), queryFn: () => api.tracks.get(id), enabled: !offline });
-  if (offline) return <Empty title="Track details need a connection">Go back online to see sources and metadata.</Empty>;
+  if (offline) return <Empty title="Track details need a connection" />;
   if (q.isPending) return <Loading />;
   if (q.isError) return <ErrorState error={q.error} retry={() => void q.refetch()} />;
   return <TrackView d={q.data} />;

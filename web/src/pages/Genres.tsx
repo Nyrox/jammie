@@ -74,7 +74,7 @@ export function GenresPage() {
       </PageHeader>
       {q.isPending && <Loading />}
       {q.isError && <ErrorState error={q.error} retry={() => void q.refetch()} />}
-      {q.data?.length === 0 && <Empty icon={<Shapes className="size-10" />} title="No genres yet">Genres come from MusicBrainz, RateYourMusic, Last.fm and your tags once music is identified.</Empty>}
+      {q.data?.length === 0 && <Empty icon={<Shapes className="size-10" />} title="No genres yet" />}
       {flat ? (
         <div className="flex flex-wrap gap-2">
           {flat.map((g) => (

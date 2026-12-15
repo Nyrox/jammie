@@ -60,9 +60,7 @@ export function PlaylistsPage() {
       {!offline && q.isPending && <Loading />}
       {!offline && q.isError && <ErrorState error={q.error} retry={() => void q.refetch()} />}
       {list.length === 0 && !q.isPending && (
-        <Empty icon={<ListMusic className="size-10" />} title="No playlists yet">
-          Create one, save your queue as a playlist, make a smart playlist from a filter, or import from Spotify, YouTube, SoundCloud or Bandcamp.
-        </Empty>
+        <Empty icon={<ListMusic className="size-10" />} title="No playlists yet" />
       )}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-x-4 gap-y-6">
         {shown.map((p) => (

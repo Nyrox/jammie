@@ -116,9 +116,7 @@ export function DownloadsPage() {
 
       <Section title="Pinned">
         {pins.length === 0 ? (
-          <Empty icon={<HardDrive className="size-10" />} title="Nothing pinned">
-            Use “Download for offline” on an album, artist, playlist or track.
-          </Empty>
+          <Empty icon={<HardDrive className="size-10" />} title="Nothing pinned" />
         ) : (
           <ul className="space-y-1">
             {(labels ?? []).map(({ p, label, sub, cover, to }) => (
