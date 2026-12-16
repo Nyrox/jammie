@@ -1,5 +1,4 @@
 import { create } from "zustand";
-import { isNative } from "@/lib/native";
 import { persist, createJSONStorage } from "zustand/middleware";
 import type { PlayContext, PlaybackState, QueueEntry, RemoteTrack, TrackSummary } from "@/api/types";
 import { uid } from "@/lib/ids";
@@ -114,8 +113,7 @@ export const usePlayer = create<PlayerStore>()(
       normalize: true,
       endlessOnline: 0.3,
       crossfadeSec: 0,
-      // In the Android app YouTube's player stops when the screen is off: stream through the server.
-      youtubeEmbed: !isNative,
+      youtubeEmbed: true,
       seek: null,
       restartNonce: 0,
       endlessWait: null,
