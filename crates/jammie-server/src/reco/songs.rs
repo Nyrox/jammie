@@ -22,6 +22,16 @@ pub(crate) struct SimilarSong {
     pub why: String,
 }
 
+/// The title to look a song up by: without "(feat. …)", " feat. …", " ft. …" or "(with …)",
+/// which other services leave out (Bandcamp writes "Song feat. X" into the title).
+pub(crate) fn lookup_title(title: &str) -> String {
+    static FEAT: once_cell::sync::Lazy<regex::Regex> =
+        once_cell::sync::Lazy::new(|| regex::Regex::new(r"(?i)\s*[(\[]?\s*\b(feat\.?|ft\.?|featuring|with)\s+[^)\]]*[)\]]?\s*$").expect("regex"));
+    let t = text::clean_title(title);
+    let stripped = FEAT.replace(&t, "").trim().to_string();
+    if stripped.is_empty() { t } else { stripped }
+}
+
 fn song_key(artist: &str, title: &str) -> String {
     format!("{}|{}", text::compact_artist_key(artist), text::match_key(&text::clean_title(title)))
 }
@@ -34,8 +44,9 @@ pub(crate) async fn similar_songs(s: &AppState, songs: &[SongRef]) -> Vec<Simila
     let jobs = seeds.iter().map(|seed| {
         let integ = integ.clone();
         async move {
+            let title = lookup_title(&seed.title);
             if let Some(lfm) = integ.meta.lastfm.as_ref()
-                && let Ok(list) = lfm.similar_tracks(&seed.artist, &seed.title, 50).await
+                && let Ok(list) = lfm.similar_tracks(&seed.artist, &title, 50).await
                 && !list.is_empty()
             {
                 return list
@@ -45,7 +56,7 @@ pub(crate) async fn similar_songs(s: &AppState, songs: &[SongRef]) -> Vec<Simila
                         artist: t.artist,
                         duration_ms: t.duration_ms,
                         score: t.score.clamp(0.0, 1.0),
-                        why: format!("Similar to {} (Last.fm)", seed.title),
+                        why: format!("Similar to {title} (Last.fm)"),
                     })
                     .collect::<Vec<_>>();
             }
@@ -59,7 +70,7 @@ pub(crate) async fn similar_songs(s: &AppState, songs: &[SongRef]) -> Vec<Simila
                     artist: if t.artist.name.is_empty() { seed.artist.clone() } else { t.artist.name },
                     duration_ms: (t.duration > 0).then_some(t.duration * 1000),
                     score: 0.8 - 0.5 * i as f32 / n,
-                    why: format!("Like {} (Deezer {} radio)", seed.title, seed.artist),
+                    why: format!("Like {title} (Deezer {} radio)", seed.artist),
                 })
                 .collect()
         }
@@ -142,5 +153,30 @@ pub(crate) async fn resolve(s: &AppState, songs: &[SimilarSong], want: usize, fe
     let mut out: Vec<RadioTrack> =
         join_all(jobs.map(|j| tokio::time::timeout(super::discover::LOOKUP_TIMEOUT, j))).await.into_iter().flatten().flatten().collect();
     out.truncate(want);
+    out
+}
+
+/// Artists similar to these (Last.fm, else Deezer), most similar first: (name, score, why).
+pub(crate) async fn similar_artists_of(s: &AppState, artists: &[String]) -> Vec<(String, f32, String)> {
+    let integ = s.integrations.get(&s.settings);
+    let jobs = artists.iter().take(3).map(|a| {
+        let integ = integ.clone();
+        let a = a.clone();
+        async move {
+            if let Some(lfm) = integ.meta.lastfm.as_ref()
+                && let Ok(list) = lfm.similar_artists(&a, None, 20).await
+                && !list.is_empty()
+            {
+                return list.into_iter().map(|x| (x.name, x.score, format!("Similar to {a} (Last.fm)"))).collect::<Vec<_>>();
+            }
+            let list = integ.meta.deezer.related_artists(&a).await.unwrap_or_default();
+            let n = list.len().max(1) as f32;
+            list.into_iter().enumerate().map(|(i, x)| (x.name, 1.0 - 0.6 * i as f32 / n, format!("Similar to {a} (Deezer)"))).collect()
+        }
+    });
+    let mut out: Vec<(String, f32, String)> = join_all(jobs.map(|j| tokio::time::timeout(Duration::from_secs(10), j))).await.into_iter().flatten().flatten().collect();
+    out.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let mut seen = HashSet::new();
+    out.retain(|x| seen.insert(text::compact_artist_key(&x.0)));
     out
 }

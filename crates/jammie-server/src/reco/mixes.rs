@@ -100,7 +100,7 @@ fn request(seeds: Vec<Seed>, preset: RadioPreset, seed: i64) -> RadioRequest {
 }
 
 /// Top artists by plays in the window (falls back to all-time and then library size).
-fn top_artists(c: &Connection, since: i64, limit: usize) -> Result<Vec<String>> {
+pub(crate) fn top_artists(c: &Connection, since: i64, limit: usize) -> Result<Vec<String>> {
     let mut st = c.prepare(
         "SELECT ta.artist_id FROM plays p JOIN track_artists ta ON ta.track_id = p.track_id AND ta.role = 'main'
          WHERE p.started_at >= ?1 GROUP BY ta.artist_id ORDER BY SUM(p.completed) + 0.3 * COUNT(*) DESC LIMIT ?2",

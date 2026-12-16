@@ -183,14 +183,36 @@ pub async fn generate(s: &AppState, req: RadioRequest) -> Res<RadioResponse> {
             })
             .await?
     };
-    let r = req.clone();
+    // Nothing to seed the library side with (an online song nobody knows similar songs for):
+    // the library side follows what you've been listening to.
+    let mut r = req.clone();
+    if req.seeds.is_empty() && owned.is_empty() && !years {
+        let since = jammie_core::time::now_ms() - 60 * jammie_core::time::DAY;
+        let top = s.db.read(move |c| mixes::top_artists(c, since, 5)).await.unwrap_or_default();
+        r.seeds = top.into_iter().map(|id| Seed { kind: SeedKind::Artist, id }).collect();
+    }
     let local = s.db.read(move |c| radio::local_with(c, &r, &owned)).await?;
     let mut tracks = local.tracks;
     let mut filtered = local.filtered;
     // Artists you've heard on Last.fm aren't new to you.
     let heard = songs::heard_on_lastfm(s).await;
-    let remote_artists: Vec<(String, f32, String)> =
+    let mut remote_artists: Vec<(String, f32, String)> =
         local.remote_artists.iter().filter(|a| !heard.contains(&text::compact_artist_key(&a.0))).cloned().collect();
+    // Built from songs alone and few similar songs found: go by their artists instead (their
+    // other songs, and similar artists' songs).
+    let mut anchor_artists = local.anchor_artists.clone();
+    if req.seeds.is_empty() && !song_refs.is_empty() && missing_similar.len() < 10 {
+        let artists: Vec<String> = song_refs.iter().map(|x| x.artist.clone()).collect();
+        for a in &artists {
+            if !anchor_artists.iter().any(|(n, _)| text::same_artist(n, a)) {
+                anchor_artists.insert(0, (a.clone(), 1.0));
+            }
+        }
+        let mut similar = songs::similar_artists_of(s, &artists).await;
+        similar.retain(|a| !heard.contains(&text::compact_artist_key(&a.0)));
+        similar.extend(remote_artists);
+        remote_artists = similar;
+    }
 
     // Music you don't have: the seeds' artists' songs you're missing and songs by similar
     // artists new to you, about half each, spread through the radio.
@@ -209,12 +231,12 @@ pub async fn generate(s: &AppState, req: RadioRequest) -> Res<RadioResponse> {
         // by the radio's artists you're missing, songs by similar artists new to you.
         let has_similar = !missing_similar.is_empty();
         let has_chart = !local.seed_genres.is_empty();
-        let has_missing = !local.anchor_artists.is_empty();
+        let has_missing = !anchor_artists.is_empty();
         let has_new = !remote_artists.is_empty();
         let streams = [has_similar, has_chart, has_missing, has_new].iter().filter(|x| **x).count().max(1);
         let each = want.div_ceil(streams);
         let w = &local.weights;
-        let per_artist = each.div_ceil(local.anchor_artists.len().max(1)).clamp(1, 3);
+        let per_artist = each.div_ceil(anchor_artists.len().max(1)).clamp(1, 3);
         let found = tokio::time::timeout(Duration::from_secs(40), async {
             futures::join!(
                 async { if has_similar { songs::resolve(s, &missing_similar, each + 1, "similar_artist", w.similar_artist.max(0.5)).await } else { vec![] } },
@@ -234,7 +256,7 @@ pub async fn generate(s: &AppState, req: RadioRequest) -> Res<RadioResponse> {
                     let chart: Vec<songs::SimilarSong> = chart.into_iter().enumerate().filter(|(i, _)| !have.get(*i).copied().unwrap_or(false)).map(|(_, t)| t).collect();
                     songs::resolve(s, &chart, each, "genre", w.genre.max(0.5)).await
                 },
-                async { if has_missing { discover::popular_missing(s, &local.anchor_artists, per_artist, discover::LOOKUP_TIMEOUT).await } else { vec![] } },
+                async { if has_missing { discover::popular_missing(s, &anchor_artists, per_artist, discover::LOOKUP_TIMEOUT).await } else { vec![] } },
                 async { if has_new { remote_suggestions(s, &remote_artists, each, w, local.random_seed, discover::LOOKUP_TIMEOUT).await } else { vec![] } },
             )
         })
