@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useBackClose } from "@/lib/backStack";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -26,6 +27,7 @@ export function Dialog({ open, onClose, title, description, children, footer, si
   const downOnBackdrop = useRef(false);
   const titleId = useId();
   const descriptionId = useId();
+  useBackClose(open, onClose);
 
   useEffect(() => {
     if (!open) return;

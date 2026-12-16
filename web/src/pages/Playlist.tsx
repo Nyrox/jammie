@@ -391,7 +391,7 @@ function SortableRow({
       data-row={index}
       style={{ transform: CSS.Transform.toString(s.transform), transition: s.transition }}
       className={cn(
-        "group flex h-[52px] cursor-default items-center gap-3 rounded-md px-2 text-sm select-none",
+        "group flex h-[60px] cursor-default items-center gap-3 rounded-md px-1 text-[15px] select-none active:bg-white/8 sm:h-[52px] sm:px-2 sm:text-sm",
         selected ? "bg-white/12" : "hover:bg-white/6",
         s.isDragging && "relative z-10 bg-surface-3 shadow-xl",
         off && "opacity-50",
@@ -416,7 +416,7 @@ function SortableRow({
           </>
         )}
       </span>
-      <Cover hash={t?.cover} url={r?.artwork_url} alt="" seed={t?.album_id ?? r?.id} size={64} className="size-10 shrink-0" rounded="rounded" />
+      <Cover hash={t?.cover} url={r?.artwork_url} alt="" seed={t?.album_id ?? r?.id} size={128} className="size-11 shrink-0 sm:size-10" rounded="rounded" />
       <div className="min-w-0 flex-[2]">
         <div className="flex">
           {t ? (
@@ -542,7 +542,7 @@ function PlaylistSuggestions({ d, items }: { d: PlaylistDetail; items: PlaylistI
             const title = lib?.title ?? rem?.title ?? "";
             const play = () => (lib ? usePlayer.getState().playTracks([lib], 0, null) : rem && usePlayer.getState().playRemote([rem], 0, null));
             return (
-              <li key={lib?.id ?? `${rem?.provider}:${rem?.id}`} className="group flex items-center gap-3 rounded-md px-2 py-1.5 hover:bg-white/5" onDoubleClick={play}>
+              <li key={lib?.id ?? `${rem?.provider}:${rem?.id}`} className="group flex items-center gap-3 rounded-md px-2 py-1.5 hover:bg-white/5" onDoubleClick={play} onClick={(e) => isCoarsePointer() && !fromInteractive(e) && play()}>
                 <div className="relative shrink-0">
                   <Cover hash={lib?.cover} url={rem?.artwork_url} alt={title} size={64} className="size-10" rounded="rounded" />
                   <button

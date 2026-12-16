@@ -38,7 +38,9 @@ export interface TrackListProps {
   emptyText?: string;
 }
 
-const ROW = 52;
+/** Row height (fixed, for the virtual list): a bit taller on phones, where rows are tapped. */
+const PHONE = typeof window !== "undefined" && window.matchMedia("(max-width: 639px)").matches;
+const ROW = PHONE ? 60 : 52;
 
 export function useIsCurrent() {
   const cur = usePlayer((s) => Q.current(s.queue)?.track_id ?? null);
@@ -246,8 +248,9 @@ const TrackRow = memo(function TrackRow({
         if (!fromInteractive(e)) onDouble(i);
       }}
       onContextMenu={(e) => onMenu(e, i)}
+      style={{ height: ROW }}
       className={cn(
-        "group flex h-[52px] cursor-default items-center gap-3 rounded-md px-2 text-[15px] select-none sm:text-sm",
+        "group flex cursor-default items-center gap-3 rounded-md px-1 text-[15px] select-none active:bg-white/8 sm:px-2 sm:text-sm",
         selected ? "bg-white/12" : "hover:bg-white/6",
         t.quality.tier === "none" && "opacity-50",
       )}
@@ -273,7 +276,7 @@ const TrackRow = memo(function TrackRow({
           </>
         )}
       </div>
-      {showCover && <Cover hash={t.cover} alt={t.album_title} seed={t.album_id} size={64} className="size-9 shrink-0" rounded="rounded" />}
+      {showCover && <Cover hash={t.cover} alt={t.album_title} seed={t.album_id} size={128} className="size-11 shrink-0 sm:size-9" rounded="rounded" />}
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <SongTitleLink id={t.id} title={t.title} className={cn("font-medium", current && "text-accent")} />
@@ -285,7 +288,7 @@ const TrackRow = memo(function TrackRow({
           {downloaded && <CloudDownload className="size-3.5 shrink-0 text-emerald-400" aria-label="Downloaded" />}
         </div>
         {showArtist && (
-          <div className="truncate text-xs text-muted">
+          <div className="truncate text-[13px] text-muted sm:text-xs">
             <ArtistLinks artists={t.artists} fallback={t.artist_credit} />
           </div>
         )}
@@ -313,7 +316,7 @@ const TrackRow = memo(function TrackRow({
           onMenu(e, i);
         }}
         className={cn(
-          "shrink-0 rounded p-1 text-muted opacity-0 group-hover:opacity-100 hover:bg-white/10 hover:text-white focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100",
+          "shrink-0 rounded p-2 text-muted opacity-0 group-hover:opacity-100 hover:bg-white/10 hover:text-white focus-visible:opacity-100 sm:p-1 [@media(pointer:coarse)]:opacity-100",
           selected && "opacity-100",
         )}
       >

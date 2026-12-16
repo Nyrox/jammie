@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useBackClose } from "@/lib/backStack";
 import { createPortal } from "react-dom";
 import { Check } from "lucide-react";
 import { useUi, type MenuItem } from "@/stores/ui";
@@ -13,6 +14,7 @@ export function ContextMenuRoot() {
   const [active, setActive] = useState(-1);
   const opener = useRef<HTMLElement | null>(null);
 
+  useBackClose(!!menu, close);
   const items = menu?.items ?? [];
   // Phones: a sheet from the bottom of the screen (full width, big rows) instead of a popup.
   const sheet = !!menu && window.matchMedia("(max-width: 767px)").matches;

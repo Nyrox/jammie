@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useBackClose } from "@/lib/backStack";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRightLeft, Laptop, MonitorSpeaker, Pause, Play, Smartphone, SkipForward, X } from "lucide-react";
 import { toast } from "sonner";
@@ -97,6 +98,7 @@ function SessionCard({ s }: { s: SessionInfo }) {
 
 export function DevicesPanel() {
   const open = useUi((s) => s.devicesOpen);
+  useBackClose(open, () => useUi.getState().setDevicesOpen(false));
   const myId = useAuth((s) => s.me?.device.id);
   const sessions = useSessions((s) => s.sessions);
   const { data } = useQuery({ queryKey: qk.sessions, queryFn: api.sessions.list, enabled: open, refetchInterval: open ? 15_000 : false });

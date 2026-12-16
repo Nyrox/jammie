@@ -1,4 +1,6 @@
 import { useEffect, useRef } from "react";
+import { useMediaQuery } from "@/components/ui/hooks";
+import { useBackClose } from "@/lib/backStack";
 import { Outlet, useLocation } from "react-router";
 import { X } from "lucide-react";
 import { useUi } from "@/stores/ui";
@@ -20,6 +22,9 @@ export function AppShell() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const queueOpen = useUi((s) => s.queueOpen);
   const mobileNav = useUi((s) => s.mobileNavOpen);
+  const coversScreen = useMediaQuery("(max-width: 1023px)");
+  useBackClose(queueOpen && coversScreen, () => useUi.getState().setQueueOpen(false));
+  useBackClose(mobileNav, () => useUi.getState().setMobileNav(false));
   const location = useLocation();
 
   // Scroll to top on navigation (keep position for back/forward is handled by browser history otherwise).
@@ -56,7 +61,7 @@ export function AppShell() {
           )}
           <main ref={scrollRef} id="main" className="relative min-w-0 flex-1 overflow-y-auto" tabIndex={-1}>
             <TopBar />
-            <div className="mx-auto w-full max-w-[1800px] px-4 pt-4 pb-12 md:px-8">
+            <div className="mx-auto w-full max-w-[1800px] px-3 pt-4 pb-12 sm:px-4 md:px-8">
               <Outlet />
             </div>
           </main>

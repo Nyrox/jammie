@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useBackClose } from "@/lib/backStack";
 import { isNative, serverOrigin } from "@/lib/native";
 import { ServerSetup } from "@/pages/ServerSetup";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -165,6 +166,7 @@ function QualitySelect({ value, onChange, label }: { value: StreamQuality; onCha
 /** Android app: which server it uses. */
 function ServerSection() {
   const [changing, setChanging] = useState(false);
+  useBackClose(changing, () => setChanging(false));
   if (changing) return <div className="fixed inset-0 z-50 bg-bg"><ServerSetup onCancel={() => setChanging(false)} /></div>;
   return (
     <Card id="server" title="Server">

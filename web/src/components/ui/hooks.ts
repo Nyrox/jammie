@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 
 /**
  * Close a popover when the user clicks/taps outside it or presses Escape.
@@ -45,4 +45,17 @@ export function fromInteractive(e: React.MouseEvent): boolean {
   const t = e.target as Element | null;
   const hit = t?.closest?.('button:not([data-row-passthrough]), a:not([data-row-passthrough]), input, select, textarea, label, [role="button"], [role="slider"]');
   return !!hit && hit !== e.currentTarget && (e.currentTarget as Element).contains(hit);
+}
+
+/** Whether a CSS media query matches, updated when it changes. */
+export function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(() => typeof window !== "undefined" && window.matchMedia(query).matches);
+  useEffect(() => {
+    const m = window.matchMedia(query);
+    const on = () => setMatches(m.matches);
+    on();
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, [query]);
+  return matches;
 }

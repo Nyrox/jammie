@@ -121,9 +121,10 @@ export function RemoteTrackRow({
   };
   return (
     <div
-      className={cn("group flex h-[52px] items-center gap-3 rounded-md px-2 text-sm select-none hover:bg-white/6", !t.streamable && "cursor-default")}
+      className={cn("group flex h-[60px] items-center gap-3 rounded-md px-1 text-[15px] select-none hover:bg-white/6 active:bg-white/8 sm:h-[52px] sm:px-2 sm:text-sm", !t.streamable && "cursor-default")}
       onContextMenu={(e) => menus.remote(e, [t], download, undefined, recommended ? notInterestedSongItems(t.artist, t.title) : undefined)}
       onDoubleClick={(e) => t.streamable && !fromInteractive(e) && play()}
+      data-touch-row
       onClick={(e) => t.streamable && isCoarsePointer() && !fromInteractive(e) && play()}
     >
       {index !== undefined && !showCover && (
@@ -138,7 +139,7 @@ export function RemoteTrackRow({
       )}
       {showCover && (
         <div className="relative shrink-0">
-          <Cover url={t.artwork_url} alt={t.title} seed={t.id} size={64} className="size-10" rounded="rounded" />
+          <Cover url={t.artwork_url} alt={t.title} seed={t.id} size={128} className="size-11 sm:size-10" rounded="rounded" />
           <button
             type="button"
             aria-label={`Play ${t.title}`}

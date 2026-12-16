@@ -38,6 +38,8 @@ body,
 
 body {
   margin: 0;
+  /* No grey flash on tap (Android): rows and buttons show their own pressed state. */
+  -webkit-tap-highlight-color: transparent;
   background: var(--color-bg);
   color: #ecebf3;
   font-family: var(--font-sans);
@@ -132,6 +134,13 @@ input[type="range"].jm-range::-moz-range-thumb {
   border: 0;
   border-radius: 999px;
   background: #fff;
+}
+
+@media (pointer: coarse) {
+  [role="row"] a,
+  [data-touch-row] a {
+    pointer-events: none;
+  }
 }
 
 @keyframes sheet-up {

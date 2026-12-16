@@ -14,6 +14,7 @@ import { LoginPage, SetupPage } from "@/pages/Auth";
 import { ServerSetup } from "@/pages/ServerSetup";
 import { isNative, serverOrigin } from "@/lib/native";
 import { initBackButton } from "@/lib/backButton";
+import { useBackClose } from "@/lib/backStack";
 import { HomePage } from "@/pages/Home";
 import { ArtistsPage } from "@/pages/Artists";
 import { AlbumsPage } from "@/pages/Albums";
@@ -119,6 +120,7 @@ function AuthedApp() {
 
 function Unreachable() {
   const [change, setChange] = useState(false);
+  useBackClose(change, () => setChange(false));
   if (change) return <ServerSetup onCancel={() => setChange(false)} />;
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">

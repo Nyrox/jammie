@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useBackClose } from "@/lib/backStack";
 import { Link, useLocation } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ListMusic, MonitorSpeaker, MoreHorizontal, Radio as RadioIcon } from "lucide-react";
@@ -27,6 +28,7 @@ import { LyricsView } from "./Lyrics";
 
 export function NowPlaying() {
   const open = useUi((s) => s.nowPlayingOpen);
+  useBackClose(open, () => useUi.getState().setNowPlaying(false));
   const entry = usePlayer((s) => Q.current(s.queue));
   const tracks = usePlayer((s) => s.tracks);
   const info = entryInfo(entry, tracks);
