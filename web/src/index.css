@@ -139,7 +139,7 @@ input[type="range"].jm-range::-moz-range-thumb {
 /* Phones: only errors pop up (confirmations and progress are in Activity); toasts covered
    the player and tabs. */
 @media (max-width: 767px) {
-  [data-sonner-toast]:not([data-type="error"]) {
+  [data-sonner-toast]:not([data-type="error"]):not(.jm-keep) {
     display: none !important;
   }
 }

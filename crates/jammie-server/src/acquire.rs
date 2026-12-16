@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use jammie_api::*;
 use jammie_core::{Error, Result};
-use jammie_sources::matcher::{AlbumQuery, CONFIDENT, resolve_album};
+use jammie_sources::matcher::{AlbumQuery, CONFIDENT, TrackQuery, resolve_album, resolve_track};
 use jammie_sources::{DownloadOptions, DownloadProgress, DownloadedItem, UrlKind, YtInfo};
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -333,7 +333,16 @@ async fn run_item(ctx: &JobCtx, req: &AcquireRequest, mut album: AlbumContext, e
 
     let tmp = TempDir(s.cache.temp_dir()?);
     ctx.progress(0.02, "Starting download").await;
-    let items = download(ctx, req.provider, req.kind, &req.id, &tmp.0).await?;
+    let (items, provider) = match download(ctx, req.provider, req.kind, &req.id, &tmp.0).await {
+        Ok(items) => (items, req.provider),
+        Err(Error::Cancelled) => return Err(Error::Cancelled),
+        // A track that can't be had from here (DRM, a bot check, removed): the same song elsewhere.
+        Err(e) if req.kind == AcquireKind::Track => match download_elsewhere(ctx, req, &tmp.0).await {
+            Some(found) => found,
+            None => return Err(e),
+        },
+        Err(e) => return Err(e),
+    };
 
     // Remember where it came from (a Spotify item downloaded from YouTube keeps its Spotify link).
     let mut links = extra_links;
@@ -345,7 +354,7 @@ async fn run_item(ctx: &JobCtx, req: &AcquireRequest, mut album: AlbumContext, e
     if let Some(entity) = entity {
         links.push(ExternalRef { entity: entity.into(), provider: provider_str(req.provider).into(), external_id: req.id.clone(), url: None, name: None });
     }
-    let res = ingest_items(ctx, items, req.provider, req.kind, &album, &links).await?;
+    let res = ingest_items(ctx, items, provider, req.kind, &album, &links).await?;
     // Imported playlists list this download as a remote track: point them at the library copy.
     // Albums identified earlier list this download as missing: take it off.
     let tidy = s
@@ -359,6 +368,30 @@ async fn run_item(ctx: &JobCtx, req: &AcquireRequest, mut album: AlbumContext, e
     let what = label.unwrap_or_else(|| kind_str(req.kind).to_string());
     s.events.notify("info", format!("Downloaded {what}: {} new, {} already in the library", res.imported, res.duplicates));
     Ok(res)
+}
+
+/// The requested track on the other enabled providers (Bandcamp, SoundCloud, YouTube, in the
+/// user's priority), tried in turn: the first that downloads wins.
+async fn download_elsewhere(ctx: &JobCtx, req: &AcquireRequest, dest: &Path) -> Option<(Vec<DownloadedItem>, RemoteProvider)> {
+    let s = &ctx.state;
+    let sources = s.integrations.get(&s.settings).sources.clone();
+    let t = sources.track(req.provider, &req.id).await.ok()?;
+    let q = TrackQuery { title: t.title.clone(), artist: t.artist.clone(), album: t.album.clone(), duration_ms: t.duration_ms, isrc: t.isrc.clone() };
+    let providers: Vec<RemoteProvider> =
+        sources.priority().into_iter().filter(|p| *p != req.provider && *p != RemoteProvider::Spotify && sources.enabled().contains(p)).collect();
+    let found = resolve_track(&sources, &q, &providers, 3).await.ok()?;
+    for m in found.into_iter().filter(|m| m.score >= CONFIDENT && jammie_core::text::same_artist(&m.track.artist, &t.artist)) {
+        if ctx.cancel.is_cancelled() {
+            return None;
+        }
+        let from = m.track.provider;
+        ctx.progress(0.03, format!("Not available there: trying {}", crate::api::remote::provider_str(from))).await;
+        match download(ctx, from, AcquireKind::Track, &m.track.id, dest).await {
+            Ok(items) => return Some((items, from)),
+            Err(e) => tracing::info!(provider = ?from, error = %e, "fallback download failed"),
+        }
+    }
+    None
 }
 
 // ---------------------------------------------------------------------------------------------
