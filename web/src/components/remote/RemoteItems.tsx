@@ -116,7 +116,11 @@ export function RemoteTrackRow({
   const menus = useMenus();
   const download = () => void acquire(t.provider, "track", t.id, t.title, targetAlbumId);
   const play = () => {
-    if (list && index !== undefined) playRemote(list, "now", list.filter((x) => x.streamable).indexOf(t));
+    // The list holds one playable source per song, not necessarily the one shown here: find
+    // this song in it by any of its sources, and start the queue there.
+    const playable = list?.filter((x) => x.streamable) ?? [];
+    const start = playable.findIndex((x) => x === t || sources?.includes(x));
+    if (start >= 0) playRemote(playable, "now", start);
     else playRemote([t], "now");
   };
   return (
