@@ -694,12 +694,13 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn spotify_is_never_streamed_and_search_errors_are_per_provider() {
+    async fn spotify_is_never_streamed_and_its_search_errors_are_hidden() {
         let s = sources(SourcesConfig { disabled: vec![RemoteProvider::Soundcloud], ..Default::default() });
         assert!(matches!(s.resolve_stream(RemoteProvider::Spotify, "abc").await, Err(Error::Invalid(_))));
         let r = s.search_all("x", SearchKinds::ALL, &[RemoteProvider::Spotify, RemoteProvider::Soundcloud], 5).await;
         assert_eq!(r.results.len(), 2);
-        assert!(r.results[0].error.as_deref().is_some_and(|e| e.contains("not configured")), "{:?}", r.results[0].error);
+        // Spotify only adds metadata: its failures aren't shown.
+        assert!(r.results[0].error.is_none(), "{:?}", r.results[0].error);
         assert!(r.results[1].error.as_deref().is_some_and(|e| e.contains("disabled")), "{:?}", r.results[1].error);
     }
 

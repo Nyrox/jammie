@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Download, ExternalLink, Library, Play, Radio, Shuffle } from "lucide-react";
@@ -141,7 +141,7 @@ export function RemoteAlbumPage() {
         </LinkButton>
       </div>
       <div className="mb-8">
-        {rows.map((r) => {
+        {rows.map((r, i) => {
           // Badges: every source once, the one that plays highlighted.
           const shown = r.play ?? r.meta;
           const sources = r.sources.map((x) => (x.provider === shown.provider && x.id === shown.id ? shown : x));
@@ -149,7 +149,7 @@ export function RemoteAlbumPage() {
           <RemoteTrackRow
             key={`${r.meta.provider}:${r.meta.id}`}
             t={r.play ?? r.meta}
-            index={r.play ? playable.indexOf(r.play) : undefined}
+            index={i}
             list={playable}
             showCover={false}
             sources={sources}
@@ -257,12 +257,20 @@ function PlayButtons({ tracks, label }: { tracks: RemoteTrack[]; label: string }
 
 /** An artist's top tracks across providers, each song once (owned ones marked). */
 export function OnlineTopTracks({ m }: { m: MergedArtist }) {
+  const [all, setAll] = useState(false);
   if (m.tracks.length === 0) return null;
   return (
     <Section title="Top songs">
-      {m.tracks.slice(0, 10).map((g, i) => (
+      {m.tracks.slice(0, all ? undefined : 10).map((g, i) => (
         <RemoteTrackRow key={g.key} t={g.primary} index={i} list={m.playable} sources={g.all} />
       ))}
+      {m.tracks.length > 10 && (
+        <div className="mt-3">
+          <Button size="sm" variant="ghost" onClick={() => setAll(!all)}>
+            {all ? "Show less" : "Show more"}
+          </Button>
+        </div>
+      )}
     </Section>
   );
 }

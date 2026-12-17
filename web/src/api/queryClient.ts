@@ -68,8 +68,9 @@ export const qk = {
 
 const ENTITY_ROOTS: Record<string, string[]> = {
   artist: ["artists", "artist", "home", "search", "genre", "tag", "library-stats"],
-  album: ["albums", "album", "artist", "home", "search", "genre", "tag", "library-stats", "review", "duplicates"],
-  track: ["tracks", "track", "album", "artist", "home", "search", "playlist", "stats", "library-stats", "tag"],
+  // Online lists mark what the library has: refresh them too.
+  album: ["albums", "album", "artist", "home", "search", "genre", "tag", "library-stats", "review", "duplicates", "remote", "remote-search", "parse-url"],
+  track: ["tracks", "track", "album", "artist", "home", "search", "playlist", "stats", "library-stats", "tag", "remote", "remote-search", "parse-url", "rec-songs", "rec-missing"],
   playlist: ["playlists", "playlist", "search", "home"],
   tag: ["tags", "tag", "search"],
   genre: ["genres", "genre"],

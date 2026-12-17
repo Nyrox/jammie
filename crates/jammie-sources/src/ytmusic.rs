@@ -241,6 +241,19 @@ impl Provider for YouTubeMusic {
                 let v = self.browse(&channel, None).await?;
                 let page = parse::artist(&v, &channel)?;
                 let mut albums = page.albums;
+                let mut top_tracks = page.top_tracks;
+                if top_tracks.iter().any(|t| t.duration_ms.is_none())
+                    && let Some(bid) = &page.songs_browse
+                {
+                    match self.browse(bid, None).await.and_then(|v| parse::playlist(&v, bid.trim_start_matches("VL"))) {
+                        Ok((pl, _)) => {
+                            for t in top_tracks.iter_mut().filter(|t| t.duration_ms.is_none()) {
+                                t.duration_ms = pl.tracks.iter().find(|x| x.id == t.id).and_then(|x| x.duration_ms);
+                            }
+                        }
+                        Err(e) => tracing::debug!(error = %e, "youtube: no durations for top songs"),
+                    }
+                }
                 // Carousels only show a few items; follow "more" links for full discographies.
                 for (browse_id, params, default_type) in &page.more {
                     match self.browse(browse_id, params.as_deref()).await {
@@ -255,7 +268,7 @@ impl Provider for YouTubeMusic {
                         Err(e) => tracing::warn!(error = %e, "youtube: failed to load full discography"),
                     }
                 }
-                Ok(RemoteArtistDetail { artist: page.artist, albums, top_tracks: page.top_tracks })
+                Ok(RemoteArtistDetail { artist: page.artist, albums, top_tracks })
             })
             .await
     }
@@ -680,6 +693,8 @@ pub mod parse {
         pub top_tracks: Vec<RemoteTrack>,
         /// Full-discography browse endpoints: (browse id, params, default album type).
         pub more: Vec<(String, Option<String>, Option<AlbumType>)>,
+        /// The full "Songs" playlist: its rows carry durations, the artist page's don't.
+        pub songs_browse: Option<String>,
     }
 
     fn shelf_kind(title: &str) -> Option<Option<AlbumType>> {
@@ -716,6 +731,7 @@ pub mod parse {
         let mut albums = vec![];
         let mut top_tracks = vec![];
         let mut more = vec![];
+        let mut songs_browse = None;
         let sections = jpath(v, "contents.singleColumnBrowseResultsRenderer.tabs.0.tabRenderer.content.sectionListRenderer.contents")
             .and_then(Value::as_array)
             .cloned()
@@ -724,6 +740,8 @@ pub mod parse {
             if let Some(shelf) = s.get("musicShelfRenderer") {
                 let title = runs_text(shelf.get("title"));
                 if title.to_ascii_lowercase().contains("song") {
+                    songs_browse = jstr(shelf, "title.runs.0.navigationEndpoint.browseEndpoint.browseId")
+                        .or_else(|| jstr(shelf, "bottomEndpoint.browseEndpoint.browseId"));
                     for it in shelf.get("contents").and_then(Value::as_array).into_iter().flatten() {
                         if let Some(t) = it.get("musicResponsiveListItemRenderer").and_then(|i| list_item_track(i, None)) {
                             top_tracks.push(t);
@@ -743,7 +761,7 @@ pub mod parse {
         }
         let mut seen = std::collections::HashSet::new();
         albums.retain(|a: &RemoteAlbum| seen.insert(a.id.clone()));
-        Ok(ArtistPage { artist, albums, top_tracks, more })
+        Ok(ArtistPage { artist, albums, top_tracks, more, songs_browse })
     }
 
     /// Album tiles (`musicTwoRowItemRenderer`) anywhere under `v`.

@@ -115,6 +115,8 @@ export function RemoteTrackRow({
 }) {
   const menus = useMenus();
   const download = () => void acquire(t.provider, "track", t.id, t.title, targetAlbumId);
+  // Owned through any of its sources, not just the one shown.
+  const owned = t.library_track_id ?? sources?.find((s) => s.library_track_id)?.library_track_id ?? null;
   const play = () => {
     // The list holds one playable source per song, not necessarily the one shown here: find
     // this song in it by any of its sources, and start the queue there.
@@ -125,20 +127,18 @@ export function RemoteTrackRow({
   };
   return (
     <div
-      className={cn("group flex h-[60px] items-center gap-3 rounded-md px-1 text-[15px] select-none hover:bg-white/6 active:bg-white/8 sm:h-[52px] sm:px-2 sm:text-sm", !t.streamable && "cursor-default")}
-      onContextMenu={(e) => menus.remote(e, [t], download, undefined, recommended ? notInterestedSongItems(t.artist, t.title) : undefined)}
+      className={cn("group flex h-[60px] items-center gap-3 rounded-md px-1 text-[15px] select-none hover:bg-white/6 active:bg-white/8 sm:h-[52px] sm:px-2 sm:text-sm")}
+      onContextMenu={(e) => menus.remote(e, [owned ? { ...t, library_track_id: owned } : t], owned ? undefined : download, undefined, recommended ? notInterestedSongItems(t.artist, t.title) : undefined)}
       onDoubleClick={(e) => !fromInteractive(e) && play()}
       data-touch-row
       onClick={(e) => isCoarsePointer() && !fromInteractive(e) && play()}
     >
       {index !== undefined && !showCover && (
         <span className="hidden w-6 shrink-0 justify-end text-muted tabular-nums sm:flex">
-          <span className={cn(t.streamable && "group-hover:hidden")}>{t.track_number ?? index + 1}</span>
-          {t.streamable && (
-            <button type="button" aria-label={`Play ${t.title}`} onClick={play} className="hidden text-white group-hover:block hover:text-accent">
-              <Play className="size-4 fill-current" />
-            </button>
-          )}
+          <span className="group-hover:hidden">{t.track_number ?? index + 1}</span>
+          <button type="button" aria-label={`Play ${t.title}`} onClick={play} className="hidden text-white group-hover:block hover:text-accent">
+            <Play className="size-4 fill-current" />
+          </button>
         </span>
       )}
       {showCover && (
@@ -147,7 +147,6 @@ export function RemoteTrackRow({
           <button
             type="button"
             aria-label={`Play ${t.title}`}
-            disabled={!t.streamable}
             onClick={play}
             className="absolute inset-0 flex items-center justify-center rounded bg-black/50 opacity-0 group-hover:opacity-100 disabled:hidden"
           >
@@ -181,19 +180,25 @@ export function RemoteTrackRow({
       </div>
       {extra}
       <SourceBadges active={t} sources={sources} />
-      {t.library_track_id && (
-        <Link to={`/tracks/${t.library_track_id}`} title="In your library" aria-label="In your library" className="rounded text-emerald-400 hover:text-emerald-300">
+      <span className="hidden w-12 shrink-0 text-right text-xs text-muted tabular-nums sm:block">{formatDuration(t.duration_ms)}</span>
+      {owned ? (
+        <Link
+          to={`/tracks/${owned}`}
+          title="In your library"
+          aria-label="In your library"
+          className="flex size-8 shrink-0 items-center justify-center rounded text-emerald-400 hover:text-emerald-300 max-sm:hidden"
+        >
           <Check className="size-4" />
         </Link>
+      ) : (
+        <IconButton size="sm" label="Download to library" onClick={download} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-sm:hidden [@media(pointer:coarse)]:opacity-100">
+          <Download className="size-4" />
+        </IconButton>
       )}
-      <span className="hidden w-12 shrink-0 text-right text-xs text-muted tabular-nums sm:block">{formatDuration(t.duration_ms)}</span>
-      <IconButton size="sm" label="Download to library" onClick={download} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-sm:hidden [@media(pointer:coarse)]:opacity-100">
-        <Download className="size-4" />
-      </IconButton>
       <IconButton
         size="sm"
         label="More actions"
-        onClick={(e) => menus.remote(e, [t], download, undefined, recommended ? notInterestedSongItems(t.artist, t.title) : undefined)}
+        onClick={(e) => menus.remote(e, [owned ? { ...t, library_track_id: owned } : t], owned ? undefined : download, undefined, recommended ? notInterestedSongItems(t.artist, t.title) : undefined)}
         className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100"
       >
         <MoreHorizontal className="size-4" />
@@ -210,27 +215,26 @@ export function SourceBadges({ active, sources }: { active: RemoteTrack; sources
   const byProvider = new Map<string, RemoteTrack>([[active.provider, active]]);
   for (const s of sources ?? []) if (!byProvider.has(s.provider)) byProvider.set(s.provider, s);
   const list = [...byProvider.values()].sort((a, b) => PROVIDER_RANK[a.provider] - PROVIDER_RANK[b.provider]);
-  if (list.length === 1) return <ProviderBadge provider={active.provider} />;
+  if (list.length === 1)
+    return (
+      <a href={active.url} target="_blank" rel="noreferrer noopener" title={`Open on ${providerLabel(active.provider)}`} className="inline-flex rounded">
+        <ProviderBadge provider={active.provider} />
+      </a>
+    );
   return (
     <span className="inline-flex items-center gap-1">
-      {list.map((s) =>
-        s === active ? (
-          <span key={s.provider} title={`Plays from ${providerLabel(s.provider)}`}>
-            <ProviderBadge provider={s.provider} />
-          </span>
-        ) : (
-          <a
-            key={s.provider}
-            href={s.url}
-            target="_blank"
-            rel="noreferrer noopener"
-            title={`Also on ${providerLabel(s.provider)}`}
-            className="hidden rounded opacity-35 grayscale hover:opacity-100 hover:grayscale-0 focus-visible:opacity-100 sm:inline-flex"
-          >
-            <ProviderBadge provider={s.provider} />
-          </a>
-        ),
-      )}
+      {list.map((s) => (
+        <a
+          key={s.provider}
+          href={s.url}
+          target="_blank"
+          rel="noreferrer noopener"
+          title={s === active ? `Plays from ${providerLabel(s.provider)}` : `Also on ${providerLabel(s.provider)}`}
+          className={cn("inline-flex rounded", s !== active && "opacity-35 grayscale hover:opacity-100 hover:grayscale-0 focus-visible:opacity-100 max-sm:hidden")}
+        >
+          <ProviderBadge provider={s.provider} />
+        </a>
+      ))}
     </span>
   );
 }
