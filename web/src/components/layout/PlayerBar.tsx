@@ -7,7 +7,6 @@ import {
   Infinity as InfinityIcon,
   ListMusic,
   Loader2,
-  MicVocal,
   MonitorSpeaker,
   Pause,
   Play,
@@ -235,18 +234,6 @@ export function PlayerBar() {
               onClick={() => ui.setDevicesOpen(!ui.devicesOpen)}
             >
               <MonitorSpeaker className="size-4" />
-            </IconButton>
-            <IconButton
-              label="Lyrics"
-              active={ui.nowPlayingOpen && ui.nowPlayingTab === "lyrics"}
-              disabled={!entry}
-              onClick={() => {
-                const open = ui.nowPlayingOpen && ui.nowPlayingTab === "lyrics";
-                ui.setNowPlayingTab("lyrics");
-                ui.setNowPlaying(!open);
-              }}
-            >
-              <MicVocal className="size-4" />
             </IconButton>
             <IconButton label="Queue" aria-pressed={ui.queueOpen} active={ui.queueOpen} onClick={() => ui.toggleQueue()}>
               <ListMusic className="size-4" />
