@@ -1,6 +1,6 @@
 // User mutations that must work offline: try the REST endpoint when online, otherwise (or on a
 // network failure) queue a SyncOp in the outbox.
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import { api, entityPath } from "@/api/endpoints";
 import { errorMessage, isNetworkError } from "@/api/client";
 import { invalidateEntities, qk, queryClient } from "@/api/queryClient";
@@ -19,6 +19,7 @@ import { ulid } from "@/lib/ids";
 import { isOffline } from "@/stores/net";
 import { db } from "./db";
 import { enqueue } from "./sync";
+const toast = toastFor("library");
 
 type Rateable = "artist" | "album" | "track";
 

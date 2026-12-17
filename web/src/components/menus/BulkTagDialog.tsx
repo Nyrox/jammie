@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { create } from "zustand";
 import { useQuery } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { qk } from "@/api/queryClient";
 import type { TrackSummary } from "@/api/types";
@@ -10,6 +10,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import { TextInput } from "@/components/ui/Inputs";
 import { Chip } from "@/components/ui/Misc";
+const toast = toastFor("library");
 
 const useBulkTags = create<{ tracks: TrackSummary[] | null }>(() => ({ tracks: null }));
 

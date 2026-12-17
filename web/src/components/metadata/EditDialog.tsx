@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RotateCcw } from "lucide-react";
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { invalidateEntities, qk } from "@/api/queryClient";
@@ -26,6 +26,7 @@ import { Chip, ErrorState, Loading } from "@/components/ui/Misc";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { CreditsEditor } from "./CreditsEditor";
 import { creditsFrom, sameCredits } from "./credits";
+const toast = toastFor("library");
 
 const ALBUM_TYPES: AlbumType[] = [
   "album",

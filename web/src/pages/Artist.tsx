@@ -17,7 +17,7 @@ import {
   Shuffle,
   Tags,
 } from "lucide-react";
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { qk } from "@/api/queryClient";
@@ -45,6 +45,7 @@ import { DiscographyItem } from "@/components/remote/DiscographyItem";
 import { OnlineTopTracks } from "@/pages/Remote";
 import { OnlineArtistCard } from "@/components/remote/RemoteItems";
 import { useOnlineArtist } from "@/lib/onlineArtist";
+const toast = toastFor("library");
 
 type Tab = "overview" | "discography" | "similar" | "about";
 

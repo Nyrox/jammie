@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { GitMerge, Search } from "lucide-react";
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { invalidateEntities } from "@/api/queryClient";
@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { Checkbox, TextInput } from "@/components/ui/Inputs";
 import { ArtistImage, Cover, Loading } from "@/components/ui/Misc";
 import { formatDuration } from "@/lib/format";
+const toast = toastFor("library");
 
 type Kind = "artist" | "album" | "track";
 interface Candidate {

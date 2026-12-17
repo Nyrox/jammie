@@ -1,5 +1,5 @@
 // Sync engine: pulls the server change feed into IndexedDB and pushes the offline outbox.
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { ApiRequestError, errorMessage } from "@/api/client";
 import { invalidateEntities } from "@/api/queryClient";
@@ -7,6 +7,7 @@ import type { Change, SyncAction, SyncOp } from "@/api/types";
 import { ulid } from "@/lib/ids";
 import { useNet, isOffline } from "@/stores/net";
 import { db, getMeta, setMeta } from "./db";
+const toast = toastFor("activity");
 
 const CURSOR = "sync-cursor";
 const PAGE = 500;

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ListMusic, Plus, Search } from "lucide-react";
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { qk } from "@/api/queryClient";
 import { plural } from "@/lib/format";
@@ -16,6 +16,7 @@ import { Chip, Cover } from "@/components/ui/Misc";
 import { EditDialog } from "@/components/metadata/EditDialog";
 import { BulkTagDialog } from "./BulkTagDialog";
 import type { PlaylistSummary, TagRef } from "@/api/types";
+const toast = toastFor("library");
 
 export function GlobalDialogs() {
   return (

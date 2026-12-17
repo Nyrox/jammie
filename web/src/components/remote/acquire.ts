@@ -1,10 +1,11 @@
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import type { AcquireKind, RemoteProvider } from "@/api/types";
 import { providerLabel } from "@/lib/format";
 import { navigateTo } from "@/lib/nav";
 import { useJobs } from "@/stores/jobs";
+const toast = toastFor("downloads");
 
 /** Say when a download the user started fails for good (it runs in the background). */
 function reportFailure(jobId: string, title: string) {
@@ -25,9 +26,7 @@ function reportFailure(jobId: string, title: string) {
 export async function acquire(provider: RemoteProvider, kind: AcquireKind, id: string, title: string, targetAlbumId?: string): Promise<string | null> {
   try {
     const { job_id } = await api.acquire.item({ provider, kind, id, ...(targetAlbumId ? { target_album_id: targetAlbumId } : {}) });
-    // Kept on phones too (jm-keep): the answer to the tap.
     toast.success(`Downloading “${title}”`, {
-      className: "jm-keep",
       duration: 2500,
       description: `From ${providerLabel(provider)} — follow progress in Activity.`,
       action: { label: "Activity", onClick: () => navigateTo("/activity") },

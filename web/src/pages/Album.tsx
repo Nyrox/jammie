@@ -22,7 +22,7 @@ import {
   Tags,
   Trash2,
 } from "lucide-react";
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { invalidateEntities, qk } from "@/api/queryClient";
@@ -57,6 +57,7 @@ import { MergeDialog } from "@/components/metadata/MergeDialog";
 import { FindAlbumDialog, FindTrackDialog } from "@/components/remote/ResolveDialogs";
 import { acquire } from "@/components/remote/acquire";
 import { fromInteractive, isCoarsePointer } from "@/components/ui/hooks";
+const toast = toastFor("library");
 
 export function AlbumPage() {
   const { id = "" } = useParams();

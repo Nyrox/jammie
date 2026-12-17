@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, Disc3, Pencil, Play, Plus, Radio, Shapes, Shuffle } from "lucide-react";
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { qk } from "@/api/queryClient";
@@ -18,6 +18,7 @@ import { Button, IconButton, LinkButton } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Field, Select, Switch, TextArea, TextInput } from "@/components/ui/Inputs";
 import { Chip, Empty, ErrorState, HScroll, Loading, PageHeader, Section } from "@/components/ui/Misc";
+const toast = toastFor("library");
 
 interface TreeNode {
   g: GenreNode;

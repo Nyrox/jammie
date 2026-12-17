@@ -31,7 +31,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { qk } from "@/api/queryClient";
@@ -62,6 +62,7 @@ import { Button, IconButton } from "@/components/ui/Button";
 import { ConfirmDialog, Dialog } from "@/components/ui/Dialog";
 import { Field, Select, TextArea, TextInput } from "@/components/ui/Inputs";
 import { Cover, Empty, ErrorState, Loading, Section } from "@/components/ui/Misc";
+const toast = toastFor("library");
 
 export function PlaylistPage() {
   const { id = "" } = useParams();

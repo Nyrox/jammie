@@ -11,7 +11,7 @@ import {
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { History, ListMusic, Play, Sparkles, Trash2, X } from "lucide-react";
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import type { QueueEntry, TrackSummary } from "@/api/types";
 import { formatDuration, formatLongDuration } from "@/lib/format";
 import { providerLabel } from "@/lib/format";
@@ -28,6 +28,7 @@ import { SongTitleLink } from "@/components/library/SongTitle";
 import { RemoteArtistLinks } from "@/components/remote/RemoteItems";
 import { useMenus } from "@/components/menus/menus";
 import { fromInteractive, isCoarsePointer } from "@/components/ui/hooks";
+const toast = toastFor("playback");
 
 function QueueRow({
   entry,

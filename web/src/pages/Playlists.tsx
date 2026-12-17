@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Import, ListMusic, MoreHorizontal, Pin, Plus, Radio, Sparkles } from "lucide-react";
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { qk } from "@/api/queryClient";
@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Field, Switch, TextArea, TextInput } from "@/components/ui/Inputs";
 import { Empty, ErrorState, Loading, PageHeader, Tabs } from "@/components/ui/Misc";
+const toast = toastFor("library");
 
 const KIND_LABEL: Record<PlaylistKind, string> = { manual: "playlists", smart: "smart playlists", radio: "radio playlists" };
 

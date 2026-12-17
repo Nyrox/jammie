@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link2, Upload } from "lucide-react";
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { invalidateEntities, qk } from "@/api/queryClient";
@@ -11,6 +11,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { Button, Spinner } from "@/components/ui/Button";
 import { TextInput } from "@/components/ui/Inputs";
 import { Empty, ErrorState, Loading } from "@/components/ui/Misc";
+const toast = toastFor("library");
 
 export function CoverPicker({ albumId, open, onClose }: { albumId: string; open: boolean; onClose: () => void }) {
   const qc = useQueryClient();

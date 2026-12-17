@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, ChevronRight, ExternalLink, Search } from "lucide-react";
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { invalidateEntities, qk } from "@/api/queryClient";
@@ -11,6 +11,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import { TextInput } from "@/components/ui/Inputs";
 import { Badge, Cover, Empty, ErrorState, Loading } from "@/components/ui/Misc";
+const toast = toastFor("library");
 
 function scoreColor(score: number): string {
   return score >= 0.9 ? "text-emerald-400" : score >= 0.75 ? "text-amber-300" : "text-red-400";

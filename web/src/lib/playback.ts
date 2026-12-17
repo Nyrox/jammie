@@ -1,5 +1,5 @@
 // High-level playback actions shared by pages, menus and keyboard shortcuts.
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { qk, queryClient } from "@/api/queryClient";
@@ -17,6 +17,7 @@ import { entryFromRemote, entryFromTrack, usePlayer } from "@/stores/player";
 import { useRadio } from "@/stores/radio";
 import { db } from "@/offline/db";
 import { isOffline } from "@/stores/net";
+const toast = toastFor("playback");
 
 export type EnqueueMode = "now" | "next" | "end";
 
@@ -51,7 +52,7 @@ export function playList(tracks: TrackSummary[], mode: EnqueueMode, context: Pla
       tracks.map((t) => ({ kind: "track" as const, track: t })),
       mode,
     );
-    toast.success(mode === "next" ? `Playing next: ${label(tracks)}` : `Added to queue: ${label(tracks)}`, { className: "jm-keep", duration: 2000 });
+    toast.success(mode === "next" ? `Playing next: ${label(tracks)}` : `Added to queue: ${label(tracks)}`);
   }
 }
 
@@ -115,7 +116,7 @@ export async function playPlaylist(id: string, mode: EnqueueMode = "now", shuffl
       p.playEntries(entries, start, { kind: "playlist", id });
     } else {
       p.enqueueEntries(entries, mode);
-      toast.success(mode === "next" ? "Playlist plays next" : "Playlist added to queue", { className: "jm-keep", duration: 2000 });
+      toast.success(mode === "next" ? "Playlist plays next" : "Playlist added to queue");
     }
   } catch (e) {
     toast.error(`Could not play playlist: ${errorMessage(e)}`);
@@ -152,7 +153,7 @@ export function playRemote(tracks: RemoteTrack[], mode: EnqueueMode = "now", sta
       playable.map((t) => ({ kind: "remote" as const, track: t })),
       mode,
     );
-    toast.success(mode === "next" ? "Playing next" : "Added to queue", { className: "jm-keep", duration: 2000 });
+    toast.success(mode === "next" ? "Playing next" : "Added to queue");
   }
 }
 

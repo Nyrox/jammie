@@ -1,9 +1,10 @@
 import { Ban } from "lucide-react";
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { qk, queryClient } from "@/api/queryClient";
 import type { MenuItem } from "@/stores/ui";
+const toast = toastFor("library");
 
 function refresh() {
   void queryClient.invalidateQueries({ queryKey: qk.recArtists });

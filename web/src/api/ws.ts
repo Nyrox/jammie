@@ -1,5 +1,5 @@
 // Websocket client: live job progress, library change notifications, sessions and remote control.
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import type { ClientMessage, RemoteCommand, ServerMessage, TrackSummary } from "./types";
 import { api } from "./endpoints";
 import { invalidateEntities, queryClient } from "./queryClient";
@@ -13,6 +13,8 @@ import { entryFromTrack, usePlayer } from "@/stores/player";
 import * as Q from "@/stores/queue";
 import { useSessions } from "@/stores/sessions";
 import { debounce, throttle } from "@/lib/utils";
+const toast = toastFor("playback");
+const jobToast = toastFor("activity");
 
 let socket: WebSocket | null = null;
 let retry = 0;
@@ -132,8 +134,8 @@ function handle(msg: ServerMessage) {
       void queryClient.invalidateQueries({ queryKey: ["jobs"] });
       const finished = msg.job.status === "done" || msg.job.status === "failed";
       if (finished && prev && prev.status !== msg.job.status && !msg.job.parent_id) {
-        if (msg.job.status === "done") toast.success(msg.job.title, { description: "Finished" });
-        else toast.error(msg.job.title, { description: msg.job.error ?? "Failed" });
+        if (msg.job.status === "done") jobToast.success(msg.job.title, { description: "Finished" });
+        else jobToast.error(msg.job.title, { description: msg.job.error ?? "Failed" });
         if (msg.job.kind.startsWith("sync.pins")) void refreshPins();
       }
       break;

@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
+import { NOTIFY_KINDS } from "@/lib/notify";
 import { useBackClose } from "@/lib/backStack";
 import { isNative, serverOrigin } from "@/lib/native";
 import { ServerSetup } from "@/pages/ServerSetup";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router";
 import { ArrowDown, ArrowUp, LogOut, Monitor, RotateCcw, Smartphone, Trash2, WifiOff } from "lucide-react";
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { qk } from "@/api/queryClient";
@@ -35,11 +36,13 @@ import { InfoTip } from "@/components/ui/InfoTip";
 import { IntegrationsSection } from "@/components/settings/Integrations";
 import { Card, useSaveSettings } from "@/components/settings/shared";
 import { useUi } from "@/stores/ui";
+const toast = toastFor("library");
 
 const SECTIONS = [
   ["account", "Account"],
   ["devices", "Devices"],
   ["appearance", "Appearance"],
+  ["notifications", "Notifications"],
   ["playback", "Playback"],
   ["library", "Library"],
   ["integrations", "Integrations"],
@@ -84,6 +87,7 @@ export function SettingsPage() {
         <AccountSection />
         {!offline && <DevicesSection />}
         <AppearanceSection />
+        <NotificationsSection />
         <PlaybackSection settings={q.data} />
         {offline ? (
           <Empty compact icon={<WifiOff className="size-8" />} title="Server settings need a connection" />
@@ -249,6 +253,25 @@ function DevicesSection() {
           }
         }}
       />
+    </Card>
+  );
+}
+
+function NotificationsSection() {
+  const n = useUi((s) => s.notifications);
+  const set = useUi.getState().setNotifications;
+  return (
+    <Card id="notifications" title="Notifications">
+      <div className="space-y-3">
+        <Switch checked={n.enabled} onChange={(v) => set({ enabled: v })} label="Show notifications" />
+        {n.enabled && (
+          <div className="space-y-3 border-l border-line pl-4">
+            {NOTIFY_KINDS.map(({ kind, label }) => (
+              <Switch key={kind} checked={n[kind]} onChange={(v) => set({ [kind]: v })} label={label} />
+            ))}
+          </div>
+        )}
+      </div>
     </Card>
   );
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { useQuery } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import { Loader2, Play } from "lucide-react";
 import { api } from "@/api/endpoints";
 import { qk } from "@/api/queryClient";
@@ -11,6 +11,7 @@ import { playRemote } from "@/lib/playback";
 import { Button } from "@/components/ui/Button";
 import { Section } from "@/components/ui/Misc";
 import { RemoteTrackRow } from "@/components/remote/RemoteItems";
+const toast = toastFor("playback");
 
 type List = "missing" | "new";
 

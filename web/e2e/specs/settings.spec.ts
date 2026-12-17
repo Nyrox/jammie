@@ -9,6 +9,7 @@ const SECTIONS: [id: string, link: string, heading: string][] = [
   ["account", "Account", "Account"],
   ["devices", "Devices", "Devices"],
   ["appearance", "Appearance", "Appearance"],
+  ["notifications", "Notifications", "Notifications"],
   ["playback", "Playback", "Playback"],
   ["library", "Library", "Library"],
   ["integrations", "Integrations", "Integrations"],

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router";
 import { AlertTriangle, Check, Copy, ExternalLink, FileUp, LogOut, RefreshCw } from "lucide-react";
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { qk } from "@/api/queryClient";
@@ -15,6 +15,7 @@ import { InfoTip } from "@/components/ui/InfoTip";
 import { Badge, Tabs } from "@/components/ui/Misc";
 import { callbackOutcome, cookiesTxtProblem, inspectCookiesTxt, redirectUriProblem, withoutCallbackParams, type OauthService } from "./oauth";
 import { Card, useSaveSettings } from "./shared";
+const toast = toastFor("library");
 
 // ------------------------------------------------------------------------------------------------
 // Building blocks

@@ -22,7 +22,7 @@ import {
   Tags,
   Trash2,
 } from "lucide-react";
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { invalidateEntities, qk } from "@/api/queryClient";
@@ -46,6 +46,7 @@ import { TextInput } from "@/components/ui/Inputs";
 import { Badge, Cover, Empty, ErrorState, Loading, LoveButton, Rating, Section } from "@/components/ui/Misc";
 import { MergeDialog } from "@/components/metadata/MergeDialog";
 import { FindTrackDialog } from "@/components/remote/ResolveDialogs";
+const toast = toastFor("library");
 
 export function TrackPage() {
   const { id = "" } = useParams();

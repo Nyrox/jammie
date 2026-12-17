@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router";
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import {
   Album,
   Copy,
@@ -43,6 +43,7 @@ import { openAlbumByName, openArtistByName } from "@/components/remote/RemoteIte
 import { notInterestedArtistItems } from "@/lib/notInterested";
 import { plural } from "@/lib/format";
 import { openBulkTags } from "./BulkTagDialog";
+const toast = toastFor("library");
 
 /** An artist known by name, and where it is if known: in the library, or on a provider. */
 export interface NamedArtist {

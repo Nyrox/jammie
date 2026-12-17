@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { ArrowUp, CheckCircle2, File, Folder, FolderUp, HardDrive, Import as ImportIcon, Music, Server, Upload, X } from "lucide-react";
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import { api, uploadFiles } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { qk } from "@/api/queryClient";
@@ -16,6 +16,7 @@ import { pollQuickConnect } from "@/components/settings/oauth";
 import { Checkbox, Field, Select, Switch, TextInput } from "@/components/ui/Inputs";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { Empty, ErrorState, Loading, PageHeader, ProgressBar, Tabs } from "@/components/ui/Misc";
+const toast = toastFor("downloads");
 
 type Tab = "upload" | "folder" | "jellyfin" | "lastfm" | "bandcamp" | "export";
 

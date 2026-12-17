@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Download, ExternalLink, Search } from "lucide-react";
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { qk } from "@/api/queryClient";
@@ -20,6 +20,7 @@ import { Button, LinkButton } from "@/components/ui/Button";
 import { Cover, Empty, ErrorState, Loading } from "@/components/ui/Misc";
 import { RemoteTrackRow, remoteAlbumPath } from "./RemoteItems";
 import { Score } from "./ResolveDialogs";
+const toast = toastFor("downloads");
 
 type SourceKey = Pick<DiscographySource, "provider" | "id">;
 const keyOf = (s: SourceKey) => `${s.provider}:${s.id}`;

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity as ActivityIcon, Ban, CheckCircle2, ChevronDown, ChevronRight, Clock, Loader2, RotateCcw, Trash2, XCircle } from "lucide-react";
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { qk } from "@/api/queryClient";
@@ -13,6 +13,7 @@ import { useOffline } from "@/stores/net";
 import { useInfiniteList } from "@/components/library/useInfiniteList";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Empty, ErrorState, Loading, PageHeader, ProgressBar, Tabs } from "@/components/ui/Misc";
+const toast = toastFor("activity");
 
 type Filter = "all" | "active" | "failed" | "done";
 const STATUS: Record<Filter, string | undefined> = { all: undefined, active: "queued,running", failed: "failed,cancelled", done: "done" };

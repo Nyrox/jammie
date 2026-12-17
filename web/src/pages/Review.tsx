@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, EyeOff, ScanSearch, Wand2 } from "lucide-react";
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { qk } from "@/api/queryClient";
@@ -13,6 +13,7 @@ import { Cover, Empty, ErrorState, Loading, PageHeader } from "@/components/ui/M
 import { IdentifyDialog } from "@/components/metadata/IdentifyDialog";
 import { ArtistLinks } from "@/components/library/ArtistLinks";
 import { plural } from "@/lib/format";
+const toast = toastFor("library");
 
 export function ReviewPage() {
   const offline = useOffline();

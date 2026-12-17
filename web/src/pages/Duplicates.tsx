@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, Copy, EyeOff, GitMerge } from "lucide-react";
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { invalidateEntities, qk } from "@/api/queryClient";
@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { useOffline } from "@/stores/net";
 import { Button } from "@/components/ui/Button";
 import { ArtistImage, Badge, Cover, Empty, ErrorState, Loading, PageHeader } from "@/components/ui/Misc";
+const toast = toastFor("library");
 
 const HIDDEN = "jammie-dismissed-duplicates";
 const groupKey = (g: DuplicateGroup) => `${g.kind}:${g.items.map((i) => i.id).sort().join(",")}`;

@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { useBackClose } from "@/lib/backStack";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRightLeft, Laptop, MonitorSpeaker, Pause, Play, Smartphone, SkipForward, X } from "lucide-react";
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { qk } from "@/api/queryClient";
@@ -18,6 +18,7 @@ import { Button, IconButton } from "@/components/ui/Button";
 import { Cover, Empty } from "@/components/ui/Misc";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { useDismiss } from "@/components/ui/hooks";
+const toast = toastFor("playback");
 
 function PlatformIcon({ platform }: { platform: string }) {
   if (platform === "android" || platform === "ios") return <Smartphone className="size-5" />;

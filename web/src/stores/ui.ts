@@ -58,6 +58,8 @@ interface UiStore {
   lyricsRomaji: boolean;
   /** Size of text, icons and spacing (1 = default). */
   uiScale: number;
+  /** Which notifications show (Settings → Notifications). */
+  notifications: { enabled: boolean; errors: boolean; playback: boolean; downloads: boolean; activity: boolean; library: boolean };
   mobileNavOpen: boolean;
   devicesOpen: boolean;
   menu: MenuState | null;
@@ -87,6 +89,7 @@ interface UiStore {
   setNowPlayingTab(t: UiStore["nowPlayingTab"]): void;
   setLyricsRomaji(v: boolean): void;
   setUiScale(v: number): void;
+  setNotifications(patch: Partial<UiStore["notifications"]>): void;
   setConfirm(c: ConfirmRequest | null): void;
   setAlbumView(v: "grid" | "list"): void;
   setAlbumSingles(v: boolean): void;
@@ -103,6 +106,11 @@ export const useUi = create<UiStore>()(
       nowPlayingTab: "info",
       lyricsRomaji: true,
       uiScale: 1,
+      // Phones start with the few that answer a tap (and errors): toasts there cover the player.
+      notifications: (() => {
+        const phone = typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
+        return { enabled: true, errors: true, playback: true, downloads: true, activity: !phone, library: !phone };
+      })(),
       mobileNavOpen: false,
       devicesOpen: false,
       menu: null,
@@ -121,6 +129,7 @@ export const useUi = create<UiStore>()(
       setNowPlayingTab: (t) => set({ nowPlayingTab: t }),
       setLyricsRomaji: (v) => set({ lyricsRomaji: v }),
       setUiScale: (v) => set({ uiScale: Math.min(2, Math.max(0.75, v)) }),
+      setNotifications: (patch) => set((s) => ({ notifications: { ...s.notifications, ...patch } })),
       setMobileNav: (v) => set({ mobileNavOpen: v }),
       setDevicesOpen: (v) => set({ devicesOpen: v }),
       openMenu: (m) => set({ menu: m }),
@@ -137,7 +146,7 @@ export const useUi = create<UiStore>()(
     }),
     {
       name: "jammie-ui",
-      partialize: (s) => ({ queueOpen: s.queueOpen, albumView: s.albumView, albumSingles: s.albumSingles, listSorts: s.listSorts, discoverMissing: s.discoverMissing, collapsed: s.collapsed, lyricsRomaji: s.lyricsRomaji, uiScale: s.uiScale }),
+      partialize: (s) => ({ queueOpen: s.queueOpen, albumView: s.albumView, albumSingles: s.albumSingles, listSorts: s.listSorts, discoverMissing: s.discoverMissing, collapsed: s.collapsed, lyricsRomaji: s.lyricsRomaji, uiScale: s.uiScale, notifications: s.notifications }),
     },
   ),
 );

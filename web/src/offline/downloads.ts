@@ -1,6 +1,6 @@
 // Offline downloads: pins live on the server (per device); this module mirrors the resulting
 // file list into IndexedDB and hands out object URLs to the player.
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { downloadUrl } from "@/api/urls";
@@ -10,6 +10,7 @@ import { pinKey, useDownloads } from "@/stores/downloads";
 import { isOffline } from "@/stores/net";
 import { db, getMeta, setMeta, type PinsSnapshot } from "./db";
 import { enqueue } from "./sync";
+const toast = toastFor("downloads");
 
 const PINS = "pins";
 const CONCURRENCY = 2;

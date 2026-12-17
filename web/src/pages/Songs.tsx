@@ -1,5 +1,5 @@
 import { Dices, Music, Play, Shuffle } from "lucide-react";
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { qk } from "@/api/queryClient";
@@ -15,6 +15,7 @@ import { TrackList } from "@/components/library/TrackList";
 import { useInfiniteList, useListParams } from "@/components/library/useInfiniteList";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Empty, ErrorState, Loading, PageHeader } from "@/components/ui/Misc";
+const toast = toastFor("library");
 
 const SORTS: { value: TrackSort; label: string }[] = [
   { value: "title", label: "Title" },

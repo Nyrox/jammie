@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ExternalLink as ExternalLinkIcon, Link2, Plus, Tags } from "lucide-react";
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import type { ExternalLink, GenreWeight, TagRef } from "@/api/types";
 import { api, type EntityPath } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
@@ -11,6 +11,7 @@ import { Chip } from "@/components/ui/Misc";
 import { Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import { Field, Select, TextInput } from "@/components/ui/Inputs";
+const toast = toastFor("library");
 
 export function GenreChips({ genres, max = 8 }: { genres: GenreWeight[]; max?: number }) {
   if (!genres.length) return null;

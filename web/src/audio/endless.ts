@@ -1,6 +1,6 @@
 // Endless mode: whenever the queue runs low, append a radio batch built from the queue's
 // context (or its latest tracks), never repeating a song that was already queued.
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import type { RadioRequest, Seed } from "@/api/types";
@@ -10,6 +10,7 @@ import { isOffline } from "@/stores/net";
 import { usePlayer, keepsGoing } from "@/stores/player";
 import * as Q from "@/stores/queue";
 import { useRadio } from "@/stores/radio";
+const toast = toastFor("playback");
 
 /** Library ids sent as exclusions, newest kept. */
 const MAX_EXCLUDE = 2000;

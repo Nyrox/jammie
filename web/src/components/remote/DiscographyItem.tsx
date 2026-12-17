@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Ban, Check, Download, ListChecks, Search } from "lucide-react";
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { qk } from "@/api/queryClient";
@@ -16,6 +16,7 @@ import { Badge, Cover } from "@/components/ui/Misc";
 import { openMenuAt } from "@/components/ui/ContextMenu";
 import { remoteAlbumPath } from "@/components/remote/RemoteItems";
 import { DiscographySourcesDialog, acquireEntry, confidentSource, rankSources } from "@/components/remote/DiscographySources";
+const toast = toastFor("downloads");
 
 /**
  * One release of an artist's discography: open it, get it (when a source is confidently

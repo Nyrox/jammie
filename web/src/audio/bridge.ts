@@ -1,6 +1,6 @@
 // Connects the player store to the AudioEngine, Media Session and play reporting.
 import * as MS from "@/lib/mediaSession";
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { artUrl, remoteArtUrl, remoteStreamUrl, streamUrl } from "@/api/urls";
 import type { QueueEntry, TrackSummary } from "@/api/types";
@@ -14,6 +14,7 @@ import { AudioEngine, type EngineCallbacks, type LoadSpec } from "./engine";
 import { PlayReporter } from "./reporter";
 import { YouTubePlayer } from "./youtube";
 import { initEndless } from "./endless";
+const toast = toastFor("playback");
 
 let engine: AudioEngine | null = null;
 /** YouTube tracks play in YouTube's own (hidden) player; everything else in `engine`. */

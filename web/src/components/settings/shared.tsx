@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { qk } from "@/api/queryClient";
 import type { SettingsPatch } from "@/api/types";
 import { useAuth } from "@/stores/auth";
+const toast = toastFor("library");
 
 export function Card({ id, title, description, children }: { id: string; title: string; description?: ReactNode; children: ReactNode }) {
   return (
