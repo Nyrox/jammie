@@ -300,19 +300,19 @@ export function useMenus() {
     },
   ];
 
-  const remoteItems = (tracks: RemoteTrack[], onDownload?: () => void, { playback = true }: MenuOptions = {}, extra: MenuItem[] = []): MenuItem[] => {
+  const remoteItems = (tracks: RemoteTrack[], download?: () => void, { playback = true }: MenuOptions = {}, extra: MenuItem[] = []): MenuItem[] => {
     const single = tracks.length === 1 ? tracks[0] : null;
-    const streamable = tracks.some((t) => t.streamable);
+    // Every online song not in the library can be downloaded, wherever its menu opens.
+    const onDownload = download ?? (single && !single.library_track_id ? () => void acquire(single.provider, "track", single.id, single.title) : undefined);
     return [
       ...(playback
         ? [
-            { label: "Play", icon: <Play className={icon} />, disabled: !streamable, onSelect: () => playRemote(tracks, "now") },
-            { label: "Play next", icon: <ListStart className={icon} />, disabled: !streamable, onSelect: () => playRemote(tracks, "next") },
-            { label: "Add to queue", icon: <ListEnd className={icon} />, disabled: !streamable, onSelect: () => playRemote(tracks, "end") },
+            { label: "Play", icon: <Play className={icon} />, onSelect: () => playRemote(tracks, "now") },
+            { label: "Play next", icon: <ListStart className={icon} />, onSelect: () => playRemote(tracks, "next") },
+            { label: "Add to queue", icon: <ListEnd className={icon} />, onSelect: () => playRemote(tracks, "end") },
             {
               label: single ? "Start radio" : "Start radio from these",
               icon: <Radio className={icon} />,
-              disabled: !streamable,
               onSelect: () =>
                 void startRadio([], { similar_to: tracks.slice(0, 5).map((t) => ({ title: t.title, artist: t.artist })) }, single?.title, tracks.filter((t) => t.streamable).slice(0, 1)),
             },

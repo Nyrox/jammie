@@ -261,7 +261,13 @@ impl Sources {
                 Ok(r) => r,
                 Err(e) => {
                     let mut r = crate::empty_results(p);
-                    r.error = Some(e.to_string());
+                    // Spotify only adds metadata; when it refuses (not set up, or its app rules
+                    // changed: 401/403) that's no error worth showing next to every search.
+                    if p == RemoteProvider::Spotify {
+                        tracing::debug!(error = %e, "spotify search failed");
+                    } else {
+                        r.error = Some(e.to_string());
+                    }
                     r
                 }
             }

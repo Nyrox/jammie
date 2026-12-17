@@ -51,7 +51,7 @@ export function playList(tracks: TrackSummary[], mode: EnqueueMode, context: Pla
       tracks.map((t) => ({ kind: "track" as const, track: t })),
       mode,
     );
-    toast.success(mode === "next" ? `Playing next: ${label(tracks)}` : `Added to queue: ${label(tracks)}`);
+    toast.success(mode === "next" ? `Playing next: ${label(tracks)}` : `Added to queue: ${label(tracks)}`, { className: "jm-keep", duration: 2000 });
   }
 }
 
@@ -115,17 +115,34 @@ export async function playPlaylist(id: string, mode: EnqueueMode = "now", shuffl
       p.playEntries(entries, start, { kind: "playlist", id });
     } else {
       p.enqueueEntries(entries, mode);
-      toast.success(mode === "next" ? "Playlist plays next" : "Playlist added to queue");
+      toast.success(mode === "next" ? "Playlist plays next" : "Playlist added to queue", { className: "jm-keep", duration: 2000 });
     }
   } catch (e) {
     toast.error(`Could not play playlist: ${errorMessage(e)}`);
   }
 }
 
+/** A source of this song that can be streamed (the song itself, else the best match elsewhere). */
+async function playableCopy(t: RemoteTrack): Promise<RemoteTrack | null> {
+  if (t.streamable) return t;
+  try {
+    const found = await api.remote.resolveTrack({ title: t.title, artist: t.artist, album: t.album ?? undefined, duration_ms: t.duration_ms ?? undefined });
+    return found.map((r) => r.track).find((x) => x.streamable && x.provider !== "spotify") ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function playRemote(tracks: RemoteTrack[], mode: EnqueueMode = "now", start = 0): void {
   const playable = tracks.filter((t) => t.streamable);
   if (playable.length === 0) {
-    toast("This item can't be streamed directly. Download it, or find it on another source.");
+    // Not streamable from here (a Spotify result, a Bandcamp album-only track): play the song
+    // from a source that can stream it.
+    void Promise.all(tracks.slice(0, 50).map(playableCopy)).then((copies) => {
+      const found = copies.filter((x): x is RemoteTrack => !!x);
+      if (found.length) playRemote(found, mode, 0);
+      else toast.error("Can't stream this from any source. Download it to the library instead.");
+    });
     return;
   }
   const p = usePlayer.getState();
@@ -135,7 +152,7 @@ export function playRemote(tracks: RemoteTrack[], mode: EnqueueMode = "now", sta
       playable.map((t) => ({ kind: "remote" as const, track: t })),
       mode,
     );
-    toast.success(mode === "next" ? "Playing next" : "Added to queue");
+    toast.success(mode === "next" ? "Playing next" : "Added to queue", { className: "jm-keep", duration: 2000 });
   }
 }
 

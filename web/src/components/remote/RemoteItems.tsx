@@ -123,9 +123,9 @@ export function RemoteTrackRow({
     <div
       className={cn("group flex h-[60px] items-center gap-3 rounded-md px-1 text-[15px] select-none hover:bg-white/6 active:bg-white/8 sm:h-[52px] sm:px-2 sm:text-sm", !t.streamable && "cursor-default")}
       onContextMenu={(e) => menus.remote(e, [t], download, undefined, recommended ? notInterestedSongItems(t.artist, t.title) : undefined)}
-      onDoubleClick={(e) => t.streamable && !fromInteractive(e) && play()}
+      onDoubleClick={(e) => !fromInteractive(e) && play()}
       data-touch-row
-      onClick={(e) => t.streamable && isCoarsePointer() && !fromInteractive(e) && play()}
+      onClick={(e) => isCoarsePointer() && !fromInteractive(e) && play()}
     >
       {index !== undefined && !showCover && (
         <span className="hidden w-6 shrink-0 justify-end text-muted tabular-nums sm:flex">

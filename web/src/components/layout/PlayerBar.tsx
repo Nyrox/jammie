@@ -1,4 +1,6 @@
 import { useRef, useState } from "react";
+import { acquire } from "@/components/remote/acquire";
+import { RemoteArtistLinks } from "@/components/remote/RemoteItems";
 import { Link } from "react-router";
 import {
   ChevronUp,
@@ -162,7 +164,10 @@ export function PlayerBar() {
   const menus = useMenus();
   const onMenu = (e: React.MouseEvent) => {
     if (track) menus.track(e, [track], [], { playback: false });
-    else if (entry?.remote) menus.remote(e, [entry.remote], undefined, { playback: false });
+    else if (entry?.remote) {
+      const r = entry.remote;
+      menus.remote(e, [r], r.library_track_id ? undefined : () => void acquire(r.provider, "track", r.id, r.title), { playback: false });
+    }
   };
 
   return (
@@ -196,7 +201,7 @@ export function PlayerBar() {
                   </span>
                 )}
                 <div className="truncate text-xs text-muted">
-                  <ArtistLinks artists={track?.artists} fallback={info.artist} />
+                  {entry?.remote && !track ? <RemoteArtistLinks t={entry.remote} /> : <ArtistLinks artists={track?.artists} fallback={info.artist} />}
                   {entry?.remote && <span className="ml-1.5 text-fuchsia-300">· {providerLabel(entry.remote.provider)}</span>}
                 </div>
               </div>

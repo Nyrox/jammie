@@ -83,7 +83,14 @@ function SyncedLyrics({ lines, romaji }: { lines: LyricLine[]; romaji: boolean }
   const [userScroll, setUserScroll] = useState(0);
   useEffect(() => {
     if (Date.now() - userScroll < 4000) return;
-    refs.current[current]?.scrollIntoView({ block: "center", behavior: "smooth" });
+    // Scroll the lyrics box only: scrollIntoView also scrolls the (fixed) now-playing view
+    // around it, shifting the whole screen up and leaving a bar at the bottom.
+    const el = refs.current[current];
+    let box = el?.parentElement ?? null;
+    while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+    if (!el || !box) return;
+    const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - box.clientHeight / 2 + el.offsetHeight / 2;
+    box.scrollTo({ top, behavior: "smooth" });
   }, [current, userScroll]);
   return (
     <div className="space-y-4 py-[30vh] text-2xl leading-tight font-extrabold sm:text-3xl" onWheel={() => setUserScroll(Date.now())} onTouchMove={() => setUserScroll(Date.now())}>

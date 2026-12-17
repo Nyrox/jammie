@@ -1,4 +1,6 @@
 import { useEffect, useRef } from "react";
+import { acquire } from "@/components/remote/acquire";
+import { RemoteArtistLinks } from "@/components/remote/RemoteItems";
 import { useBackClose } from "@/lib/backStack";
 import { Link, useLocation } from "react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -57,7 +59,10 @@ export function NowPlaying() {
   // Menu actions that navigate should reveal the page behind the overlay.
   const onMenu = (e: React.MouseEvent) => {
     if (track) menus.track(e, [track], [], { playback: false });
-    else if (entry?.remote) menus.remote(e, [entry.remote], undefined, { playback: false });
+    else if (entry?.remote) {
+      const r = entry.remote;
+      menus.remote(e, [r], r.library_track_id ? undefined : () => void acquire(r.provider, "track", r.id, r.title), { playback: false });
+    }
   };
   const accent = accentFrom(info?.color);
   const bg = info?.cover ? artUrl(info.cover, 512) : info?.coverUrl ? remoteArtUrl(info.coverUrl) : null;
@@ -110,7 +115,11 @@ export function NowPlaying() {
                   {info?.title ?? "Nothing playing"}
                 </h2>
                 <div className="truncate text-white/70">
-                  <ArtistLinks artists={track?.artists} fallback={info?.artist} linkClassName="hover:text-white hover:underline" onNavigate={close} />
+                  {entry?.remote && !track ? (
+                    <RemoteArtistLinks t={entry.remote} />
+                  ) : (
+                    <ArtistLinks artists={track?.artists} fallback={info?.artist} linkClassName="hover:text-white hover:underline" onNavigate={close} />
+                  )}
                 </div>
                 {info?.album && (
                   <div className="truncate text-sm text-white/50">
@@ -135,11 +144,18 @@ export function NowPlaying() {
               <div className="hidden sm:block">
                 <VolumeControl />
               </div>
-              {track && (
-                <IconButton label="Start radio from this track" onClick={() => void startRadio([{ kind: "track", id: track.id }], {}, track.title)}>
+              {track ? (
+                <IconButton label="Start radio" onClick={() => void startRadio([{ kind: "track", id: track.id }], {}, track.title)}>
                   <RadioIcon className="size-5" />
                 </IconButton>
-              )}
+              ) : entry?.remote ? (
+                <IconButton
+                  label="Start radio"
+                  onClick={() => void startRadio([], { similar_to: [{ title: entry.remote!.title, artist: entry.remote!.artist }] }, entry.remote!.title, [entry.remote!])}
+                >
+                  <RadioIcon className="size-5" />
+                </IconButton>
+              ) : null}
             </div>
           </div>
         </div>
