@@ -114,7 +114,7 @@ export function TopBar() {
       online: false,
       open: () => open(s),
     })),
-    ...(onlineScope && remoteQ === debounced ? onlineSuggestions(remote) : []).map<Entry>((o) => ({
+    ...(onlineScope && remoteQ === debounced ? onlineSuggestions(remote, 6, remoteQ) : []).map<Entry>((o) => ({
       key: `online-${o.key}`,
       label: o.label,
       detail: `${providerLabel(o.item.provider)} · ${o.kind}${o.sublabel ? ` · ${o.sublabel}` : ""}`,

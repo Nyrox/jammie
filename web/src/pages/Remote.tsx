@@ -1,5 +1,6 @@
+import { useShowMore } from "@/components/ui/ShowMore";
 import { PlayCircle, ShuffleButton } from "@/components/library/ListControls";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Download, ExternalLink, Library, Radio } from "lucide-react";
@@ -153,6 +154,7 @@ export function RemoteAlbumPage() {
             index={i}
             list={playable}
             showCover={false}
+            showAlbum={false}
             sources={sources}
           />
           );
@@ -254,20 +256,14 @@ function PlayButtons({ tracks, label }: { tracks: RemoteTrack[]; label: string }
 
 /** An artist's top tracks across providers, each song once (owned ones marked). */
 export function OnlineTopTracks({ m }: { m: MergedArtist }) {
-  const [all, setAll] = useState(false);
+  const more = useShowMore(m.tracks.length, 10);
   if (m.tracks.length === 0) return null;
   return (
     <Section title="Top songs">
-      {m.tracks.slice(0, all ? undefined : 10).map((g, i) => (
+      {m.tracks.slice(0, more.limit).map((g, i) => (
         <RemoteTrackRow key={g.key} t={g.primary} index={i} list={m.playable} sources={g.all} />
       ))}
-      {m.tracks.length > 10 && (
-        <div className="mt-3">
-          <Button size="sm" variant="ghost" onClick={() => setAll(!all)}>
-            {all ? "Show less" : "Show more"}
-          </Button>
-        </div>
-      )}
+      {more.control}
     </Section>
   );
 }

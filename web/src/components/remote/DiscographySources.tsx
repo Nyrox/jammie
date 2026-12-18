@@ -225,7 +225,7 @@ function SourcePreview({ src, entry, onDone }: { src: DiscographySource; entry: 
       {tracks.length > 0 && (
         <div className="max-h-[45vh] overflow-y-auto">
           {tracks.map((t, i) => (
-            <RemoteTrackRow key={`${t.provider}:${t.id}`} t={t} index={i} list={tracks} showCover={false} />
+            <RemoteTrackRow key={`${t.provider}:${t.id}`} t={t} index={i} list={tracks} showCover={false} showAlbum={false} />
           ))}
         </div>
       )}

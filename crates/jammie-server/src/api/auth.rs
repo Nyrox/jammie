@@ -65,7 +65,7 @@ async fn features(s: &AppState) -> Features {
         ffmpeg: tools.ffmpeg.is_some(),
         ytdlp: tools.ytdlp.is_some(),
         ytdlp_version: tools.ytdlp.clone(),
-        spotify: integ.sources.is_configured(jammie_api::RemoteProvider::Spotify),
+        spotify: integ.sources.spotify_connected(),
         soundcloud: true,
         bandcamp: true,
         bandcamp_purchases: has(crate::settings::secret::BANDCAMP_COOKIE),

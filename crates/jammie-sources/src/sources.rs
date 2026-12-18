@@ -196,6 +196,12 @@ impl Sources {
         }
     }
 
+    /// A Spotify account is connected (app-only credentials don't count: Spotify refuses most
+    /// of what they ask for).
+    pub fn spotify_connected(&self) -> bool {
+        self.spotify.uses_user_account()
+    }
+
     /// Configured and not disabled.
     pub fn enabled(&self) -> Vec<RemoteProvider> {
         ALL.into_iter().filter(|p| !self.disabled.contains(p) && self.is_configured(*p)).collect()

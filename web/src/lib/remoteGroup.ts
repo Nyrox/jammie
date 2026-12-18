@@ -84,3 +84,50 @@ export function groupAlbums(albums: RemoteAlbum[]): AlbumGroup[] {
   }
   return out;
 }
+
+const words = (s: string) => normalizeTitle(s).split(" ").filter(Boolean);
+
+/**
+ * How well a result matches a search: every searched word found (the last may be a prefix,
+ * mid-typing) counts most, then few title words beyond those searched, then an exact match.
+ * About 0 (nothing in common) to 4.5 (exactly what was typed).
+ */
+export function relevance(q: string, title: string, artist: string): number {
+  const qw = words(q);
+  if (qw.length === 0) return 0;
+  const tw = words(title);
+  const aw = words(artist);
+  const have = new Set([...tw, ...aw]);
+  const found = qw.filter((w, i) => have.has(w) || (i === qw.length - 1 && [...have].some((h) => h.startsWith(w)))).length;
+  const searched = new Set(qw);
+  const artistWords = new Set(aw);
+  // YouTube titles often repeat the artist ("Artist - Song"): those words aren't extra.
+  const extra = tw.filter((w) => !searched.has(w) && !artistWords.has(w)).length;
+  const precision = tw.length ? 1 - extra / tw.length : 0;
+  const nq = qw.join(" ");
+  const nt = tw.join(" ");
+  const na = aw.join(" ");
+  const exact = nt === nq || `${na} ${nt}` === nq || `${nt} ${na}` === nq ? 1.5 : nt.includes(nq) ? 0.5 : 0;
+  return (2 * found) / qw.length + precision + exact;
+}
+
+/** Best match first; equally good ones keep the providers' order. */
+function byRelevance<T>(items: T[], score: (x: T) => number): T[] {
+  return items
+    .map((x, i) => ({ x, i, s: score(x) }))
+    .sort((a, b) => b.s - a.s || a.i - b.i)
+    .map((e) => e.x);
+}
+
+export function rankTracks(groups: TrackGroup[], q: string): TrackGroup[] {
+  // A song on several providers is a little more likely the one meant.
+  return byRelevance(groups, (g) => Math.max(...g.all.map((t) => relevance(q, t.title, t.artist))) + Math.min(g.all.length - 1, 3) * 0.05);
+}
+
+export function rankAlbums(groups: AlbumGroup[], q: string): AlbumGroup[] {
+  return byRelevance(groups, (g) => Math.max(...g.all.map((a) => relevance(q, a.title, a.artist))) + Math.min(g.all.length - 1, 3) * 0.05);
+}
+
+export function rankArtists<T extends { name: string }>(artists: T[], q: string): T[] {
+  return byRelevance(artists, (a) => relevance(q, a.name, ""));
+}

@@ -18,6 +18,8 @@ import { TrackList } from "@/components/library/TrackList";
 import { Button, IconButton, LinkButton } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Field, Select, TextArea, TextInput } from "@/components/ui/Inputs";
+import { useShowMore } from "@/components/ui/ShowMore";
+import { RemoteTrackRow } from "@/components/remote/RemoteItems";
 import { Chip, Empty, ErrorState, HScroll, Loading, PageHeader, Section } from "@/components/ui/Misc";
 const toast = toastFor("library");
 
@@ -297,11 +299,8 @@ export function GenrePage() {
         </div>
       )}
 
-      {d.top_tracks.length > 0 && (
-        <Section title="Top songs">
-          <TrackList tracks={d.top_tracks.slice(0, 10)} context={{ kind: "genre", id: d.genre.id }} />
-        </Section>
-      )}
+      <GenreTopSongs d={d} />
+      <GenreOnlineSongs id={d.genre.id} />
       {d.top_albums.length > 0 && (
         <Section title="Albums">
           <HScroll>
@@ -325,5 +324,46 @@ export function GenrePage() {
       {d.top_tracks.length + d.top_albums.length + d.top_artists.length === 0 && <Empty icon={<Shapes className="size-10" />} title="Nothing in this genre yet" />}
       {editing && <GenreEditDialog open onClose={() => setEditing(false)} genres={all.data ?? []} genre={d} />}
     </div>
+  );
+}
+
+/** The genre's most played songs in the library. */
+function GenreTopSongs({ d }: { d: GenreDetail }) {
+  const more = useShowMore(d.top_tracks.length, 10);
+  if (d.top_tracks.length === 0) return null;
+  return (
+    <Section title="Top songs">
+      <TrackList tracks={d.top_tracks.slice(0, more.limit)} context={{ kind: "genre", id: d.genre.id }} />
+      {more.control}
+    </Section>
+  );
+}
+
+/** The genre's most played songs online (Last.fm's chart), owned ones marked. */
+function GenreOnlineSongs({ id }: { id: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const q = useQuery({
+    queryKey: ["remote", "genre-online", id, expanded ? 50 : 20],
+    queryFn: () => api.genres.online(id, expanded ? 50 : 20),
+    staleTime: 30 * 60_000,
+    placeholderData: (prev) => prev,
+  });
+  const tracks = q.data ?? [];
+  if (q.isPending) return <Section title="Popular online"><Loading /></Section>;
+  if (tracks.length === 0) return null;
+  const shown = expanded ? tracks : tracks.slice(0, 10);
+  return (
+    <Section title="Popular online">
+      {shown.map((t, i) => (
+        <RemoteTrackRow key={`${t.provider}:${t.id}`} t={t} index={i} list={tracks} />
+      ))}
+      {tracks.length > 10 && (
+        <div className="mt-3">
+          <Button size="sm" variant="ghost" loading={q.isFetching && expanded} onClick={() => setExpanded(!expanded)}>
+            {expanded ? "Show less" : "Show more"}
+          </Button>
+        </div>
+      )}
+    </Section>
   );
 }

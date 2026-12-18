@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RemoteTrack } from "@/api/types";
-import { groupTracks, normalizeTitle } from "./remoteGroup";
+import { groupTracks, normalizeTitle, rankTracks } from "./remoteGroup";
 
 const t = (p: Partial<RemoteTrack>): RemoteTrack => ({
   provider: "youtube",
@@ -69,5 +69,30 @@ describe("groupTracks", () => {
       t({ title: "Song", artist: "A", artists: ["A"], duration_ms: 320_000 }),
     ]);
     expect(g).toHaveLength(2);
+  });
+});
+
+describe("rankTracks", () => {
+  it("puts the exact match first, whichever provider found it", () => {
+    const q = "fucking shit computer stupid computer stupid shit";
+    const groups = groupTracks([
+      t({ provider: "youtube", title: "Stupid Computer (Official Video)", artist: "Somebody" }),
+      t({ provider: "youtube", title: "computer shit compilation", artist: "Funny Clips" }),
+      t({ provider: "soundcloud", title: "fucking shit computer stupid computer stupid shit", artist: "someone" }),
+    ]);
+    expect(rankTracks(groups, q)[0].primary.provider).toBe("soundcloud");
+  });
+
+  it("prefers results containing every searched word, then fewer extra words", () => {
+    const groups = groupTracks([
+      t({ title: "Hello", artist: "Other" }),
+      t({ title: "Hello Echo (feat. Bestley) extended club remix", artist: "Kiwi" }),
+      t({ title: "Hello Echo", artist: "Kiwi" }),
+    ]);
+    expect(rankTracks(groups, "kiwi hello echo").map((g) => g.primary.title)).toEqual([
+      "Hello Echo",
+      "Hello Echo (feat. Bestley) extended club remix",
+      "Hello",
+    ]);
   });
 });

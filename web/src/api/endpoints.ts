@@ -125,6 +125,7 @@ export const api = {
     get: (id: string) => http.get<T.GenreDetail>(`/genres/${enc(id)}`),
     create: (b: T.CreateGenre) => http.post<T.GenreNode>("/genres", b),
     update: (id: string, b: T.UpdateGenre) => http.patch<T.GenreNode>(`/genres/${enc(id)}`, b),
+    online: (id: string, limit: number) => http.get<T.RemoteTrack[]>(`/genres/${enc(id)}/online?limit=${limit}`),
   },
 
   tags: {

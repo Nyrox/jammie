@@ -405,9 +405,7 @@ function JellyfinWizard() {
 
   if (started)
     return (
-      <Empty icon={<CheckCircle2 className="size-10 text-emerald-400" />} title="Import running" action={<LinkButton to="/activity">View progress</LinkButton>}>
-        Files are copied from Jellyfin, matched against MusicBrainz, and your play counts, favourites and playlists come along.
-      </Empty>
+      <Empty icon={<CheckCircle2 className="size-10 text-emerald-400" />} title="Import running" action={<LinkButton to="/activity">View progress</LinkButton>} />
     );
 
   return (
@@ -581,9 +579,7 @@ function LastfmPanel() {
   });
   if (!connected)
     return (
-      <Empty title="Connect your Last.fm account first" action={<LinkButton to="/settings/integrations">Open settings</LinkButton>}>
-        Connect Last.fm under Settings → Integrations to import the songs you listen to most.
-      </Empty>
+      <Empty title="Connect your Last.fm account first" action={<LinkButton to="/settings/integrations">Open settings</LinkButton>} />
     );
   const p = preview.data;
   const invalid = !(Number(input) >= 1);
@@ -651,9 +647,7 @@ function BandcampPanel() {
   const [busy, setBusy] = useState(false);
   if (!features?.bandcamp_purchases)
     return (
-      <Empty title="Connect your Bandcamp account first" action={<LinkButton to="/settings/integrations">Open settings</LinkButton>}>
-        Add your Bandcamp identity cookie under Settings → Integrations to download your purchases in lossless quality.
-      </Empty>
+      <Empty title="Connect your Bandcamp account first" action={<LinkButton to="/settings/integrations">Open settings</LinkButton>} />
     );
   return (
     <div className="max-w-xl space-y-3">

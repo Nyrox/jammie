@@ -96,6 +96,7 @@ export function RemoteTrackRow({
   index,
   list,
   showCover = true,
+  showAlbum = true,
   extra,
   sources,
   targetAlbumId,
@@ -106,6 +107,8 @@ export function RemoteTrackRow({
   /** Sibling tracks so "play" queues the rest. */
   list?: RemoteTrack[];
   showCover?: boolean;
+  /** The album column (off where every row is from the same album). */
+  showAlbum?: boolean;
   extra?: React.ReactNode;
   /** Every source of this track (including `t`): shown as one badge per provider, `t`'s highlighted. */
   sources?: RemoteTrack[];
@@ -143,7 +146,7 @@ export function RemoteTrackRow({
       )}
       {showCover && (
         <div className="relative shrink-0">
-          <Cover url={t.artwork_url} alt={t.title} seed={t.id} size={128} className="size-11 sm:size-10" rounded="rounded" />
+          <Cover url={t.artwork_url} alt={t.title} seed={t.id} size={128} className="size-11 sm:size-9" rounded="rounded" />
           <button
             type="button"
             aria-label={`Play ${t.title}`}
@@ -154,32 +157,33 @@ export function RemoteTrackRow({
           </button>
         </div>
       )}
+      {/* Laid out like the library's song rows (TrackList): badges by the title, album in a column. */}
       <div className="min-w-0 flex-1">
-        <div dir="auto" className="truncate font-medium">
-          {t.title}
+        <div className="flex items-center gap-2">
+          <span dir="auto" className="truncate font-medium">
+            {t.title}
+          </span>
+          <SourceBadges active={t} sources={sources} />
         </div>
-        <div className="truncate text-xs text-muted">
+        <div className="truncate text-[13px] text-muted sm:text-xs">
           <RemoteArtistLinks t={t} />
-          {t.album && (
-            <>
-              {" · "}
-              {t.album_id ? (
-                <Link
-                  to={remoteAlbumPath({ provider: t.provider, id: t.album_id })}
-                  dir="auto"
-                  className="hover:text-white hover:underline"
-                >
-                  {t.album}
-                </Link>
-              ) : (
-                <span dir="auto">{t.album}</span>
-              )}
-            </>
-          )}
         </div>
       </div>
+      {showAlbum &&
+        (t.album && t.album_id ? (
+          <Link
+            to={remoteAlbumPath({ provider: t.provider, id: t.album_id })}
+            dir="auto"
+            className="hidden w-[28%] min-w-0 truncate text-muted hover:text-white hover:underline md:block"
+          >
+            {t.album}
+          </Link>
+        ) : (
+          <span dir="auto" className="hidden w-[28%] min-w-0 truncate text-muted md:block">
+            {t.album}
+          </span>
+        ))}
       {extra}
-      <SourceBadges active={t} sources={sources} />
       <span className="hidden w-12 shrink-0 text-right text-xs text-muted tabular-nums sm:block">{formatDuration(t.duration_ms)}</span>
       {owned ? (
         <Link
@@ -215,14 +219,9 @@ export function SourceBadges({ active, sources }: { active: RemoteTrack; sources
   const byProvider = new Map<string, RemoteTrack>([[active.provider, active]]);
   for (const s of sources ?? []) if (!byProvider.has(s.provider)) byProvider.set(s.provider, s);
   const list = [...byProvider.values()].sort((a, b) => PROVIDER_RANK[a.provider] - PROVIDER_RANK[b.provider]);
-  if (list.length === 1)
-    return (
-      <a href={active.url} target="_blank" rel="noreferrer noopener" title={`Open on ${providerLabel(active.provider)}`} className="inline-flex rounded">
-        <ProviderBadge provider={active.provider} />
-      </a>
-    );
+  // Same look as the library's source badges (ProviderBadges): every source alike, none on phones.
   return (
-    <span className="inline-flex items-center gap-1">
+    <span className="hidden gap-1 sm:inline-flex">
       {list.map((s) => (
         <a
           key={s.provider}
@@ -230,7 +229,7 @@ export function SourceBadges({ active, sources }: { active: RemoteTrack; sources
           target="_blank"
           rel="noreferrer noopener"
           title={s === active ? `Plays from ${providerLabel(s.provider)}` : `Also on ${providerLabel(s.provider)}`}
-          className={cn("inline-flex rounded", s !== active && "opacity-35 grayscale hover:opacity-100 hover:grayscale-0 focus-visible:opacity-100 max-sm:hidden")}
+          className="inline-flex rounded hover:brightness-125"
         >
           <ProviderBadge provider={s.provider} />
         </a>

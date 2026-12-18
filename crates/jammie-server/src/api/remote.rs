@@ -23,6 +23,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(resolve_album))
         .routes(routes!(parse_url))
         .routes(routes!(artist_elsewhere))
+        .routes(routes!(genre_online))
 }
 
 pub fn provider_str(p: RemoteProvider) -> &'static str {
@@ -176,6 +177,37 @@ async fn artist(State(s): State<AppState>, _d: AuthDevice, Path((provider, id)):
     })
     .await?;
     Ok(Json(d))
+}
+
+#[derive(serde::Deserialize, utoipa::IntoParams)]
+struct GenreOnlineQuery {
+    /// How many songs (default 20, at most 60).
+    limit: Option<usize>,
+}
+
+/// A genre's most played songs online (Last.fm's chart for its name) as playable copies, owned
+/// ones marked. Empty without Last.fm.
+#[utoipa::path(get, path = "/genres/{id}/online", tag = "genres", params(GenreOnlineQuery), responses((status = 200, body = Vec<RemoteTrack>)))]
+async fn genre_online(State(s): State<AppState>, _d: AuthDevice, Path(id): Path<String>, Query(q): Query<GenreOnlineQuery>) -> ApiResult<Vec<RemoteTrack>> {
+    let name: Option<String> = rd(&s, move |c| Ok(c.query_row("SELECT name FROM genres WHERE id = ?1", [id], |r| r.get(0)).optional()?)).await?;
+    let name = name.ok_or_else(|| Error::not_found("genre"))?;
+    let want = q.limit.unwrap_or(20).clamp(1, 60);
+    let songs = crate::reco::songs::genre_chart(&s, &[name]).await;
+    let mut seen = std::collections::HashSet::new();
+    let tracks: Vec<RemoteTrack> = crate::reco::songs::resolve(&s, &songs, want, "genre", 1.0)
+        .await
+        .into_iter()
+        .filter_map(|r| r.remote)
+        .filter(|t| seen.insert((t.provider, t.id.clone())))
+        .collect();
+    Ok(Json(
+        rd(&s, move |c| {
+            let mut v = tracks;
+            annotate_tracks(c, &mut v)?;
+            Ok(v)
+        })
+        .await?,
+    ))
 }
 
 #[utoipa::path(get, path = "/remote/{provider}/tracks/{id}", tag = "remote", responses((status = 200, body = RemoteTrack)))]

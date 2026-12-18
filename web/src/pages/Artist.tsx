@@ -1,3 +1,4 @@
+import { useShowMore } from "@/components/ui/ShowMore";
 import { PlayCircle, ShuffleButton } from "@/components/library/ListControls";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
@@ -210,7 +211,7 @@ function ArtistView({ d }: { d: ArtistDetail }) {
 }
 
 function Overview({ d }: { d: ArtistDetail }) {
-  const [all, setAll] = useState(false);
+  const more = useShowMore(d.top_tracks.length, 5);
   const groups = useMemo(() => groupByType(d.albums, (a) => a.album_type), [d.albums]);
   // The artist's top tracks online (every provider it's on), owned ones marked.
   const offline = useOffline();
@@ -227,14 +228,8 @@ function Overview({ d }: { d: ArtistDetail }) {
       {online.data && <OnlineTopTracks m={online.data} />}
       {d.top_tracks.length > 0 && (
         <Section title="Most played by you">
-          <TrackList tracks={d.top_tracks.slice(0, all ? 10 : 5)} context={{ kind: "artist", id: d.artist.id }} showArtist={false} showPlays />
-          {d.top_tracks.length > 5 && (
-            <div className="mt-3">
-              <Button size="sm" variant="ghost" onClick={() => setAll(!all)}>
-                {all ? "Show less" : "Show more"}
-              </Button>
-            </div>
-          )}
+          <TrackList tracks={d.top_tracks.slice(0, more.limit)} context={{ kind: "artist", id: d.artist.id }} showArtist={false} showPlays />
+          {more.control}
         </Section>
       )}
       {groups.map(([type, albums]) => (

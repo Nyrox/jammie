@@ -1,3 +1,4 @@
+import { useShowMore } from "@/components/ui/ShowMore";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -6,7 +7,7 @@ import { api, type ParsedUrlPreview } from "@/api/endpoints";
 import { qk } from "@/api/queryClient";
 import type { RemoteProvider, SearchResponse } from "@/api/types";
 import { describeFilter, freeText, removeParsedFilter, FILTER_FIELDS } from "@/lib/query";
-import { groupAlbums, groupTracks } from "@/lib/remoteGroup";
+import { groupAlbums, groupTracks, rankAlbums, rankArtists, rankTracks } from "@/lib/remoteGroup";
 import { playRemote } from "@/lib/playback";
 import { usePlayer } from "@/stores/player";
 import { warmUpYouTube } from "@/audio/bridge";
@@ -280,18 +281,13 @@ function LocalResults({ q, setQ, withOnline = false }: { q: string; setQ: (v: st
               </div>
             </Section>
           )}
-          <p className="text-xs text-faint">
-            {d.fuzzy ? "No exact matches — showing similar results. " : ""}
-            {d.took_ms} ms
-            {!withOnline && (
-              <>
-                {" · "}
-                <Link to={`/search?tab=remote&q=${encodeURIComponent(q)}`} className="hover:underline">
-                  Search online instead
-                </Link>
-              </>
-            )}
-          </p>
+          {!withOnline && (
+            <p className="text-xs text-faint">
+              <Link to={`/search?tab=remote&q=${encodeURIComponent(q)}`} className="hover:underline">
+                Search online instead
+              </Link>
+            </p>
+          )}
         </>
       )}
     </div>
@@ -374,12 +370,14 @@ function RemoteResults({ q }: { q: string }) {
     staleTime: 5 * 60_000,
     enabled: providers.length > 0,
   });
-  const tracks = useMemo(() => groupTracks(r.data?.results.flatMap((x) => x.tracks) ?? []), [r.data]);
-  const albums = useMemo(() => groupAlbums(r.data?.results.flatMap((x) => x.albums) ?? []), [r.data]);
-  const artists = r.data?.results.flatMap((x) => x.artists) ?? [];
+  // Best matches first, whichever provider found them.
+  const tracks = useMemo(() => rankTracks(groupTracks(r.data?.results.flatMap((x) => x.tracks) ?? []), q), [r.data, q]);
+  const albums = useMemo(() => rankAlbums(groupAlbums(r.data?.results.flatMap((x) => x.albums) ?? []), q), [r.data, q]);
+  const artists = useMemo(() => rankArtists(r.data?.results.flatMap((x) => x.artists) ?? [], q), [r.data, q]);
   const errors = r.data?.results.filter((x) => x.error) ?? [];
   const streamable = tracks.map((g) => g.all.find((t) => t.streamable)).filter((t): t is NonNullable<typeof t> => !!t);
   const hasYouTube = tracks.some((g) => g.all.some((t) => t.provider === "youtube"));
+  const moreSongs = useShowMore(tracks.length, 10);
   useEffect(() => {
     if (hasYouTube) warmUpYouTube();
   }, [hasYouTube]);
@@ -427,13 +425,10 @@ function RemoteResults({ q }: { q: string }) {
             )
           }
         >
-          {tracks.slice(0, kind === "all" ? 10 : undefined).map((g) => (
-            <RemoteTrackRow
-              key={g.key}
-              t={g.primary}
-              sources={g.all}
-            />
+          {tracks.slice(0, kind === "all" ? moreSongs.limit : undefined).map((g, i) => (
+            <RemoteTrackRow key={g.key} t={g.primary} index={i} list={streamable} sources={g.all} showCover />
           ))}
+          {kind === "all" && moreSongs.control}
         </Section>
       )}
       {(kind === "all" || kind === "album") && albums.length > 0 && (
