@@ -14,6 +14,10 @@ import { PROVIDER_RANK } from "@/lib/remoteGroup";
 import { acquire } from "./acquire";
 import { notInterestedSongItems } from "@/lib/notInterested";
 import { fromInteractive, isCoarsePointer } from "@/components/ui/hooks";
+import { errorMessage } from "@/api/client";
+import { toastFor } from "@/lib/notify";
+
+const toast = toastFor("playback");
 
 export function remoteAlbumPath(a: Pick<RemoteAlbum, "provider" | "id">): string {
   return `/remote/${a.provider}/albums/${encodeURIComponent(a.id)}`;
@@ -25,22 +29,54 @@ export function remoteArtistPath(a: Pick<RemoteArtist, "provider" | "id">): stri
 const artistKey = (s: string) => s.normalize("NFKC").toLocaleLowerCase().replace(/\s+/g, " ").trim();
 
 /**
+ * Find an artist known only by name: the library artist if there is one, else the artist with
+ * exactly that name online (on `provider` when given). Null when neither turns up.
+ */
+async function findArtistByName(provider: RemoteProvider | undefined, name: string): Promise<{ library: string } | { remote: RemoteArtist } | null> {
+  const key = artistKey(name);
+  const lib = await api.search.suggest(name, 8);
+  const hit = lib.find((s) => s.kind === "artist" && artistKey(s.label) === key);
+  if (hit) return { library: hit.id };
+  const res = await api.remote.search({ q: name, ...(provider ? { providers: provider } : {}), kinds: "artist", limit: 5 });
+  const a = res.results.flatMap((r) => r.artists).find((x) => artistKey(x.name) === key);
+  if (!a) return null;
+  return a.library_artist_id ? { library: a.library_artist_id } : { remote: a };
+}
+
+/**
  * Open an artist known only by name from a remote track: the library artist if there is one,
  * else the artist's page on the track's provider, else a search for the name.
  */
 export async function openArtistByName(provider: RemoteProvider | undefined, name: string, navigate: (to: string) => void): Promise<void> {
-  const key = artistKey(name);
   try {
-    const lib = await api.search.suggest(name, 8);
-    const hit = lib.find((s) => s.kind === "artist" && artistKey(s.label) === key);
-    if (hit) return navigate(`/artists/${hit.id}`);
-    const res = await api.remote.search({ q: name, ...(provider ? { providers: provider } : {}), kinds: "artist", limit: 5 });
-    const a = res.results.flatMap((r) => r.artists).find((x) => artistKey(x.name) === key);
-    if (a) return navigate(a.library_artist_id ? `/artists/${a.library_artist_id}` : remoteArtistPath(a));
+    const found = await findArtistByName(provider, name);
+    if (found) return navigate("library" in found ? `/artists/${found.library}` : remoteArtistPath(found.remote));
   } catch {
     // Fall through to a search.
   }
   navigate(`/search?q=${encodeURIComponent(name)}`);
+}
+
+/** Play an artist that may not be in the library: its library songs, else its top songs online. */
+export async function playNamedArtist(a: NamedArtist): Promise<void> {
+  if (a.library_artist_id) return playArtist(a.library_artist_id, "now");
+  try {
+    let target = a.provider && a.id ? { provider: a.provider, id: a.id } : null;
+    if (!target) {
+      const found = await findArtistByName(a.provider, a.name);
+      if (found && "library" in found) return playArtist(found.library, "now");
+      if (found) target = found.remote;
+    }
+    if (!target) {
+      toast.error(`Couldn't find ${a.name} online`);
+      return;
+    }
+    const tracks = (await api.remote.artist(target.provider, target.id)).top_tracks;
+    if (tracks.length === 0) toast.error(`No songs by ${a.name} to play`);
+    else playRemote(tracks, "now");
+  } catch (e) {
+    toast.error(`Could not play ${a.name}: ${errorMessage(e)}`);
+  }
 }
 
 /**
@@ -385,11 +421,6 @@ export function OnlineArtistCard({
     e.preventDefault();
     void openArtistByName(a.provider, a.name, navigate);
   };
-  const play = a.library_artist_id
-    ? () => playArtist(a.library_artist_id!)
-    : a.provider && a.id
-      ? async () => playRemote((await api.remote.artist(a.provider!, a.id!)).top_tracks, "now")
-      : null;
   const menu = (e: React.MouseEvent) => menus.remoteArtist(e, a, { recommended });
   return (
     <div className="group relative w-full min-w-0 text-center" onContextMenu={menu}>
@@ -397,7 +428,7 @@ export function OnlineArtistCard({
         <Link to={to} onClick={onClick} className="block rounded-full">
           <ArtistImage url={image} name={a.name} className="w-full shadow-lg shadow-black/30 transition group-hover:brightness-75" />
         </Link>
-        {play && <CardPlayButton label={`Play ${a.name}`} onPlay={play} round />}
+        <CardPlayButton label={`Play ${a.name}`} onPlay={() => playNamedArtist(a)} />
       </div>
       <button
         type="button"

@@ -125,7 +125,7 @@ function TrackView({ d }: { d: TrackDetail }) {
 
       <div className="mb-6 flex flex-wrap gap-2">
         <PlayCircle onClick={() => playList([t], "now", null)} />
-        <IconButton size="lg" label="Start radio" onClick={() => void startRadio([{ kind: "track", id: t.id }], {}, t.title)}>
+        <IconButton size="lg" label="Start radio" onClick={() => void startRadio([{ kind: "track", id: t.id }], {}, t.title, t)}>
           <Radio className="size-5" />
         </IconButton>
         <IconButton size="lg" label={pinned ? "Remove download" : "Download for offline"} active={pinned} onClick={togglePin}>

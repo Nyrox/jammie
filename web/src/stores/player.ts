@@ -58,6 +58,8 @@ interface PlayerStore {
   playTracks(tracks: TrackSummary[], start?: number, context?: PlayContext | null, opts?: { shuffle?: boolean }): void;
   playEntries(entries: QueueEntry[], start?: number, context?: PlayContext | null, position?: number): void;
   playRemote(tracks: RemoteTrack[], start?: number, context?: PlayContext | null): void;
+  /** Replace everything around the current entry with `entries`, which play after it; the current song keeps playing where it is. */
+  replaceAroundCurrent(entries: QueueEntry[], context?: PlayContext | null): void;
   enqueue(items: Playable[], mode: "next" | "end"): void;
   enqueueEntries(entries: QueueEntry[], mode: "next" | "end"): void;
   rememberTracks(tracks: TrackSummary[]): void;
@@ -154,6 +156,13 @@ export const usePlayer = create<PlayerStore>()(
           error: null,
           restartNonce: get().restartNonce + 1,
         });
+      },
+
+      replaceAroundCurrent(entries, context = null) {
+        const cur = Q.current(get().queue);
+        if (!cur) return get().playEntries(entries, 0, context);
+        // Same uid and no restart nonce: the engine sees no switch and carries on.
+        set({ queue: Q.setQueue(get().queue, [cur, ...entries], 0), context, playing: true, error: null });
       },
 
       playRemote(tracks, start = 0, context = null) {

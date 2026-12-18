@@ -2,9 +2,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const suggest = vi.fn();
 const search = vi.fn();
-vi.mock("@/api/endpoints", () => ({ api: { search: { suggest: (...a: unknown[]) => suggest(...a) }, remote: { search: (...a: unknown[]) => search(...a) } } }));
+const artist = vi.fn();
+vi.mock("@/api/endpoints", () => ({
+  api: {
+    search: { suggest: (...a: unknown[]) => suggest(...a) },
+    remote: { search: (...a: unknown[]) => search(...a), artist: (...a: unknown[]) => artist(...a) },
+  },
+}));
+const playArtist = vi.fn();
+const playRemote = vi.fn();
+vi.mock("@/lib/playback", () => ({ playArtist: (...a: unknown[]) => playArtist(...a), playRemote: (...a: unknown[]) => playRemote(...a) }));
 
-const { openArtistByName } = await import("./RemoteItems");
+const { openArtistByName, playNamedArtist } = await import("./RemoteItems");
 
 describe("openArtistByName", () => {
   beforeEach(() => {
@@ -34,5 +43,31 @@ describe("openArtistByName", () => {
     const nav = vi.fn();
     await openArtistByName("soundcloud", "A & B", nav);
     expect(nav).toHaveBeenCalledWith("/search?q=A%20%26%20B");
+  });
+});
+
+describe("playNamedArtist", () => {
+  beforeEach(() => {
+    suggest.mockReset();
+    search.mockReset();
+    artist.mockReset();
+    playArtist.mockReset();
+    playRemote.mockReset();
+  });
+
+  it("plays the library artist found by name", async () => {
+    suggest.mockResolvedValue([{ kind: "artist", id: "a1", label: "Charli XCX" }]);
+    await playNamedArtist({ name: "Charli xcx" });
+    expect(playArtist).toHaveBeenCalledWith("a1", "now");
+  });
+
+  it("else the top songs of the artist found online", async () => {
+    suggest.mockResolvedValue([]);
+    search.mockResolvedValue({ results: [{ artists: [{ provider: "deezer", id: "42", name: "dog", library_artist_id: null }] }] });
+    artist.mockResolvedValue({ top_tracks: [{ id: "t" }] });
+    await playNamedArtist({ name: "dog" });
+    expect(search).toHaveBeenCalledWith({ q: "dog", kinds: "artist", limit: 5 });
+    expect(artist).toHaveBeenCalledWith("deezer", "42");
+    expect(playRemote).toHaveBeenCalledWith([{ id: "t" }], "now");
   });
 });

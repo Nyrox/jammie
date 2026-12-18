@@ -17,6 +17,7 @@ import { entryFromRemote, entryFromTrack, usePlayer } from "@/stores/player";
 import { useRadio } from "@/stores/radio";
 import { db } from "@/offline/db";
 import { isOffline } from "@/stores/net";
+import { seedsId, songKey } from "@/lib/endless";
 const toast = toastFor("playback");
 
 export type EnqueueMode = "now" | "next" | "end";
@@ -170,23 +171,51 @@ export function radioEntries(tracks: RadioTrack[]): { entries: QueueEntry[]; lib
   return { entries, lib };
 }
 
-/** Generate a radio from seeds and start playing it. */
-export async function startRadio(seeds: Seed[], extra: Partial<RadioRequest> = {}, label?: string, lead: RemoteTrack[] = []): Promise<void> {
+/** Ids and a normalised "title|artist" a song is known by, to spot it again from another source. */
+function songKeys(t: TrackSummary | RemoteTrack): string[] {
+  if ("provider" in t) {
+    const keys = [`${t.provider}:${t.id}`, `song:${songKey(t.title, t.artists[0] ?? t.artist)}`];
+    if (t.library_track_id) keys.push(`lib:${t.library_track_id}`);
+    return keys;
+  }
+  return [`lib:${t.id}`, `song:${songKey(t.title, t.artists[0]?.name ?? t.artist_credit)}`];
+}
+
+function entryKeys(e: QueueEntry, tracks: Record<string, TrackSummary>): string[] {
+  if (e.remote) return songKeys(e.remote);
+  if (!e.track_id) return [];
+  const t = tracks[e.track_id];
+  return t ? songKeys(t) : [`lib:${e.track_id}`];
+}
+
+/**
+ * Generate a radio from seeds and start playing it. `lead` is the song the radio is started
+ * from: it plays first (and only once), and if it's already playing it carries on uninterrupted.
+ */
+export async function startRadio(seeds: Seed[], extra: Partial<RadioRequest> = {}, label?: string, lead?: TrackSummary | RemoteTrack): Promise<void> {
   const id = toast.loading(label ? `Starting ${label} radio…` : "Starting radio…");
   try {
     const req: RadioRequest = { seeds, size: 60, exclude_track_ids: [], ...extra };
-    const res = await api.radio.generate(req);
+    // An online song that can't be streamed (Spotify) leads with a copy from a source that can.
+    const [res, first] = await Promise.all([api.radio.generate(req), lead && "provider" in lead ? playableCopy(lead) : (lead ?? null)]);
     useRadio.getState().setLast(res, seeds, req);
-    // Online songs a radio is built from play first (library seeds already do).
-    const { entries, lib } = radioEntries([...lead.map((r) => ({ track: null, remote: r, score: 0, reasons: [] })), ...res.tracks]);
+    const leadKeys = new Set([...(lead ? songKeys(lead) : []), ...(first ? songKeys(first) : [])]);
+    const isLead = (keys: string[]) => keys.some((k) => leadKeys.has(k));
+    const rest = res.tracks.filter((t) => !isLead([...(t.track ? songKeys(t.track) : []), ...(t.remote ? songKeys(t.remote) : [])]));
+    const p = usePlayer.getState();
+    const context: PlayContext = { kind: "radio", id: seedsId(seeds) };
+    const cur = p.queue.items[p.queue.index];
+    const leadPlaying = !!cur && leadKeys.size > 0 && isLead(entryKeys(cur, p.tracks));
+    const leadTrack: RadioTrack[] = first && !leadPlaying ? [{ track: "provider" in first ? null : first, remote: "provider" in first ? first : null, score: 0, reasons: [] }] : [];
+    const { entries, lib } = radioEntries([...leadTrack, ...rest]);
     if (entries.length === 0) {
       toast.error("The radio came back empty — try other seeds", { id });
       return;
     }
-    const p = usePlayer.getState();
     p.rememberTracks(lib);
-    p.playEntries(entries, 0, { kind: "radio", id: seeds.map((s) => `${s.kind}:${s.id}`).join(",") });
-    toast.success(res.title, { id, description: `${entries.length} songs` });
+    if (leadPlaying) p.replaceAroundCurrent(entries, context);
+    else p.playEntries(entries, 0, context);
+    toast.success(res.title, { id, description: `${entries.length + (leadPlaying ? 1 : 0)} songs` });
   } catch (e) {
     toast.error(`Radio failed: ${errorMessage(e)}`, { id });
   }

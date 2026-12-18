@@ -146,13 +146,13 @@ export function NowPlaying() {
                 <VolumeControl />
               </div>
               {track ? (
-                <IconButton label="Start radio" onClick={() => void startRadio([{ kind: "track", id: track.id }], {}, track.title)}>
+                <IconButton label="Start radio" onClick={() => void startRadio([{ kind: "track", id: track.id }], {}, track.title, track)}>
                   <RadioIcon className="size-5" />
                 </IconButton>
               ) : entry?.remote ? (
                 <IconButton
                   label="Start radio"
-                  onClick={() => void startRadio([], { similar_to: [{ title: entry.remote!.title, artist: entry.remote!.artist }] }, entry.remote!.title, [entry.remote!])}
+                  onClick={() => void startRadio([], { similar_to: [{ title: entry.remote!.title, artist: entry.remote!.artist }] }, entry.remote!.title, entry.remote!)}
                 >
                   <RadioIcon className="size-5" />
                 </IconButton>

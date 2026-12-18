@@ -70,7 +70,7 @@ export function ArtistCard({ artist, subtitle }: { artist: ArtistSummary; subtit
         <Link to={`/artists/${artist.id}`} className="block rounded-full">
           <ArtistImage hash={artist.image} name={artist.name} className="w-full shadow-lg shadow-black/30 transition group-hover:brightness-75" />
         </Link>
-        <CardPlayButton label={`Play ${artist.name}`} onPlay={() => playArtist(artist.id)} round />
+        <CardPlayButton label={`Play ${artist.name}`} onPlay={() => playArtist(artist.id)} />
       </div>
       <button
         type="button"

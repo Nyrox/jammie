@@ -39,7 +39,7 @@ import { useDownloads } from "@/stores/downloads";
 import { confirmAction, useUi, type MenuItem } from "@/stores/ui";
 import { openMenuAt } from "@/components/ui/ContextMenu";
 import { acquire } from "@/components/remote/acquire";
-import { openAlbumByName, openArtistByName } from "@/components/remote/RemoteItems";
+import { openAlbumByName, openArtistByName, playNamedArtist } from "@/components/remote/RemoteItems";
 import { notInterestedArtistItems } from "@/lib/notInterested";
 import { plural } from "@/lib/format";
 import { openBulkTags } from "./BulkTagDialog";
@@ -115,6 +115,7 @@ export function useMenus() {
             tracks.slice(0, 5).map((t) => ({ kind: "track", id: t.id })),
             {},
             single?.title,
+            tracks[0],
           ),
       },
       ...extra,
@@ -326,7 +327,7 @@ export function useMenus() {
         label: single ? "Start radio" : "Start radio from these",
         icon: <Radio className={icon} />,
         onSelect: () =>
-          void startRadio([], { similar_to: tracks.slice(0, 5).map((t) => ({ title: t.title, artist: t.artist })) }, single?.title, tracks.filter((t) => t.streamable).slice(0, 1)),
+          void startRadio([], { similar_to: tracks.slice(0, 5).map((t) => ({ title: t.title, artist: t.artist })) }, single?.title, tracks.find((t) => t.streamable) ?? tracks[0]),
       },
       ...extra,
       sep,
@@ -490,7 +491,8 @@ export function useMenus() {
               onSelect: async () => void startRadio([], { similar_to: (await top()).slice(0, 5).map((t) => ({ title: t.title, artist: t.artist })) }, a.name),
             },
           ]
-        : [];
+        : // Known only by name: found in the library or online on demand.
+          [{ label: "Play", icon: <Play className={icon} />, onSelect: () => void playNamedArtist(a) }];
     return [
       ...playback,
       ...(playback.length ? [sep] : []),
