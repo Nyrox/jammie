@@ -27,7 +27,12 @@ export interface MergedArtist {
 export function mergeArtist(details: RemoteArtistDetail[]): MergedArtist {
   const name = details[0]?.artist.name ?? "";
   const albums = groupAlbums(details.flatMap((d) => d.albums.map((a) => ({ ...a, artist: name }))));
-  const tracks = groupTracks(details.flatMap((d) => d.top_tracks));
+  // One entry per song, whatever its length: the official video and the audio of a song differ
+  // by more than a few seconds (an artist's top songs are never two versions of one title).
+  const tracks = groupTracks(
+    details.flatMap((d) => d.top_tracks),
+    Number.POSITIVE_INFINITY,
+  );
   // Every provider's best songs first.
   const rank = new Map<string, number>();
   for (const d of details) d.top_tracks.forEach((t, i) => rank.set(`${t.provider}:${t.id}`, Math.min(rank.get(`${t.provider}:${t.id}`) ?? i, i)));

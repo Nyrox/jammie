@@ -86,12 +86,45 @@ pub fn choose_mbid(cands: &[MbArtistSummary], discographies: &[Vec<MbReleaseGrou
     None
 }
 
-/// Find the artist's MusicBrainz id by name, strictly (see [`choose_mbid`]).
+/// Find the artist's MusicBrainz id by name, strictly (see [`choose_mbid`]). Never one that another
+/// library artist already has.
 pub async fn resolve_mbid(s: &AppState, artist_id: &str, name: &str) -> Result<Option<String>> {
+    let chosen = lookup_mbid(s, artist_id, name).await?;
+    // Never steal an MBID that another library artist already has.
+    if let Some(m) = &chosen {
+        if holder_of(s, m, artist_id).await?.is_some() {
+            return Ok(None);
+        }
+    }
+    Ok(chosen)
+}
+
+/// The library artist (other than `artist_id`) that has this MusicBrainz id.
+async fn holder_of(s: &AppState, mbid: &str, artist_id: &str) -> Result<Option<String>> {
+    let (m, id) = (mbid.to_string(), artist_id.to_string());
+    s.db
+        .read(move |c| Ok(c.query_row("SELECT id FROM artists WHERE mbid = ?1 AND id != ?2", params![m, id], |r| r.get(0)).optional()?))
+        .await
+}
+
+/// [`resolve_mbid`] without the check that no other library artist has it.
+async fn lookup_mbid(s: &AppState, artist_id: &str, name: &str) -> Result<Option<String>> {
     let integ = s.integrations.get(&s.settings);
     let mb = &integ.meta.mb;
     let results = mb.search_artists(name, 10).await?;
-    let cands: Vec<MbArtistSummary> = strict_candidates(name, &results).into_iter().take(4).collect();
+    let mut cands: Vec<MbArtistSummary> = strict_candidates(name, &results).into_iter().take(4).collect();
+    // Known under another name on MusicBrainz ("Kanye West" is an alias of "Ye"): accepted only
+    // when its discography overlaps the library (below).
+    let by_alias = cands.is_empty();
+    if by_alias {
+        let k = text::artist_key(name);
+        cands = results
+            .iter()
+            .filter(|a| a.score.unwrap_or(100) >= MIN_SEARCH_SCORE && a.aliases.iter().any(|x| text::artist_key(x) == k))
+            .take(4)
+            .cloned()
+            .collect();
+    }
     if cands.is_empty() {
         return Ok(None);
     }
@@ -105,19 +138,10 @@ pub async fn resolve_mbid(s: &AppState, artist_id: &str, name: &str) -> Result<O
             Err(e) => return Err(e),
         });
     }
-    let chosen = choose_mbid(&cands, &discos, &albums, &tracks);
-    // Never steal an MBID that another library artist already has.
-    if let Some(m) = &chosen {
-        let (m2, id) = (m.clone(), artist_id.to_string());
-        let taken: bool = s
-            .db
-            .read(move |c| Ok(c.query_row("SELECT EXISTS(SELECT 1 FROM artists WHERE mbid = ?1 AND id != ?2)", params![m2, id], |r| r.get(0))?))
-            .await?;
-        if taken {
-            return Ok(None);
-        }
+    if by_alias && (discos.iter().all(|d| overlap(d, &albums, &tracks) == 0)) {
+        return Ok(None);
     }
-    Ok(chosen)
+    Ok(choose_mbid(&cands, &discos, &albums, &tracks))
 }
 
 fn aliases_of(c: &Connection, id: &str) -> Result<Vec<String>> {
@@ -317,6 +341,16 @@ pub async fn job(ctx: JobCtx) -> Result<Option<Value>> {
         return Ok(Some(json!({ "skipped": "artist no longer exists" })));
     };
     ctx.set_title(format!("Artist info for {}", row.name)).await;
+    // A name joining several people ("Kanye West & Lil Pump", from download tags): split it up
+    // first (the startup repair, now rather than at the next restart).
+    if [" & ", " x ", ", with ", " / ", ", "].iter().any(|j| row.name.to_lowercase().contains(j)) {
+        s.db.write(|tx| crate::library::credits::repair_with_joined_artists(tx)).await?;
+        let id = p.artist_id.clone();
+        let gone = s.db.read(move |c| Ok(!c.query_row("SELECT EXISTS(SELECT 1 FROM artists WHERE id = ?1)", [id], |r| r.get::<_, bool>(0))?)).await?;
+        if gone {
+            return Ok(Some(json!({ "skipped": "split into its artists" })));
+        }
+    }
     if is_various(&row.name) {
         let id = p.artist_id.clone();
         s.db.write(move |tx| Ok(tx.execute("UPDATE artists SET enriched_at = ?1 WHERE id = ?2", params![time::now_ms(), id])?)).await?;
@@ -330,7 +364,37 @@ pub async fn job(ctx: JobCtx) -> Result<Option<Value>> {
     ctx.progress(0.05, "Looking up MusicBrainz").await;
     let mut mbid = row.mbid.clone();
     if mbid.is_none() {
-        mbid = resolve_mbid(&s, &p.artist_id, &row.name).await?;
+        mbid = lookup_mbid(&s, &p.artist_id, &row.name).await?;
+        // Another library artist already is this MusicBrainz artist: the same artist under another
+        // name ("Kanye West" and "Ye", a credit's spelling and the tags'). Merge into it, unless
+        // either was edited by hand (the user may have separated them on purpose).
+        if let Some(m) = mbid.clone()
+            && let Some(other) = holder_of(&s, &m, &p.artist_id).await?
+        {
+            let (id, into) = (p.artist_id.clone(), other.clone());
+            let merged = s
+                .db
+                .write(move |tx| {
+                    let manual: bool = tx.query_row(
+                        "SELECT COUNT(*) FROM artists WHERE id IN (?1, ?2) AND metadata_state = 'manual'",
+                        params![id, into],
+                        |r| r.get::<_, i64>(0),
+                    )? > 0;
+                    if manual {
+                        return Ok(false);
+                    }
+                    crate::library::merge::merge_artists(tx, &into, std::slice::from_ref(&id))?;
+                    Ok(true)
+                })
+                .await?;
+            if merged {
+                tracing::info!(artist = %row.name, into = %other, "merged a duplicate artist (same MusicBrainz artist)");
+                // The merged artist picks up this name as an alias; refresh it as a whole.
+                let _ = crate::enrich::enqueue_artist(&s, &other, true).await;
+                return Ok(Some(json!({ "merged_into": other })));
+            }
+            mbid = None;
+        }
     }
     ctx.check()?;
     let mut mb_artist: Option<MbArtist> = None;

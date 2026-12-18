@@ -304,7 +304,8 @@ fn split_joined(name: &str) -> Vec<(String, String)> {
 ///   spellings) tells which: the artist is renamed to it, keeping the id, and a plain duplicate
 ///   is merged in. Real groups ("Emerson, Lake & Palmer") have no such part and are left alone.
 /// - Without an id: split when every part is an artist of its own in the library, or the
-///   name says ", with ".
+///   name says ", with ", or one part is an artist of its own and no other part is a backing band
+///   ("Kanye West & Lil Pump" with Kanye West in the library; not "Bob Marley & The Wailers").
 ///
 /// Tracks and albums that came from tags (not identified) and don't credit the other people yet
 /// gain them; identified ones already credit them separately. Returns the albums that gained
@@ -376,10 +377,14 @@ pub fn repair_with_joined_artists(c: &Connection) -> Result<Vec<String>> {
         } else {
             let with = name.to_lowercase().contains(WITH_JOIN);
             let mut all_exist = true;
+            let mut any_exists = false;
             for (p, _) in &parts {
-                all_exist &= exists_alone(p)?;
+                let e = exists_alone(p)?;
+                all_exist &= e;
+                any_exists |= e;
             }
-            if !(with || all_exist) {
+            let band = parts.iter().skip(1).any(|(p, _)| p.to_lowercase().starts_with("the "));
+            if !(with || all_exist || (any_exists && !band)) {
                 continue;
             }
             (parts[0].0.clone(), parts[1..].to_vec())

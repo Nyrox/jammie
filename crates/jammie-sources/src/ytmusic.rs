@@ -250,11 +250,13 @@ impl Provider for YouTubeMusic {
                             for t in top_tracks.iter_mut().filter(|t| t.duration_ms.is_none()) {
                                 t.duration_ms = pl.tracks.iter().find(|x| x.id == t.id).and_then(|x| x.duration_ms);
                             }
+                            // One per song: the list may hold a song's video and its audio.
+                            let key = |t: &RemoteTrack| jammie_core::text::match_key(&jammie_core::text::clean_title(&t.title));
                             for t in pl.tracks {
                                 if top_tracks.len() >= 50 {
                                     break;
                                 }
-                                if !top_tracks.iter().any(|x| x.id == t.id) {
+                                if !top_tracks.iter().any(|x| x.id == t.id || key(x) == key(&t)) {
                                     top_tracks.push(t);
                                 }
                             }

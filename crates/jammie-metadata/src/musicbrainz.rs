@@ -287,6 +287,9 @@ pub struct MbArtistSummary {
     pub begin: Option<String>,
     pub end: Option<String>,
     pub score: Option<i32>,
+    /// Other names (e.g. "Kanye West" for "Ye"), as search results carry them.
+    #[serde(default)]
+    pub aliases: Vec<String>,
 }
 
 fn format_summary(formats: impl Iterator<Item = String>) -> Option<String> {
@@ -781,6 +784,7 @@ fn conv_artist_summary(a: raw::Artist) -> MbArtistSummary {
         begin: nonempty(ls.begin),
         end: nonempty(ls.end),
         score: a.score,
+        aliases: a.aliases.into_iter().map(|x| x.name).collect(),
     }
 }
 
