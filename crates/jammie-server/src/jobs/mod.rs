@@ -477,7 +477,8 @@ impl JobQueue {
             Err(_) => {
                 handle.abort();
                 tracing::warn!(job = %id, %kind, minutes = limit.as_secs() / 60, "job timed out");
-                Err(Error::other(format!("timed out after {} minutes", limit.as_secs() / 60)))
+                // Usually a busy upstream (MusicBrainz answering 503): try again later.
+                Err(Error::upstream("jobs", format!("timed out after {} minutes", limit.as_secs() / 60)))
             }
         };
         self.cancels.remove(&id);

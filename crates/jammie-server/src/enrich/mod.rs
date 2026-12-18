@@ -134,7 +134,9 @@ pub async fn enqueue_artist(s: &AppState, artist_id: &str, force: bool) -> Resul
             "enrich.artist",
             format!("Artist info for {name}"),
             ArtistJob { artist_id: artist_id.to_string(), force },
-            EnqueueOpts { dedupe_key: Some(format!("enrich.artist:{artist_id}")), ..Default::default() },
+            // Ahead of album identification: artists take a few lookups, albums many (and an
+            // artist's turn is what merges duplicates).
+            EnqueueOpts { dedupe_key: Some(format!("enrich.artist:{artist_id}")), priority: 1, ..Default::default() },
         )
         .await?;
     Ok(Some(j))

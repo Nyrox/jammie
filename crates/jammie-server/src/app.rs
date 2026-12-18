@@ -56,6 +56,8 @@ pub async fn build_state(cfg: Config) -> anyhow::Result<AppState> {
             if n > 0 {
                 tracing::info!(genres = n, "seeded genre taxonomy");
             }
+            // Artist lookups go ahead of album identification (also those queued before that rule).
+            tx.execute("UPDATE jobs SET priority = 1 WHERE kind = 'enrich.artist' AND status = 'queued' AND priority < 1", [])?;
             let mut repaired = crate::library::credits::repair_joined_artists(tx)?;
             repaired.extend(crate::library::credits::repair_with_joined_artists(tx)?);
             Ok(repaired)
