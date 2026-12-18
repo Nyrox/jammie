@@ -24,9 +24,52 @@ export function setMetadata(m: Metadata | null): void {
   if (web) web.metadata = m ? new MediaMetadata(m) : null;
 }
 
+/** Ten seconds of 8-bit silence (a WAV), as an object URL. */
+function silence(seconds = 10, rate = 8000): string {
+  const n = seconds * rate;
+  const v = new DataView(new ArrayBuffer(44 + n));
+  const str = (o: number, t: string) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  str(0, "RIFF");
+  v.setUint32(4, 36 + n, true);
+  str(8, "WAVE");
+  str(12, "fmt ");
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); // PCM
+  v.setUint16(22, 1, true); // mono
+  v.setUint32(24, rate, true);
+  v.setUint32(28, rate, true);
+  v.setUint16(32, 1, true);
+  v.setUint16(34, 8, true);
+  str(36, "data");
+  v.setUint32(40, n, true);
+  new Uint8Array(v.buffer, 44).fill(128);
+  return URL.createObjectURL(new Blob([v.buffer], { type: "audio/wav" }));
+}
+
+let keepAlive: HTMLAudioElement | null = null;
+
+/**
+ * Chrome hands media keys (and its media controls) only to a page with an audible media element,
+ * and an element routed through Web Audio (as the player's are) doesn't count. So while music
+ * plays, a looping silent element plays too.
+ */
+function keepMediaKeys(playing: boolean): void {
+  if (!keepAlive) {
+    if (!playing) return;
+    keepAlive = new Audio(silence());
+    keepAlive.loop = true;
+    keepAlive.volume = 0.01;
+  }
+  if (playing) void keepAlive.play().catch(() => {});
+  else keepAlive.pause();
+}
+
 export function setPlaybackState(playing: boolean): void {
   if (isNative) void NativeSession.setPlaybackState({ playbackState: playing ? "playing" : "paused" }).catch(() => {});
-  else if (web) web.playbackState = playing ? "playing" : "paused";
+  else if (web) {
+    keepMediaKeys(playing);
+    web.playbackState = playing ? "playing" : "paused";
+  }
 }
 
 export function setPositionState(s: { duration: number; position: number; playbackRate: number }): void {
