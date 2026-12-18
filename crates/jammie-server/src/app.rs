@@ -148,6 +148,7 @@ pub async fn serve(cfg: Config) -> anyhow::Result<()> {
     state.events.spawn_change_watcher(state.db.clone());
     state.cache.spawn_evictor();
     crate::maintenance::spawn_scheduler(state.clone());
+    crate::relay::start().await;
 
     let app = crate::api::router(state.clone());
     let addr: SocketAddr = listen.parse().with_context(|| format!("invalid JAMMIE_LISTEN {listen}"))?;

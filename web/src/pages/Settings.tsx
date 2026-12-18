@@ -31,6 +31,8 @@ import { FEATURE_LABELS } from "@/components/library/Reasons";
 import { Button, IconButton } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/Dialog";
 import { Field, Select, Slider, Switch, TextInput } from "@/components/ui/Inputs";
+import { canShareConnection } from "@/lib/relay";
+import { useExtension } from "@/lib/extension";
 import { Badge, Empty, ErrorState, Loading, PageHeader } from "@/components/ui/Misc";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { IntegrationsSection } from "@/components/settings/Integrations";
@@ -276,6 +278,58 @@ function NotificationsSection() {
   );
 }
 
+/** The browser extension that keeps YouTube cookies current (shown once it's installed). */
+function ExtensionRow() {
+  const [ext, link] = useExtension();
+  const [busy, setBusy] = useState(false);
+  if (!ext.present) return null;
+  return (
+    <div className="flex items-center justify-between gap-3 text-sm">
+      <div className="min-w-0">
+        <div className="flex items-center gap-1.5">
+          Browser extension
+          <InfoTip text="Sends this browser's YouTube sign-in to the server whenever it changes, so YouTube downloads keep working without pasting cookies." />
+        </div>
+        <div className={cn("text-xs", ext.error ? "text-red-400" : "text-muted")}>
+          {ext.error ?? (!ext.linked ? "Not linked" : ext.syncedAt ? `Cookies sent ${relativeTime(ext.syncedAt)}` : "Linked")}
+        </div>
+      </div>
+      <Button
+        size="sm"
+        variant={ext.linked ? "ghost" : "primary"}
+        loading={busy}
+        onClick={async () => {
+          setBusy(true);
+          try {
+            await link();
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {ext.linked ? "Link again" : "Link"}
+      </Button>
+    </div>
+  );
+}
+
+/** This app lends its connection to the server's YouTube downloads (stored on this device). */
+function ShareConnectionSwitch() {
+  const on = useUi((s) => s.shareConnection);
+  return (
+    <Switch
+      checked={on}
+      onChange={(v) => useUi.getState().setShareConnection(v)}
+      label={
+        <span className="flex items-center gap-1.5">
+          Download from YouTube through this device
+          <InfoTip text="YouTube asks servers in datacenters to sign in. While this app is open, the server's YouTube downloads go through this device's internet connection instead (Wi-Fi only on phones). Only YouTube and Google are reached this way." />
+        </span>
+      }
+    />
+  );
+}
+
 function AppearanceSection() {
   const scale = useUi((s) => s.uiScale);
   return (
@@ -399,6 +453,7 @@ function LibrarySection({ s }: { s: Settings }) {
           label="Identify new albums automatically"
           description="Match against MusicBrainz as soon as music arrives."
         />
+        {canShareConnection() ? <ShareConnectionSwitch /> : <ExtensionRow />}
         <div>
           <div className="mb-1 flex justify-between text-sm">
             <span className="flex items-center gap-1.5">

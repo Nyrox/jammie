@@ -143,6 +143,7 @@ pub fn router(state: AppState) -> Router {
     let api = api
         .route("/openapi.json", get(move || async move { axum::Json(doc_json.as_ref().clone()) }))
         .route("/ws", get(crate::sync::ws::handler))
+        .route("/relay", get(crate::relay::handler))
         .fallback(api_not_found);
 
     let compression = CompressionLayer::new().compress_when(

@@ -26,7 +26,7 @@ test.beforeEach(async ({ signIn }) => {
   await signIn();
 });
 
-test("artists list, A–Z bar and sorting", async ({ page }) => {
+test("artists list and sorting", async ({ page }) => {
   await page.goto("/artists");
   await appReady(page);
   await expect(page.getByRole("heading", { level: 1, name: "Artists" })).toBeVisible();
@@ -34,12 +34,6 @@ test("artists list, A–Z bar and sorting", async ({ page }) => {
     await expect(artistLink(page, name), name).toBeVisible();
   }
 
-  // A–Z: letters without artists are disabled; picking one filters the grid.
-  const bar = page.getByRole("navigation", { name: "Jump to letter" });
-  await expect(bar.getByRole("button", { name: "Z", exact: true })).toBeEnabled();
-  await expect(bar.getByRole("button", { name: "Q", exact: true })).toBeDisabled();
-  await bar.getByRole("button", { name: "Z", exact: true }).click();
-  await expect(artistLink(page, "Zebra Ångström")).toBeVisible();
   await expect(artistLink(page, "Céline Dröme")).toHaveCount(0);
   // Accented initials file under their base letter (Ábel → A, Céline → C).
   await bar.getByRole("button", { name: "A", exact: true }).click();

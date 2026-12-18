@@ -31,9 +31,9 @@ export function TagsPage() {
         title="Tags"
         tip="Use them in filters (tag:name) and radios."
         actions={
-          <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-            New tag…
-          </Button>
+          <IconButton label="New tag…" onClick={() => setCreating(true)}>
+            <Plus className="size-5" />
+          </IconButton>
         }
       />
       {q.isPending && <Loading />}

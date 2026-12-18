@@ -259,9 +259,9 @@ function PlaylistView({ d }: { d: PlaylistDetail }) {
         <PlayCircle disabled={!items.length} onClick={() => playFrom(0, false)} />
         <ShuffleButton disabled={!items.length} onClick={() => playFrom(0, true)} />
         {p.kind === "radio" && (
-          <Button size="lg" icon={<RefreshCw className={cn("size-4", regenerating && "animate-spin")} />} disabled={offline || regenerating} onClick={() => void regenerate()}>
-            Regenerate
-          </Button>
+          <IconButton size="lg" label="Regenerate" disabled={offline || regenerating} onClick={() => void regenerate()}>
+            <RefreshCw className={cn("size-5", regenerating && "animate-spin")} />
+          </IconButton>
         )}
         <IconButton size="lg" label="Start radio" disabled={offline} onClick={() => void startRadio([{ kind: "playlist", id: p.id }], {}, p.name)}>
           <Radio className="size-5" />

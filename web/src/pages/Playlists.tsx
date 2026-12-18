@@ -16,8 +16,8 @@ import { useLiveQuery } from "@/components/layout/useLiveQuery";
 import { Mosaic } from "@/components/library/Mixes";
 import { CardPlayButton } from "@/components/library/CardPlayButton";
 import { useMenus } from "@/components/menus/menus";
-import { FilterBox } from "@/components/library/ListControls";
-import { Button } from "@/components/ui/Button";
+import { FilterBox, ListToolbar } from "@/components/library/ListControls";
+import { Button, IconButton } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Field, Switch, TextArea, TextInput } from "@/components/ui/Inputs";
 import { Empty, ErrorState, Loading, PageHeader, Tabs } from "@/components/ui/Misc";
@@ -32,7 +32,9 @@ export function PlaylistsPage() {
   const [dialog, setDialog] = useState<null | "new" | "import">(null);
   const [kind, setKind] = useState<"all" | PlaylistKind>("all");
   const list = (offline ? off : q.data) ?? [];
-  const shown = list.filter((p) => kind === "all" || p.kind === kind);
+  const [name, setName] = useState("");
+  const needle = name.trim().toLocaleLowerCase();
+  const shown = list.filter((p) => (kind === "all" || p.kind === kind) && (!needle || p.name.toLocaleLowerCase().includes(needle)));
   const loading = offline ? off === undefined : q.isPending;
 
   return (
@@ -40,27 +42,31 @@ export function PlaylistsPage() {
       <PageHeader
         title="Playlists"
         subtitle={plural(list.length, "playlist")}
-        actions={
-          <>
-            <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setDialog("new")}>
-              <span className="max-sm:sr-only">New playlist…</span>
-            </Button>
-            <Button icon={<Import className="size-4" />} disabled={offline} onClick={() => setDialog("import")}>
-              <span className="max-sm:sr-only">Import from URL…</span>
-            </Button>
-          </>
-        }
       >
-        <Tabs
-          value={kind}
-          onChange={setKind}
-          tabs={[
-            { value: "all", label: "All" },
-            { value: "manual", label: "Playlists" },
-            { value: "smart", label: "Smart" },
-            { value: "radio", label: "Radio" },
-          ]}
-        />
+        <ListToolbar
+          tools={
+            <>
+              <FilterBox collapsible syntax={false} value={name} onChange={setName} placeholder="Filter playlists…" />
+              <IconButton label="Import from URL…" disabled={offline} onClick={() => setDialog("import")}>
+                <Import className="size-[18px]" />
+              </IconButton>
+              <IconButton label="New playlist…" onClick={() => setDialog("new")}>
+                <Plus className="size-5" />
+              </IconButton>
+            </>
+          }
+        >
+          <Tabs
+            value={kind}
+            onChange={setKind}
+            tabs={[
+              { value: "all", label: "All" },
+              { value: "manual", label: "Playlists" },
+              { value: "smart", label: "Smart" },
+              { value: "radio", label: "Radio" },
+            ]}
+          />
+        </ListToolbar>
       </PageHeader>
       {loading && <Loading />}
       {!offline && q.isError && <ErrorState error={q.error} retry={() => void q.refetch()} />}

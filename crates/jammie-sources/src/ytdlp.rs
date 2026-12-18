@@ -135,6 +135,18 @@ pub struct DownloadedItem {
     pub info: YtInfo,
 }
 
+/// Proxy for YouTube downloads (`http://127.0.0.1:port`), set while a device shares its
+/// connection; None means connect directly.
+static YOUTUBE_PROXY: RwLock<Option<String>> = RwLock::new(None);
+
+pub fn set_youtube_proxy(proxy: Option<String>) {
+    *YOUTUBE_PROXY.write().unwrap() = proxy;
+}
+
+fn is_youtube(url: &str) -> bool {
+    url.contains("youtube.com") || url.contains("youtu.be")
+}
+
 pub struct YtDlp {
     binary: RwLock<String>,
     work_dir: PathBuf,
@@ -199,7 +211,7 @@ impl YtDlp {
         if let Some(ff) = &self.ffmpeg_location {
             cmd.arg("--ffmpeg-location").arg(ff);
         }
-        let wants_cookies = url.is_some_and(|u| u.contains("youtube.com") || u.contains("youtu.be"));
+        let wants_cookies = url.is_some_and(is_youtube);
         if let (true, Some(c)) = (wants_cookies, &self.cookies_file)
             && c.is_file() {
                 cmd.arg("--cookies").arg(c);
@@ -256,6 +268,8 @@ impl YtDlp {
                 return Ok(s);
             }
         let format = stream_format(url);
+        // Not through a shared connection: the stream URL is tied to the address that asked for it,
+        // and the server fetches it directly.
         let mut cmd = self.command(Some(url));
         cmd.args(["-J", "--no-playlist", "-f", format, "--"]).arg(url);
         let (status, stdout, stderr) = run(cmd, Duration::from_secs(120)).await?;
@@ -270,9 +284,20 @@ impl YtDlp {
         Ok(s)
     }
 
+    /// `command`, through the shared connection for YouTube when a device lends one.
+    fn download_command(&self, url: &str) -> Command {
+        let mut cmd = self.command(Some(url));
+        if is_youtube(url)
+            && let Some(p) = YOUTUBE_PROXY.read().unwrap().clone()
+        {
+            cmd.arg("--proxy").arg(p);
+        }
+        cmd
+    }
+
     /// Full metadata (`-J`) of a URL without downloading. Playlists are listed flat.
     pub async fn info(&self, url: &str) -> Result<Value> {
-        let mut cmd = self.command(Some(url));
+        let mut cmd = self.download_command(url);
         cmd.args(["-J", "--flat-playlist", "--"]).arg(url);
         let (ok, stdout, stderr) = run(cmd, Duration::from_secs(180)).await?;
         if !ok {
@@ -289,7 +314,7 @@ impl YtDlp {
     {
         tokio::fs::create_dir_all(dest_dir).await?;
         let info_file = dest_dir.join(format!(".jammie-info-{}.jsonl", jammie_core::ids::new_id()));
-        let mut cmd = self.command(Some(url));
+        let mut cmd = self.download_command(url);
         cmd.arg("-f").arg(download_format(url));
         cmd.arg("-x");
         match opts.format.as_str() {
@@ -478,7 +503,7 @@ pub(crate) fn ytdlp_error(stderr: &[u8]) -> Error {
     let msg = msgs.join(" | ");
     let lower = msg.to_ascii_lowercase();
     let hint = if lower.contains("sign in to confirm") || lower.contains("not a bot") {
-        " (YouTube is asking for a login: configure YouTube cookies in Settings → Integrations)"
+        " (YouTube wants this server to sign in: turn on “Download from YouTube through this device” in the Jammie app, add the browser extension, or paste YouTube cookies in Settings)"
     } else if lower.contains("javascript runtime") || lower.contains("js runtime") {
         " (yt-dlp needs a JavaScript runtime such as deno for YouTube)"
     } else {

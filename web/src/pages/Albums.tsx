@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router";
 import { Dices, Disc, Disc3, LayoutGrid, List, MoreHorizontal, Play } from "lucide-react";
 import { api } from "@/api/endpoints";
@@ -12,7 +11,7 @@ import { playAlbum } from "@/lib/playback";
 import { albumTypeLabel, formatLongDuration, plural, relativeTime } from "@/lib/format";
 import { useLiveQuery } from "@/components/layout/useLiveQuery";
 import { AlbumCard } from "@/components/library/Cards";
-import { FilterBox, LetterBar, SortControls } from "@/components/library/ListControls";
+import { FilterBox, SortControls } from "@/components/library/ListControls";
 import { VirtualGrid, VirtualList } from "@/components/library/VirtualGrid";
 import { useInfiniteList, useListParams } from "@/components/library/useInfiniteList";
 import { ProviderBadges, QualityBadge } from "@/components/library/Badges";
@@ -42,15 +41,8 @@ export function AlbumsPage() {
   const view = useUi((s) => s.albumView);
   const showSingles = useUi((s) => s.albumSingles);
   const q = albumQuery(p.q, showSingles);
-  const params = { sort: p.sort, order: p.order, q, letter: p.letter ?? undefined, seed: p.sort === "random" ? p.seed : undefined, limit: 120 };
+  const params = { sort: p.sort, order: p.order, q, seed: p.sort === "random" ? p.seed : undefined, limit: 120 };
   const list = useInfiniteList(qk.albums(params), (cursor) => api.albums.list({ ...params, cursor }), !offline);
-  const letterSort = p.sort === "title" || p.sort === "artist";
-  const letters = useQuery({
-    queryKey: qk.albumLetters({ q, sort: p.sort }),
-    queryFn: () => api.albums.letters({ q, sort: p.sort }),
-    enabled: !offline && letterSort,
-    staleTime: 5 * 60_000,
-  });
   const downloaded = useDownloads((s) => s.downloaded);
   const offSort = p.sort === "title" || p.sort === "artist" || p.sort === "year" || p.sort === "added" ? p.sort : "added";
   const offlineItems = useLiveQuery(
@@ -88,16 +80,14 @@ export function AlbumsPage() {
             </IconButton>
           </>
         }
-      >
-        {!offline && letterSort && <LetterBar index={letters.data} value={p.letter} onChange={p.setLetter} />}
-      </PageHeader>
+      />
       {!offline && list.query.isPending ? (
         <Loading />
       ) : !offline && list.query.isError ? (
         <ErrorState error={list.query.error} retry={() => void list.query.refetch()} />
       ) : items.length === 0 ? (
         <Empty icon={<Disc3 className="size-10" />} title="No albums">
-          {p.q || p.letter
+          {p.q
             ? "Nothing matches this filter."
             : offline
               ? "Nothing downloaded on this device."

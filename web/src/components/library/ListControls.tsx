@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDownAZ, ArrowUpAZ, ArrowUpDown, HelpCircle, Play, Search, Shuffle, X } from "lucide-react";
 import { openMenuAt } from "@/components/ui/ContextMenu";
-import type { LetterIndex, SortOrder } from "@/api/types";
+import type { SortOrder } from "@/api/types";
 import { FILTER_FIELDS } from "@/lib/query";
 import { naturalOrder } from "@/lib/sortOrder";
 import { cn, debounce } from "@/lib/utils";
@@ -81,12 +81,15 @@ export function FilterBox({
   onChange,
   placeholder,
   collapsible = false,
+  syntax = true,
 }: {
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
   /** A search icon until clicked (and again once emptied and left), for toolbars. */
   collapsible?: boolean;
+  /** Offer the query-language help (off for plain name filters). */
+  syntax?: boolean;
 }) {
   const [text, setText] = useState(value);
   const [help, setHelp] = useState(false);
@@ -151,9 +154,9 @@ export function FilterBox({
             <X className="size-3.5" />
           </IconButton>
         )}
-        <IconButton size="sm" label="Filter syntax" active={help} aria-expanded={help} onClick={() => setHelp(!help)}>
+        {syntax && <IconButton size="sm" label="Filter syntax" active={help} aria-expanded={help} onClick={() => setHelp(!help)}>
           <HelpCircle className="size-3.5" />
-        </IconButton>
+        </IconButton>}
       </div>
       {help && (
         <div className="absolute top-11 right-0 z-30 w-80 rounded-xl border border-line bg-surface-2 p-3 text-xs shadow-2xl">
@@ -179,49 +182,6 @@ export function FilterBox({
         </div>
       )}
     </div>
-  );
-}
-
-const LETTERS = ["#", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
-
-/** A–Z bar; letters without entries are dimmed. Clicking filters to that initial. */
-export function LetterBar({
-  index,
-  value,
-  onChange,
-}: {
-  index?: LetterIndex;
-  value: string | null;
-  onChange: (l: string | null) => void;
-}) {
-  const available = new Set(index?.letters.map((l) => l.letter.toUpperCase()));
-  return (
-    <nav aria-label="Jump to letter" className="hide-scrollbar hidden gap-0.5 overflow-x-auto sm:flex">
-      <button
-        type="button"
-        onClick={() => onChange(null)}
-        className={cn("h-7 shrink-0 rounded px-2 text-xs", value === null ? "bg-white text-black" : "text-muted hover:bg-white/10")}
-      >
-        All
-      </button>
-      {LETTERS.map((l) => {
-        const has = !index || available.has(l);
-        return (
-          <button
-            key={l}
-            type="button"
-            disabled={!has}
-            onClick={() => onChange(value === l ? null : l)}
-            className={cn(
-              "h-7 w-6 shrink-0 rounded text-xs font-medium",
-              value === l ? "bg-accent text-accent-fg" : has ? "text-white/80 hover:bg-white/10" : "text-white/20",
-            )}
-          >
-            {l}
-          </button>
-        );
-      })}
-    </nav>
   );
 }
 

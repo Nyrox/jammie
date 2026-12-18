@@ -22,6 +22,7 @@ mod oauth;
 mod playlists;
 mod plays;
 mod reco;
+mod relay;
 mod remote;
 mod search;
 mod settings;

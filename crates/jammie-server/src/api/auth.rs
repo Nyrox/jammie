@@ -25,6 +25,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(me))
         .routes(routes!(change_password))
         .routes(routes!(media_token))
+        .routes(routes!(extension_token))
         .routes(routes!(list_devices))
         .routes(routes!(update_device, revoke_device))
 }
@@ -160,6 +161,15 @@ async fn change_password(State(s): State<AppState>, _dev: AuthDevice, Json(req):
 async fn media_token(State(s): State<AppState>, dev: AuthDevice) -> ApiResult<MediaToken> {
     let (token, expires_at) = a::issue_media_token(&s, &dev.id, Duration::from_secs(12 * 3600));
     Ok(Json(MediaToken { token, expires_at }))
+}
+
+/// A device token for the Jammie browser extension (it keeps the server's YouTube cookies current).
+/// Handed to the extension by the signed-in page; it shows up under Devices and can be revoked there.
+#[utoipa::path(post, path = "/auth/extension-token", tag = "auth", responses((status = 200, body = LoginResponse)))]
+async fn extension_token(State(s): State<AppState>, _dev: AuthDevice, headers: HeaderMap) -> ApiResult<LoginResponse> {
+    let (token, id) = a::create_device(&s, Some("Browser extension".into()), Some("other".into()), user_agent(&headers), None).await?;
+    let device = a::load_device(&s, &id, &id).await?;
+    Ok(Json(LoginResponse { token, device }))
 }
 
 #[utoipa::path(get, path = "/devices", tag = "auth", responses((status = 200, body = Vec<Device>)))]

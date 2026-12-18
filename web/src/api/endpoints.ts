@@ -41,6 +41,7 @@ export const api = {
     me: () => http.get<T.Me>("/auth/me", undefined, { noAuthRedirect: true }),
     changePassword: (b: T.ChangePassword) => http.put<void>("/auth/password", b),
     mediaToken: () => http.post<T.MediaToken>("/auth/media-token"),
+    extensionToken: () => http.post<T.LoginResponse>("/auth/extension-token"),
   },
 
   devices: {

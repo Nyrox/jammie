@@ -1,0 +1,31 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Jammie: YouTube sign-in</title>
+    <style>
+      body { font: 14px system-ui, sans-serif; background: #0b0b10; color: #eee; max-width: 520px; margin: 48px auto; padding: 0 16px; }
+      h1 { font-size: 20px; }
+      input { width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; border: 1px solid #333; background: #17161f; color: #eee; font: inherit; }
+      button { margin-top: 10px; padding: 8px 16px; border: 0; border-radius: 8px; background: #a78bfa; color: #111; font: inherit; font-weight: 600; cursor: pointer; }
+      button.ghost { background: #2a2838; color: #eee; }
+      .muted { color: #999; }
+      .err { color: #f87171; }
+      ol { padding-left: 20px; line-height: 1.6; }
+    </style>
+  </head>
+  <body>
+    <h1>Jammie: YouTube sign-in</h1>
+    <p class="muted">Keeps your Jammie server's YouTube cookies current, so its YouTube downloads keep working. Use a browser profile signed in to a spare Google account: the cookies give access to that account.</p>
+    <ol>
+      <li>Enter your Jammie server's address and press Connect.</li>
+      <li>In the Jammie tab that opens, press Link (Settings → Library).</li>
+    </ol>
+    <label for="server">Server address</label>
+    <input id="server" placeholder="https://jammie.example.com" />
+    <button id="connect">Connect</button>
+    <p id="status" class="muted"></p>
+    <button id="sync" class="ghost" hidden>Send cookies now</button>
+    <script src="options.js"></script>
+  </body>
+</html>

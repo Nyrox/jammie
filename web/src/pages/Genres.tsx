@@ -1,8 +1,8 @@
-import { PlayCircle, ShuffleButton } from "@/components/library/ListControls";
+import { FilterBox, PlayCircle, ShuffleButton } from "@/components/library/ListControls";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Disc3, Pencil, Plus, Radio, Shapes } from "lucide-react";
+import { ChevronDown, ChevronRight, Disc3, Eye, EyeOff, Pencil, Plus, Radio, Shapes } from "lucide-react";
 import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
@@ -17,7 +17,7 @@ import { AlbumCard, ArtistCard, CardGrid } from "@/components/library/Cards";
 import { TrackList } from "@/components/library/TrackList";
 import { Button, IconButton, LinkButton } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
-import { Field, Select, Switch, TextArea, TextInput } from "@/components/ui/Inputs";
+import { Field, Select, TextArea, TextInput } from "@/components/ui/Inputs";
 import { Chip, Empty, ErrorState, HScroll, Loading, PageHeader, Section } from "@/components/ui/Misc";
 const toast = toastFor("library");
 
@@ -62,15 +62,16 @@ export function GenresPage() {
         subtitle={q.data ? plural(q.data.length, "genre") : undefined}
         actions={
           <>
-            <Switch checked={hideEmpty} onChange={setHideEmpty} label="Hide empty" />
-            <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-              New genre…
-            </Button>
+            <FilterBox collapsible syntax={false} value={filter} onChange={setFilter} placeholder="Filter genres…" />
+            <IconButton label={hideEmpty ? "Show genres without albums" : "Hide genres without albums"} aria-pressed={!hideEmpty} active={!hideEmpty} onClick={() => setHideEmpty(!hideEmpty)}>
+              {hideEmpty ? <EyeOff className="size-[18px]" /> : <Eye className="size-[18px]" />}
+            </IconButton>
+            <IconButton label="New genre…" onClick={() => setCreating(true)}>
+              <Plus className="size-5" />
+            </IconButton>
           </>
         }
-      >
-        <TextInput placeholder="Filter genres…" value={filter} onChange={(e) => setFilter(e.target.value)} className="max-w-md" aria-label="Filter genres" />
-      </PageHeader>
+      />
       {q.isPending && <Loading />}
       {q.isError && <ErrorState error={q.error} retry={() => void q.refetch()} />}
       {q.data?.length === 0 && <Empty icon={<Shapes className="size-10" />} title="No genres yet" />}

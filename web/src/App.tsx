@@ -14,6 +14,7 @@ import { LoginPage, SetupPage } from "@/pages/Auth";
 import { ServerSetup } from "@/pages/ServerSetup";
 import { isNative, serverOrigin } from "@/lib/native";
 import { initBackButton } from "@/lib/backButton";
+import { startConnectionSharing } from "@/lib/relay";
 import { useBackClose } from "@/lib/backStack";
 import { HomePage } from "@/pages/Home";
 import { ArtistsPage } from "@/pages/Artists";
@@ -48,6 +49,7 @@ function startServices() {
   servicesStarted = true;
   initAudio();
   initBackButton();
+  startConnectionSharing();
   startWebsocket();
   void initSync();
   void loadDownloadState().then(() => refreshPins());

@@ -382,7 +382,7 @@ impl FromRequestParts<AppState> for AuthDevice {
             .and_then(|v| v.strip_prefix("Bearer ").or_else(|| v.strip_prefix("bearer ")))
             .map(|s| s.trim().to_string());
         let path = request_path(parts);
-        let allow_query = path.starts_with("/api/v1/media/") || path == "/api/v1/ws" || path.ends_with("/download.zip");
+        let allow_query = path.starts_with("/api/v1/media/") || path == "/api/v1/ws" || path == "/api/v1/relay" || path.ends_with("/download.zip");
         let (token, via_cookie) = if let Some(t) = bearer {
             (Some(t), false)
         } else if let Some(t) = cookie_value(parts) {

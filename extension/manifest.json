@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Jammie: YouTube sign-in",
+  "version": "1.0.0",
+  "description": "Keeps your Jammie server's YouTube cookies current, so its YouTube downloads keep working.",
+  "permissions": ["cookies", "storage", "alarms", "scripting"],
+  "host_permissions": ["https://*.youtube.com/*", "https://*.google.com/*"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "background": { "service_worker": "background.js" },
+  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "action": { "default_title": "Jammie" }
+}
