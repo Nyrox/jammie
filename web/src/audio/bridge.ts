@@ -162,7 +162,7 @@ async function loadCurrent(autoplay: boolean, startMs: number) {
   reporter.switchTo(entry, track ?? null, s.context);
   if (!spec) {
     toast.error("This song can't be streamed directly — skipping");
-    usePlayer.getState().next();
+    usePlayer.getState().skipUnplayable();
     return;
   }
   engine.load(spec, autoplay, startMs);
@@ -174,9 +174,12 @@ async function loadCurrent(autoplay: boolean, startMs: number) {
 async function preloadNext() {
   const s = usePlayer.getState();
   const next = Q.peekNext(s.queue);
-  if (!engine || !next || next.uid === Q.current(s.queue)?.uid) return;
+  if (!engine) return;
+  if (!next) return engine.preload(null);
+  if (next.uid === Q.current(s.queue)?.uid) return;
   // The embedded player loads on demand; preloading would make the server resolve it with yt-dlp.
-  if (youtubeVideo(next)) return;
+  // Drop an earlier preload so a crossfade doesn't start into a song that's no longer next.
+  if (youtubeVideo(next)) return engine.preload(null);
   const spec = await srcFor(next, next.track_id ? s.tracks[next.track_id] : undefined);
   engine.preload(spec);
 }
@@ -213,7 +216,11 @@ export function initAudio(): void {
       usePlayer.getState().setError(msg);
       const info = entryInfo(Q.current(usePlayer.getState().queue), usePlayer.getState().tracks);
       toast.error(msg, { description: info ? `${info.title} — ${info.artist}` : undefined });
-      if (consecutiveErrors < 5) setTimeout(() => usePlayer.getState().next(), 800);
+      if (consecutiveErrors < 5) {
+        const uid = Q.current(usePlayer.getState().queue)?.uid;
+        // Only if the user hasn't moved on in the meantime.
+        setTimeout(() => Q.current(usePlayer.getState().queue)?.uid === uid && usePlayer.getState().skipUnplayable(), 800);
+      }
       else usePlayer.getState().pause();
     },
   };

@@ -67,6 +67,8 @@ interface PlayerStore {
   jump(index: number): void;
   next(): void;
   previous(): void;
+  /** The current song can't play: move on in the direction the user was going (back after Previous). */
+  skipUnplayable(): void;
   /** Called by the engine when the current track ended. */
   ended(): void;
   play(): void;
@@ -97,6 +99,9 @@ interface PlayerStore {
   /** Adopt another device's state (take over playback). */
   adopt(state: PlaybackState, tracks: TrackSummary[], autoplay: boolean): void;
 }
+
+/** Which way the queue last moved (1 forward, -1 back), so skipping a song that can't play keeps going that way. */
+let lastDir: 1 | -1 = 1;
 
 export const usePlayer = create<PlayerStore>()(
   persist(
@@ -199,10 +204,12 @@ export const usePlayer = create<PlayerStore>()(
       },
 
       jump(index) {
+        lastDir = 1;
         set({ queue: Q.jump(get().queue, index), playing: true, positionMs: 0, error: null });
       },
 
       next() {
+        lastDir = 1;
         const r = Q.advance(get().queue);
         if (r.ended) {
           set({ playing: false, endlessWait: waitFor(r.state) });
@@ -228,10 +235,24 @@ export const usePlayer = create<PlayerStore>()(
           get().seekTo(0);
           return;
         }
+        lastDir = -1;
         set({ queue, positionMs: 0, error: null });
       },
 
+      skipUnplayable() {
+        if (lastDir === -1) {
+          const before = Q.current(get().queue);
+          const queue = Q.back(get().queue);
+          if (Q.current(queue)?.uid !== before?.uid) {
+            set({ queue, positionMs: 0, error: null });
+            return;
+          }
+        }
+        get().next();
+      },
+
       ended() {
+        lastDir = 1;
         const r = Q.advance(get().queue);
         if (r.ended) {
           set({

@@ -185,6 +185,8 @@ export class YouTubePlayer {
   }
 
   load(uid: string, videoId: string, autoplay: boolean, startMs = 0): void {
+    // The previous video's clock must not report into the new one.
+    this.stopTimer();
     this.uid = uid;
     this.videoId = videoId;
     this.wantPlay = autoplay;

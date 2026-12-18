@@ -230,7 +230,16 @@ export class AudioEngine {
   /** Warm up the next track in the inactive element. */
   preload(spec: LoadSpec | null): void {
     const o = this.other;
-    if (!spec) return;
+    if (!spec) {
+      // Nothing (or nothing this engine plays) comes next: forget the old preload.
+      if (!this.fadeTimer && o.uid) {
+        o.el.pause();
+        o.uid = null;
+        o.spec = null;
+        o.ready = false;
+      }
+      return;
+    }
     if (o.uid === spec.uid && o.spec?.src === spec.src) return;
     if (this.fadeTimer) return; // inactive element is still fading out
     o.el.pause();

@@ -107,7 +107,7 @@ export async function playPlaylist(id: string, mode: EnqueueMode = "now", shuffl
       if (it.track) {
         tracks.push(it.track);
         entries.push(entryFromTrack(it.track));
-      } else if (it.remote) entries.push(entryFromRemote(it.remote));
+      } else if (it.remote?.streamable) entries.push(entryFromRemote(it.remote));
     }
     const p = usePlayer.getState();
     p.rememberTracks(tracks);
