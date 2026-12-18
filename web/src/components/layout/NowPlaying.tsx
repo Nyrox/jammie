@@ -1,6 +1,7 @@
+import { ProviderBadge } from "@/components/library/Badges";
 import { useEffect, useRef } from "react";
 import { acquire } from "@/components/remote/acquire";
-import { RemoteArtistLinks } from "@/components/remote/RemoteItems";
+import { RemoteAlbumLink, RemoteArtistLinks } from "@/components/remote/RemoteItems";
 import { useBackClose } from "@/lib/backStack";
 import { Link, useLocation } from "react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -63,7 +64,6 @@ export function NowPlaying() {
       menus.remote(e, [r], r.library_track_id ? undefined : () => void acquire(r.provider, "track", r.id, r.title), { playback: false });
     }
   };
-  const accent = "#a78bfa";
   const bg = info?.cover ? artUrl(info.cover, 512) : info?.coverUrl ? remoteArtUrl(info.coverUrl) : null;
 
   return (
@@ -81,7 +81,7 @@ export function NowPlaying() {
           style={{ backgroundImage: `url("${bg}")` }}
         />
       )}
-      <div aria-hidden className="absolute inset-0" style={{ background: `linear-gradient(180deg, ${accent}26, ${accent}12), linear-gradient(180deg, #0b0b10b8, #0b0b10cc)` }} />
+      <div aria-hidden className="absolute inset-0" style={{ background: "linear-gradient(180deg, color-mix(in oklab, var(--jm-accent) 15%, transparent), color-mix(in oklab, var(--jm-accent) 7%, transparent)), linear-gradient(180deg, #0b0b10b8, #0b0b10cc)" }} />
       <div className="relative flex items-center gap-2 px-4 pt-[max(env(safe-area-inset-top),12px)] pb-2">
         <IconButton label="Close now playing" onClick={close} autoFocus className="text-white!">
           <ChevronDown className="size-6" />
@@ -122,7 +122,9 @@ export function NowPlaying() {
                 </div>
                 {info?.album && (
                   <div className="truncate text-sm text-white/50">
-                    {info.albumId ? (
+                    {entry?.remote ? (
+                      <RemoteAlbumLink t={entry.remote} onNavigate={close} />
+                    ) : info.albumId ? (
                       <Link to={`/albums/${info.albumId}`} onClick={close} dir="auto" className="hover:underline">
                         {info.album}
                       </Link>
@@ -190,8 +192,13 @@ export function NowPlaying() {
                     )}
                     <p>
                       <span className="text-muted">Plays: </span>
-                      {detail.stats.play_count} · <span className="text-muted">Sources: </span>
-                      {detail.sources.map((s) => `${s.origin}${s.codec ? ` (${s.codec})` : ""}`).join(", ")}
+                      {detail.stats.play_count}
+                    </p>
+                    <p className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-muted">Sources</span>
+                      {detail.sources.map((s) => (
+                        <ProviderBadge key={s.id} provider={s.origin} />
+                      ))}
                     </p>
                     {detail.other_appearances.length > 0 && (
                       <div>
@@ -210,10 +217,10 @@ export function NowPlaying() {
                   </>
                 )}
                 {entry?.remote && (
-                  <p className="text-muted">
-                    Streaming from {providerLabel(entry.remote.provider)}.{" "}
-                    <a href={entry.remote.url} target="_blank" rel="noreferrer" className="text-accent hover:underline">
-                      Open source page
+                  <p className="flex items-center gap-1.5">
+                    <span className="text-muted">Source</span>
+                    <a href={entry.remote.url} target="_blank" rel="noreferrer" title={`Open on ${providerLabel(entry.remote.provider)}`} className="inline-flex hover:brightness-125">
+                      <ProviderBadge provider={entry.remote.provider} />
                     </a>
                   </p>
                 )}

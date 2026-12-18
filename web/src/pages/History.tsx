@@ -1,6 +1,8 @@
+import { useDownloads } from "@/stores/downloads";
+import { plural } from "@/lib/format";
 import { Fragment } from "react";
 import { Link } from "react-router";
-import { History as HistoryIcon, MoreHorizontal, Play, SkipForward } from "lucide-react";
+import { CloudDownload, History as HistoryIcon, MoreHorizontal, Play, SkipForward } from "lucide-react";
 import { api } from "@/api/endpoints";
 import { qk } from "@/api/queryClient";
 import type { PlayHistoryItem } from "@/api/types";
@@ -10,10 +12,11 @@ import { useOffline } from "@/stores/net";
 import { useNet } from "@/stores/net";
 import { useInfiniteList } from "@/components/library/useInfiniteList";
 import { useMenus } from "@/components/menus/menus";
-import { ProviderBadge } from "@/components/library/Badges";
+import { ProviderBadge, ProviderBadges, QualityBadge } from "@/components/library/Badges";
+import { IconButton } from "@/components/ui/Button";
 import { ArtistLinks } from "@/components/library/ArtistLinks";
 import { RowLove, SongTitleLink } from "@/components/library/SongTitle";
-import { RemoteArtistLinks, remoteAlbumPath } from "@/components/remote/RemoteItems";
+import { RemoteAlbumLink, RemoteArtistLinks } from "@/components/remote/RemoteItems";
 import { fromInteractive, isCoarsePointer } from "@/components/ui/hooks";
 import { Badge, Cover, Empty, ErrorState, Loading, PageHeader } from "@/components/ui/Misc";
 import { useEffect, useRef } from "react";
@@ -41,7 +44,7 @@ export function HistoryPage() {
   let lastDay = "";
   return (
     <div>
-      <PageHeader title="History" subtitle={pending ? `${pending} change(s) waiting to sync from this device` : undefined} />
+      <PageHeader title="History" subtitle={pending ? `${plural(pending, "change")} waiting to sync` : undefined} />
       {list.items.length === 0 && <Empty icon={<HistoryIcon className="size-10" />} title="Nothing played yet" />}
       <div>
         {list.items.map((p) => {
@@ -67,29 +70,26 @@ function HistoryRow({ p }: { p: PlayHistoryItem }) {
   const t = p.track;
   const r = p.remote;
   const title = t?.title ?? r?.title ?? "Unknown song";
+  const downloaded = useDownloads((st) => !!t && st.downloaded.has(t.id));
   const play = () => (t ? playList([t], "now", null) : r ? playRemote([r]) : undefined);
   const onMenu = (e: React.MouseEvent) => (t ? menus.track(e, [t]) : r ? menus.remote(e, [r]) : undefined);
   return (
+    // Laid out like the library's song rows (TrackList), with the time played in front.
     <div
-      className="group flex h-[52px] items-center gap-3 rounded-md px-2 text-sm select-none hover:bg-white/6"
+      className="group flex h-[60px] items-center gap-3 rounded-md px-1 text-[15px] select-none hover:bg-white/6 active:bg-white/8 sm:h-[52px] sm:pl-0 sm:text-sm"
       onDoubleClick={(e) => !fromInteractive(e) && play()}
       onClick={(e) => isCoarsePointer() && !fromInteractive(e) && play()}
       onContextMenu={onMenu}
     >
-      <span className="w-12 shrink-0 text-xs text-muted tabular-nums">{timeFmt.format(p.started_at)}</span>
-      <div className="relative shrink-0">
-        <Cover hash={t?.cover} url={r?.artwork_url} alt="" seed={title} size={64} className="size-10" rounded="rounded" />
-        <button
-          type="button"
-          aria-label={`Play ${title}`}
-          onClick={play}
-          className="absolute inset-0 flex items-center justify-center rounded bg-black/50 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100"
-        >
-          <Play className="size-4 fill-white" />
+      <span className="hidden w-12 shrink-0 items-center justify-end text-xs text-muted tabular-nums sm:flex">
+        <span className="group-hover:hidden">{timeFmt.format(p.started_at)}</span>
+        <button type="button" aria-label={`Play ${title}`} onClick={play} className="hidden text-white group-hover:block hover:text-accent">
+          <Play className="size-4 fill-current" />
         </button>
-      </div>
-      <div className="min-w-0 flex-[2]">
-        <div className="flex items-center gap-1.5">
+      </span>
+      <Cover hash={t?.cover} url={r?.artwork_url} alt="" seed={title} size={128} className="size-11 shrink-0 sm:size-9" rounded="rounded" />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
           {t ? (
             <SongTitleLink id={t.id} title={title} className="font-medium" />
           ) : (
@@ -97,33 +97,33 @@ function HistoryRow({ p }: { p: PlayHistoryItem }) {
               {title}
             </span>
           )}
-          {r && <ProviderBadge provider={r.provider} />}
+          <span className="hidden items-center gap-2 sm:flex">
+            {t ? (
+              <>
+                <QualityBadge q={t.quality} compact />
+                <ProviderBadges providers={t.providers} max={2} />
+              </>
+            ) : r ? (
+              <ProviderBadge provider={r.provider} />
+            ) : null}
+          </span>
+          {downloaded && <CloudDownload className="size-3.5 shrink-0 text-emerald-400" aria-label="Downloaded" />}
         </div>
-        <div className="truncate text-xs text-muted">
+        <div className="truncate text-[13px] text-muted sm:text-xs">
           {t ? <ArtistLinks artists={t.artists} fallback={t.artist_credit} /> : r ? <RemoteArtistLinks t={r} /> : null}
-          {t ? (
-            <>
-              {" · "}
-              <Link to={`/albums/${t.album_id}`} dir="auto" className="hover:text-white hover:underline">
-                {t.album_title}
-              </Link>
-            </>
-          ) : r?.album ? (
-            <>
-              {" · "}
-              {r.album_id ? (
-                <Link to={remoteAlbumPath({ provider: r.provider, id: r.album_id })} dir="auto" className="hover:text-white hover:underline">
-                  {r.album}
-                </Link>
-              ) : (
-                <span dir="auto">{r.album}</span>
-              )}
-            </>
-          ) : null}
         </div>
       </div>
-      <span className="hidden w-32 shrink-0 truncate text-xs text-faint md:block">{p.device_name}</span>
-      <span className="w-20 shrink-0 text-right">
+      <div className="hidden w-[28%] min-w-0 truncate text-muted md:block">
+        {t ? (
+          <Link to={`/albums/${t.album_id}`} dir="auto" className="hover:text-white hover:underline">
+            {t.album_title}
+          </Link>
+        ) : r ? (
+          <RemoteAlbumLink t={r} />
+        ) : null}
+      </div>
+      <span className="hidden w-32 shrink-0 truncate text-xs text-faint lg:block">{p.device_name}</span>
+      <span className="hidden w-16 shrink-0 text-right sm:block">
         {p.skipped ? (
           <Badge className="bg-white/5 text-white/50" title="Skipped">
             <SkipForward className="mr-0.5 size-3" /> skip
@@ -134,19 +134,13 @@ function HistoryRow({ p }: { p: PlayHistoryItem }) {
           </Badge>
         ) : null}
       </span>
-      {t ? <RowLove t={t} /> : <span className="w-5 shrink-0" />}
-      <span className="w-12 shrink-0 text-right text-xs text-muted tabular-nums" title="Listened">
+      <span className="hidden sm:contents">{t ? <RowLove t={t} /> : <span className="w-7 shrink-0" />}</span>
+      <span className="hidden w-12 shrink-0 text-right text-xs text-muted tabular-nums sm:block" title="Listened">
         {formatDuration(p.ms_played)}
       </span>
-      <button
-        type="button"
-        aria-label={`More actions for ${title}`}
-        title="More actions"
-        onClick={onMenu}
-        className="shrink-0 rounded p-1 text-muted opacity-0 group-hover:opacity-100 hover:bg-white/10 hover:text-white focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100"
-      >
+      <IconButton size="sm" label="More actions" onClick={onMenu} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100">
         <MoreHorizontal className="size-4" />
-      </button>
+      </IconButton>
     </div>
   );
 }

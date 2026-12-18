@@ -1,3 +1,4 @@
+import { plural } from "@/lib/format";
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RotateCcw } from "lucide-react";
@@ -446,9 +447,10 @@ function EditBody({ target, onDone }: { target: EditTarget; onDone: () => void }
           </div>
         )}
       </div>
-      <div className="mt-6 flex items-center justify-end gap-2">
+      {/* Pinned to the bottom like other dialogs' footer bar (the form scrolls above it). */}
+      <div className="sticky -bottom-4 -mx-5 mt-6 -mb-4 flex items-center justify-end gap-2 border-t border-line bg-surface px-5 py-3">
         <span className="mr-auto text-xs text-muted">
-          {dirty.length || genres ? `${dirty.length + (genres ? 1 : 0)} change(s)` : "No changes"}
+          {dirty.length || genres ? plural(dirty.length + (genres ? 1 : 0), "change") : "No changes"}
         </span>
         <Button variant="ghost" onClick={onDone}>
           Cancel

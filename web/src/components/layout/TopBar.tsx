@@ -1,10 +1,11 @@
+import { ProviderBadge } from "@/components/library/Badges";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 import { api } from "@/api/endpoints";
 import { qk } from "@/api/queryClient";
-import { providerLabel } from "@/lib/format";
+
 import { onlineSuggestions } from "@/lib/onlineSuggest";
 import { playRemote } from "@/lib/playback";
 import { cn } from "@/lib/utils";
@@ -17,14 +18,18 @@ import { remoteAlbumPath, remoteArtistPath } from "@/components/remote/RemoteIte
 interface Entry {
   key: string;
   label: string;
-  /** Second line, e.g. "album · Artist" or "YouTube · track · Artist". */
+  /** Second line, e.g. "Album · Artist". */
   detail: string;
+  /** Where an online result is from (a badge before the second line). */
+  provider?: string;
   artist: boolean;
   hash?: string | null;
   url?: string | null;
   online: boolean;
   open: () => void;
 }
+
+const KIND_LABEL: Record<string, string> = { artist: "Artist", album: "Album", track: "Song", playlist: "Playlist", genre: "Genre", tag: "Tag" };
 
 export function TopBar() {
   const navigate = useNavigate();
@@ -108,7 +113,7 @@ export function TopBar() {
     ...(suggestions ?? []).map<Entry>((s) => ({
       key: `${s.kind}-${s.id}`,
       label: s.label,
-      detail: `${s.kind}${s.sublabel ? ` · ${s.sublabel}` : ""}`,
+      detail: `${KIND_LABEL[s.kind] ?? s.kind}${s.sublabel ? ` · ${s.sublabel}` : ""}`,
       artist: s.kind === "artist",
       hash: s.image,
       online: false,
@@ -117,7 +122,8 @@ export function TopBar() {
     ...(onlineScope && remoteQ === debounced ? onlineSuggestions(remote, 6, remoteQ) : []).map<Entry>((o) => ({
       key: `online-${o.key}`,
       label: o.label,
-      detail: `${providerLabel(o.item.provider)} · ${o.kind}${o.sublabel ? ` · ${o.sublabel}` : ""}`,
+      detail: `${KIND_LABEL[o.kind] ?? o.kind}${o.sublabel ? ` · ${o.sublabel}` : ""}`,
+      provider: o.item.provider,
       artist: o.kind === "artist",
       url: o.image,
       online: true,
@@ -233,8 +239,9 @@ export function TopBar() {
                       <span dir="auto" className="block truncate text-sm">
                         {e.label}
                       </span>
-                      <span dir="auto" className="block truncate text-xs text-muted">
-                        {e.detail}
+                      <span dir="auto" className="flex items-center gap-1.5 truncate text-xs text-muted">
+                        {e.provider && <ProviderBadge provider={e.provider} />}
+                        <span className="truncate">{e.detail}</span>
                       </span>
                     </span>
                   </button>

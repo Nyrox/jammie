@@ -1,3 +1,4 @@
+import { useShowMore } from "@/components/ui/ShowMore";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -12,7 +13,7 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { CloudDownload, Download, ListEnd, ListPlus, ListStart, MoreHorizontal, Pencil, Pin, PinOff, Plus, Play, Radio, RefreshCw, Sparkles, Trash2, X } from "lucide-react";
+import { CloudDownload, Download, ListEnd, ListPlus, ListStart, MoreHorizontal, Pencil, Pin, PinOff, Play, Plus, Radio, RefreshCw, Sparkles, Trash2, WifiOff, X } from "lucide-react";
 import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
@@ -31,10 +32,10 @@ import { useLiveQuery } from "@/components/layout/useLiveQuery";
 import { Mosaic } from "@/components/library/Mixes";
 import { NowPlayingEq, useIsCurrent } from "@/components/library/TrackList";
 import { FilterBox, PlayCircle, ShuffleButton } from "@/components/library/ListControls";
-import { ProviderBadge, QualityBadge } from "@/components/library/Badges";
+import { ProviderBadge, ProviderBadges, QualityBadge } from "@/components/library/Badges";
 import { useMenus } from "@/components/menus/menus";
 import { ArtistLinks } from "@/components/library/ArtistLinks";
-import { RemoteArtistLinks, remoteAlbumPath } from "@/components/remote/RemoteItems";
+import { RemoteAlbumLink, RemoteArtistLinks } from "@/components/remote/RemoteItems";
 import { RowLove, SongTitleLink } from "@/components/library/SongTitle";
 import { useRowSelection } from "@/components/library/useRowSelection";
 import { fromInteractive, isCoarsePointer } from "@/components/ui/hooks";
@@ -55,7 +56,7 @@ export function PlaylistPage() {
   if (!offline && q.isPending) return <Loading />;
   if (!offline && q.isError) return <ErrorState error={q.error} retry={() => void q.refetch()} />;
   if (offline && off === undefined) return <Loading />;
-  if (!data) return <Empty title="Playlist not available offline" />;
+  if (!data) return <Empty icon={<WifiOff className="size-10" />} title="Playlist not available offline" />;
   return <PlaylistView key={data.playlist.id} d={data} />;
 }
 
@@ -221,6 +222,7 @@ function PlaylistView({ d }: { d: PlaylistDetail }) {
           key={it.id}
           it={it}
           index={i}
+          digits={String(items.length).length}
           selected={sel.selected.has(it.id)}
           onClick={(e) => sel.onRowClick(e, i)}
           onPlay={() => playFrom(i)}
@@ -237,7 +239,7 @@ function PlaylistView({ d }: { d: PlaylistDetail }) {
       <div className="mb-6 flex flex-col gap-6 sm:flex-row sm:items-end">
         <Mosaic covers={p.cover ? [p.cover] : p.covers} alt={p.name} seed={p.id} className="w-48 shrink-0 self-center shadow-2xl shadow-black/50 sm:w-56 sm:self-auto" />
         <div className="min-w-0 flex-1">
-          <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-white/80 uppercase">
+          <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-white/80 uppercase">
             {p.kind === "smart" ? <Sparkles className="size-3.5" /> : p.kind === "radio" ? <Radio className="size-3.5" /> : null}
             {p.kind === "smart" ? "Smart playlist" : p.kind === "radio" ? "Radio playlist" : "Playlist"}
           </div>
@@ -279,7 +281,7 @@ function PlaylistView({ d }: { d: PlaylistDetail }) {
                 { label: "Play next", icon: <ListStart className="size-4" />, disabled: !items.length, onSelect: () => void playPlaylist(p.id, "next") },
                 { label: "Add to queue", icon: <ListEnd className="size-4" />, disabled: !items.length, onSelect: () => void playPlaylist(p.id, "end") },
                 {
-                  label: "Add to another playlist…",
+                  label: "Add to playlist…",
                   icon: <ListPlus className="size-4" />,
                   disabled: !items.length,
                   onSelect: () =>
@@ -305,9 +307,9 @@ function PlaylistView({ d }: { d: PlaylistDetail }) {
       {p.kind === "smart" && !offline && <SmartEditor d={d} />}
 
       {items.length === 0 ? (
-        <Empty title="This playlist is empty" />
+        <Empty compact title="This playlist is empty" />
       ) : manual ? (
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={swallowClicks} onDragEnd={(e) => (allowClicks(), onDragEnd(e))} onDragCancel={allowClicks}>
           <SortableContext items={items.map((i) => i.id)} strategy={verticalListSortingStrategy}>
             {list(true)}
           </SortableContext>
@@ -337,9 +339,26 @@ function PlaylistView({ d }: { d: PlaylistDetail }) {
 
 const unavailable = (it: PlaylistItem | undefined) => !it?.track && !it?.remote?.streamable;
 
+/**
+ * Releasing a dragged row is no click: the browser would deliver one to whatever link is under the
+ * pointer then (the rows have just moved, so the app no longer handles it and the page reloads).
+ * From drag start until just after the drop, swallow the next click.
+ */
+const stopClick = (e: MouseEvent) => {
+  e.preventDefault();
+  e.stopPropagation();
+};
+function swallowClicks() {
+  window.addEventListener("click", stopClick, { capture: true, once: true });
+}
+function allowClicks() {
+  setTimeout(() => window.removeEventListener("click", stopClick, { capture: true }), 300);
+}
+
 function SortableRow({
   it,
   index,
+  digits,
   selected,
   onClick,
   onPlay,
@@ -349,6 +368,7 @@ function SortableRow({
 }: {
   it: PlaylistItem;
   index: number;
+  digits: number;
   selected: boolean;
   onClick: (e: React.MouseEvent) => void;
   onPlay: () => void;
@@ -362,6 +382,7 @@ function SortableRow({
   const r = it.remote;
   const isCurrent = !!t && cur === t.id;
   const off = unavailable(it);
+  const downloaded = useDownloads((st) => !!t && st.downloaded.has(t.id));
   return (
     <li
       ref={s.setNodeRef}
@@ -370,7 +391,8 @@ function SortableRow({
       data-row={index}
       style={{ transform: CSS.Transform.toString(s.transform), transition: s.transition }}
       className={cn(
-        "group flex h-[60px] cursor-default items-center gap-3 rounded-md px-1 text-[15px] select-none active:bg-white/8 sm:h-[52px] sm:px-2 sm:text-sm",
+        // Same row as the library's (TrackList's TrackRow).
+        "group flex h-[60px] cursor-default items-center gap-3 rounded-md px-1 text-[15px] select-none sm:pl-0 active:bg-white/8 sm:h-[52px] sm:text-sm",
         selected ? "bg-white/12" : "hover:bg-white/6",
         s.isDragging && "relative z-10 bg-surface-3 shadow-xl",
         off && "opacity-50",
@@ -383,7 +405,7 @@ function SortableRow({
         onMenu(e);
       }}
     >
-      <span className="hidden w-6 shrink-0 justify-center text-muted tabular-nums sm:flex">
+      <span style={{ width: `max(1rem, ${digits}ch)` }} className="hidden shrink-0 items-center justify-end text-muted tabular-nums sm:flex">
         {isCurrent ? (
           <NowPlayingEq playing={playing} />
         ) : (
@@ -395,9 +417,9 @@ function SortableRow({
           </>
         )}
       </span>
-      <Cover hash={t?.cover} url={r?.artwork_url} alt="" seed={t?.album_id ?? r?.id} size={128} className="size-11 shrink-0 sm:size-10" rounded="rounded" />
-      <div className="min-w-0 flex-[2]">
-        <div className="flex">
+      <Cover hash={t?.cover} url={r?.artwork_url} alt="" seed={t?.album_id ?? r?.id} size={128} className="size-11 shrink-0 sm:size-9" rounded="rounded" />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
           {t ? (
             <SongTitleLink id={t.id} title={t.title} className={cn("font-medium", isCurrent && "text-accent")} />
           ) : (
@@ -405,23 +427,29 @@ function SortableRow({
               {itemTitle(it)}
             </span>
           )}
+          <span className="hidden items-center gap-2 sm:flex">
+            {t ? (
+              <>
+                <QualityBadge q={t.quality} compact />
+                <ProviderBadges providers={t.providers} max={2} />
+              </>
+            ) : r ? (
+              <ProviderBadge provider={r.provider} />
+            ) : null}
+          </span>
+          {downloaded && <CloudDownload className="size-3.5 shrink-0 text-emerald-400" aria-label="Downloaded" />}
         </div>
-        <div className="truncate text-xs text-muted">{t ? <ArtistLinks artists={t.artists} fallback={t.artist_credit} /> : r ? <RemoteArtistLinks t={r} /> : null}</div>
+        <div className="truncate text-[13px] text-muted sm:text-xs">{t ? <ArtistLinks artists={t.artists} fallback={t.artist_credit} /> : r ? <RemoteArtistLinks t={r} /> : null}</div>
       </div>
-      <div className="hidden min-w-0 flex-1 truncate text-xs text-muted md:block" dir="auto">
+      <div className="hidden w-[28%] min-w-0 truncate text-muted md:block" dir="auto">
         {t ? (
           <Link to={`/albums/${t.album_id}`} className="hover:text-white hover:underline">
             {t.album_title}
           </Link>
-        ) : r?.album && r.album_id ? (
-          <Link to={remoteAlbumPath({ provider: r.provider, id: r.album_id })} className="hover:text-white hover:underline">
-            {r.album}
-          </Link>
-        ) : (
-          r?.album
-        )}
+        ) : r ? (
+          <RemoteAlbumLink t={r} />
+        ) : null}
       </div>
-      <span className="hidden shrink-0 lg:block">{t ? <QualityBadge q={t.quality} compact /> : r ? <ProviderBadge provider={r.provider} /> : null}</span>
       <span className="hidden w-20 shrink-0 text-right text-xs text-faint xl:block">{relativeTime(it.added_at)}</span>
       <span className="hidden sm:contents">{t ? <RowLove t={t} selected={selected} /> : <span className="w-5 shrink-0" />}</span>
       <span className="hidden w-12 shrink-0 text-right text-xs text-muted tabular-nums sm:block">{formatDuration(t?.duration_ms ?? r?.duration_ms)}</span>
@@ -489,6 +517,8 @@ function PlaylistSuggestions({ d, items }: { d: PlaylistDetail; items: PlaylistI
     const artist = t.track?.artists[0]?.name ?? t.track?.artist_credit ?? t.remote?.artist ?? "";
     return !have.has(songKey(title, artist)) && !added.has(t.track?.id ?? `${t.remote?.provider}:${t.remote?.id}`);
   });
+  const more = useShowMore(list.length, 10);
+  const menus = useMenus();
   if (items.length === 0) return null;
   const add = async (t: RadioTrack) => {
     const key = t.track?.id ?? `${t.remote?.provider}:${t.remote?.id}`;
@@ -510,47 +540,83 @@ function PlaylistSuggestions({ d, items }: { d: PlaylistDetail; items: PlaylistI
       }
     >
       {q.isPending ? (
-        <Loading />
+        <Loading compact />
       ) : list.length === 0 ? (
-        <p className="text-sm text-muted">No suggestions right now.</p>
+        <Empty compact title="No suggestions right now" />
       ) : (
         <ul>
-          {list.slice(0, 10).map((t) => {
+          {list.slice(0, more.limit).map((t) => {
             const lib = t.track;
             const rem = t.remote;
             const title = lib?.title ?? rem?.title ?? "";
             const play = () => (lib ? usePlayer.getState().playTracks([lib], 0, null) : rem && usePlayer.getState().playRemote([rem], 0, null));
+            const onMenu = (e: React.MouseEvent) => (lib ? menus.track(e, [lib]) : rem ? menus.remote(e, [rem]) : undefined);
             return (
-              <li key={lib?.id ?? `${rem?.provider}:${rem?.id}`} className="group flex items-center gap-3 rounded-md px-2 py-1.5 hover:bg-white/5" onDoubleClick={play} onClick={(e) => isCoarsePointer() && !fromInteractive(e) && play()}>
+              // Laid out like the playlist's own rows; "Add" sits where they have the heart.
+              <li
+                key={lib?.id ?? `${rem?.provider}:${rem?.id}`}
+                className="group flex h-[60px] items-center gap-3 rounded-md px-1 text-[15px] select-none hover:bg-white/6 active:bg-white/8 sm:h-[52px] sm:pl-0 sm:text-sm"
+                onDoubleClick={(e) => !fromInteractive(e) && play()}
+                onClick={(e) => isCoarsePointer() && !fromInteractive(e) && play()}
+                onContextMenu={onMenu}
+              >
                 <div className="relative shrink-0">
-                  <Cover hash={lib?.cover} url={rem?.artwork_url} alt={title} size={64} className="size-10" rounded="rounded" />
+                  <Cover hash={lib?.cover} url={rem?.artwork_url} alt={title} size={128} className="size-11 sm:size-9" rounded="rounded" />
                   <button
                     type="button"
                     aria-label={`Play ${title}`}
                     onClick={play}
-                    className="absolute inset-0 flex items-center justify-center rounded bg-black/55 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100"
+                    className="absolute inset-0 hidden items-center justify-center rounded bg-black/50 opacity-0 group-hover:opacity-100 sm:flex"
                   >
                     <Play className="size-4 fill-white" />
                   </button>
                 </div>
-                <span className="min-w-0 flex-1">
-                  <span dir="auto" className="block truncate text-sm">
-                    {title}
-                  </span>
-                  <span className="block truncate text-xs text-muted">
-                    {lib ? <ArtistLinks artists={lib.artists} fallback={lib.artist_credit} /> : rem?.artist}
-                    {rem && <ProviderBadge provider={rem.provider} className="ml-2" />}
-                  </span>
-                </span>
-                <span className="hidden text-xs text-muted tabular-nums sm:block">{formatDuration(lib?.duration_ms ?? rem?.duration_ms ?? null)}</span>
-                <Button size="sm" variant="ghost" icon={<Plus className="size-4" />} onClick={() => void add(t)}>
-                  Add
-                </Button>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    {lib ? (
+                      <SongTitleLink id={lib.id} title={title} className="font-medium" />
+                    ) : (
+                      <span dir="auto" className="truncate font-medium">
+                        {title}
+                      </span>
+                    )}
+                    <span className="hidden items-center gap-2 sm:flex">
+                      {lib ? (
+                        <>
+                          <QualityBadge q={lib.quality} compact />
+                          <ProviderBadges providers={lib.providers} max={2} />
+                        </>
+                      ) : rem ? (
+                        <ProviderBadge provider={rem.provider} />
+                      ) : null}
+                    </span>
+                  </div>
+                  <div className="truncate text-[13px] text-muted sm:text-xs">
+                    {lib ? <ArtistLinks artists={lib.artists} fallback={lib.artist_credit} /> : rem ? <RemoteArtistLinks t={rem} /> : null}
+                  </div>
+                </div>
+                <div className="hidden w-[28%] min-w-0 truncate text-muted md:block">
+                  {lib ? (
+                    <Link to={`/albums/${lib.album_id}`} dir="auto" className="hover:text-white hover:underline">
+                      {lib.album_title}
+                    </Link>
+                  ) : rem ? (
+                    <RemoteAlbumLink t={rem} />
+                  ) : null}
+                </div>
+                <IconButton size="sm" label="Add to this playlist" onClick={() => void add(t)}>
+                  <Plus className="size-4" />
+                </IconButton>
+                <span className="hidden w-12 shrink-0 text-right text-xs text-muted tabular-nums sm:block">{formatDuration(lib?.duration_ms ?? rem?.duration_ms ?? null)}</span>
+                <IconButton size="sm" label="More actions" onClick={onMenu} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100">
+                  <MoreHorizontal className="size-4" />
+                </IconButton>
               </li>
             );
           })}
         </ul>
       )}
+      {more.control}
     </Section>
   );
 }

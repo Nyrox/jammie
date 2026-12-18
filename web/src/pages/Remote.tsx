@@ -1,3 +1,4 @@
+import { CardGrid } from "@/components/library/Cards";
 import { useShowMore } from "@/components/ui/ShowMore";
 import { PlayCircle, ShuffleButton } from "@/components/library/ListControls";
 import { useMemo } from "react";
@@ -15,7 +16,7 @@ import { artistKey, mergeArtist, useOnlineArtist, type MergedArtist } from "@/li
 import { ProviderBadge } from "@/components/library/Badges";
 import { RemoteAlbumCard, RemoteTrackRow, remoteArtistPath } from "@/components/remote/RemoteItems";
 import { acquire } from "@/components/remote/acquire";
-import { Button, IconButton, LinkButton } from "@/components/ui/Button";
+import { IconButton, IconLinkButton } from "@/components/ui/Button";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { ArtistImage, Cover, ErrorState, Loading, Section } from "@/components/ui/Misc";
 
@@ -81,7 +82,7 @@ export function RemoteAlbumPage() {
       <div className="mb-6 flex flex-col gap-6 sm:flex-row sm:items-end">
         <Cover url={a.artwork_url} alt={a.title} seed={a.id} size={512} className="w-48 shrink-0 self-center shadow-2xl shadow-black/50 sm:w-56 sm:self-auto" />
         <div className="min-w-0 flex-1">
-          <div className="mb-1 flex flex-wrap items-center gap-2 text-xs font-semibold text-white/80 uppercase">
+          <div className="mb-1 flex flex-wrap items-center gap-2 text-xs font-semibold tracking-wide text-white/80 uppercase">
             {a.album_type ? albumTypeLabel(a.album_type) : "Album"}
             <span className="inline-flex items-center gap-1 normal-case" title="Sources of this album">
               {albumSources.map(({ album: x, score }) =>
@@ -125,22 +126,17 @@ export function RemoteAlbumPage() {
       </div>
       <div className="mb-6 flex flex-wrap items-center gap-2">
         <PlayButtons tracks={playable} label={a.title} />
-        <Button
-          size="lg"
-          icon={<Download className="size-4" />}
-          title={`Downloads from ${providerLabel(downloadFrom.provider)}`}
-          onClick={() => void acquire(downloadFrom.provider, "album", downloadFrom.id, downloadFrom.title)}
-        >
-          Download to library
-        </Button>
+        <IconButton size="lg" label={`Download to library (from ${providerLabel(downloadFrom.provider)})`} onClick={() => void acquire(downloadFrom.provider, "album", downloadFrom.id, downloadFrom.title)}>
+          <Download className="size-5" />
+        </IconButton>
         {inLibrary && (
-          <LinkButton to={`/albums/${inLibrary}`} size="lg" variant="ghost" icon={<Library className="size-4" />}>
-            Show in library
-          </LinkButton>
+          <IconLinkButton size="lg" label="Show in library" to={`/albums/${inLibrary}`}>
+            <Library className="size-5" />
+          </IconLinkButton>
         )}
-        <LinkButton href={a.url} size="lg" variant="ghost" icon={<ExternalLink className="size-4" />}>
-          {providerLabel(a.provider)}
-        </LinkButton>
+        <IconLinkButton size="lg" label={`Open on ${providerLabel(a.provider)}`} href={a.url}>
+          <ExternalLink className="size-5" />
+        </IconLinkButton>
       </div>
       <div className="mb-8">
         {rows.map((r, i) => {
@@ -197,12 +193,14 @@ export function RemoteArtistPage() {
   return (
     <div>
       <div className="mb-6 flex flex-col items-center gap-6 sm:flex-row sm:items-end">
-        <ArtistImage url={m.image} name={artist.name} size={512} className="size-40 shadow-2xl sm:size-52" />
+        <ArtistImage url={m.image} name={artist.name} size={512} className="size-40 shadow-2xl shadow-black/50 sm:size-52" />
         <div className="min-w-0 flex-1 text-center sm:text-left">
-          <div className="mb-1 flex items-center justify-center gap-2 text-xs font-semibold text-white/80 uppercase sm:justify-start">
+          <div className="mb-1 flex items-center justify-center gap-2 text-xs font-semibold tracking-wide text-white/80 uppercase sm:justify-start">
             Artist
             {m.details.map((d) => (
-              <ProviderBadge key={d.artist.provider} provider={d.artist.provider} />
+              <a key={d.artist.provider} href={d.artist.url} target="_blank" rel="noreferrer noopener" title={`Open on ${providerLabel(d.artist.provider)}`} className="inline-flex hover:brightness-125">
+                <ProviderBadge provider={d.artist.provider} />
+              </a>
             ))}
           </div>
           <h1 dir="auto" className="text-3xl font-extrabold tracking-tight break-words sm:text-5xl">
@@ -216,20 +214,20 @@ export function RemoteArtistPage() {
       </div>
       <div className="mb-6 flex flex-wrap items-center gap-2">
         <PlayButtons tracks={m.playable} label={artist.name} />
-        {m.details.map((d) => (
-          <LinkButton key={d.artist.provider} href={d.artist.url} size="lg" variant="ghost" icon={<ExternalLink className="size-4" />}>
-            {providerLabel(d.artist.provider)}
-          </LinkButton>
-        ))}
       </div>
       <OnlineTopTracks m={m} />
       {m.albums.length > 0 && (
         <Section title="Releases">
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-x-4 gap-y-6">
+          <CardGrid>
             {m.albums.map((g) => (
-              <RemoteAlbumCard key={g.key} a={g.primary} subtitle={g.all.length > 1 ? [g.primary.year, `${g.all.length} sources`].filter(Boolean).join(" · ") : undefined} />
+              <RemoteAlbumCard
+                key={g.key}
+                a={g.primary}
+                sources={g.all}
+                subtitle={[g.primary.year, g.primary.track_count ? plural(g.primary.track_count, "song") : null].filter(Boolean).join(" · ") || undefined}
+              />
             ))}
-          </div>
+          </CardGrid>
         </Section>
       )}
     </div>
@@ -259,7 +257,7 @@ export function OnlineTopTracks({ m }: { m: MergedArtist }) {
   const more = useShowMore(m.tracks.length, 10);
   if (m.tracks.length === 0) return null;
   return (
-    <Section title="Top songs">
+    <Section title="Top songs" action={m.playable.length > 0 && <PlayCircle size="sm" label="Play all" onClick={() => playRemote(m.playable, "now")} />}>
       {m.tracks.slice(0, more.limit).map((g, i) => (
         <RemoteTrackRow key={g.key} t={g.primary} index={i} list={m.playable} sources={g.all} />
       ))}

@@ -1,8 +1,9 @@
+import { openMenuAt } from "@/components/ui/ContextMenu";
 import { FilterBox, PlayCircle, ShuffleButton } from "@/components/library/ListControls";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Disc3, Eye, EyeOff, Pencil, Plus, Radio, Shapes } from "lucide-react";
+import { ChevronDown, ChevronRight, Eye, EyeOff, MoreHorizontal, Pencil, Plus, Radio, Shapes } from "lucide-react";
 import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
@@ -10,17 +11,17 @@ import { qk } from "@/api/queryClient";
 import type { GenreDetail, GenreNode } from "@/api/types";
 import { hashColor } from "@/lib/color";
 import { plural } from "@/lib/format";
-import { playList, startRadio } from "@/lib/playback";
+import { playList, playRemote, startRadio } from "@/lib/playback";
 import { quoteValue } from "@/lib/query";
 import { cn } from "@/lib/utils";
 import { AlbumCard, ArtistCard, CardGrid } from "@/components/library/Cards";
 import { TrackList } from "@/components/library/TrackList";
-import { Button, IconButton, LinkButton } from "@/components/ui/Button";
+import { Button, IconButton } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Field, Select, TextArea, TextInput } from "@/components/ui/Inputs";
-import { useShowMore } from "@/components/ui/ShowMore";
+import { ShowMoreButton, useShowMore } from "@/components/ui/ShowMore";
 import { RemoteTrackRow } from "@/components/remote/RemoteItems";
-import { Chip, Empty, ErrorState, HScroll, Loading, PageHeader, Section } from "@/components/ui/Misc";
+import { Chip, Empty, ErrorState, Loading, PageHeader, Section, SeeAll } from "@/components/ui/Misc";
 const toast = toastFor("library");
 
 interface TreeNode {
@@ -69,7 +70,7 @@ export function GenresPage() {
               {hideEmpty ? <EyeOff className="size-[18px]" /> : <Eye className="size-[18px]" />}
             </IconButton>
             <IconButton label="New genre…" onClick={() => setCreating(true)}>
-              <Plus className="size-5" />
+              <Plus className="size-[18px]" />
             </IconButton>
           </>
         }
@@ -265,12 +266,9 @@ export function GenrePage() {
           <IconButton size="lg" label="Start radio" onClick={() => void startRadio([{ kind: "genre", id: d.genre.id }], {}, d.genre.name)}>
             <Radio className="size-5" />
           </IconButton>
-          <LinkButton to={`/albums?q=${encodeURIComponent(`genre:${quoteValue(d.genre.name)}`)}`} icon={<Disc3 className="size-4" />}>
-            All albums
-          </LinkButton>
-          <Button variant="ghost" icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>
-            Edit…
-          </Button>
+          <IconButton size="lg" label="More" onClick={(e) => openMenuAt(e, [{ label: "Edit genre…", icon: <Pencil className="size-4" />, onSelect: () => setEditing(true) }], d.genre.name)}>
+            <MoreHorizontal className="size-5" />
+          </IconButton>
         </div>
       </div>
 
@@ -302,14 +300,12 @@ export function GenrePage() {
       <GenreTopSongs d={d} />
       <GenreOnlineSongs id={d.genre.id} />
       {d.top_albums.length > 0 && (
-        <Section title="Albums">
-          <HScroll>
+        <Section title="Albums" action={<SeeAll to={`/albums?q=${encodeURIComponent(`genre:${quoteValue(d.genre.name)}`)}`} />}>
+          <CardGrid>
             {d.top_albums.map((a) => (
-              <div key={a.id} className="w-36 shrink-0 sm:w-44">
-                <AlbumCard album={a} />
-              </div>
+              <AlbumCard key={a.id} album={a} />
             ))}
-          </HScroll>
+          </CardGrid>
         </Section>
       )}
       {d.top_artists.length > 0 && (
@@ -332,7 +328,7 @@ function GenreTopSongs({ d }: { d: GenreDetail }) {
   const more = useShowMore(d.top_tracks.length, 10);
   if (d.top_tracks.length === 0) return null;
   return (
-    <Section title="Top songs">
+    <Section title="Top songs" action={<PlayCircle size="sm" label="Play all" onClick={() => playList(d.top_tracks, "now", { kind: "genre", id: d.genre.id }, 0, false)} />}>
       <TrackList tracks={d.top_tracks.slice(0, more.limit)} context={{ kind: "genre", id: d.genre.id }} />
       {more.control}
     </Section>
@@ -341,29 +337,29 @@ function GenreTopSongs({ d }: { d: GenreDetail }) {
 
 /** The genre's most played songs online (Last.fm's chart), owned ones marked. */
 function GenreOnlineSongs({ id }: { id: string }) {
-  const [expanded, setExpanded] = useState(false);
+  const [shown, setShown] = useState(10);
+  // Ten more than shown, so "Show more" only appears when there are more (at most 60).
+  const want = Math.min(60, shown + 10);
   const q = useQuery({
-    queryKey: ["remote", "genre-online", id, expanded ? 50 : 20],
-    queryFn: () => api.genres.online(id, expanded ? 50 : 20),
+    queryKey: ["remote", "genre-online", id, want],
+    queryFn: () => api.genres.online(id, want),
     staleTime: 30 * 60_000,
     placeholderData: (prev) => prev,
   });
   const tracks = q.data ?? [];
-  if (q.isPending) return <Section title="Popular online"><Loading /></Section>;
+  if (q.isPending)
+    return (
+      <Section title="Popular online">
+        <Loading compact />
+      </Section>
+    );
   if (tracks.length === 0) return null;
-  const shown = expanded ? tracks : tracks.slice(0, 10);
   return (
-    <Section title="Popular online">
-      {shown.map((t, i) => (
+    <Section title="Popular online" action={<PlayCircle size="sm" label="Play all" onClick={() => playRemote(tracks, "now")} />}>
+      {tracks.slice(0, shown).map((t, i) => (
         <RemoteTrackRow key={`${t.provider}:${t.id}`} t={t} index={i} list={tracks} />
       ))}
-      {tracks.length > 10 && (
-        <div className="mt-3">
-          <Button size="sm" variant="ghost" loading={q.isFetching && expanded} onClick={() => setExpanded(!expanded)}>
-            {expanded ? "Show less" : "Show more"}
-          </Button>
-        </div>
-      )}
+      {tracks.length > shown && <ShowMoreButton loading={q.isFetching} onClick={() => setShown(shown + 10)} />}
     </Section>
   );
 }

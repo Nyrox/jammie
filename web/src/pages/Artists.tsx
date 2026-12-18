@@ -20,7 +20,7 @@ const SORTS: { value: ArtistSort; label: string }[] = [
   { value: "played", label: "Most played" },
   { value: "last_played", label: "Date played" },
   { value: "album_count", label: "Album count" },
-  { value: "track_count", label: "Track count" },
+  { value: "track_count", label: "Song count" },
   { value: "rating", label: "Rating" },
   { value: "random", label: "Random" },
 ];
@@ -46,7 +46,7 @@ export function ArtistsPage() {
             <FilterBox collapsible value={p.q} onChange={p.setQ} placeholder="Filter artists…" />
             {p.sort === "random" && (
               <IconButton label="Reshuffle" onClick={p.reshuffle}>
-                <Dices className="size-4" />
+                <Dices className="size-[18px]" />
               </IconButton>
             )}
             {!offline && <SortControls options={SORTS} sort={p.sort} order={p.order} onChange={p.setSort} />}
@@ -58,9 +58,7 @@ export function ArtistsPage() {
       ) : !offline && list.query.isError ? (
         <ErrorState error={list.query.error} retry={() => void list.query.refetch()} />
       ) : items.length === 0 ? (
-        <Empty icon={<Mic2 className="size-10" />} title="No artists">
-          {p.q ? "Nothing matches this filter." : "Import some music to get started."}
-        </Empty>
+        <Empty icon={<Mic2 className="size-10" />} title={p.q ? "No matches" : "No artists"} />
       ) : (
         <VirtualGrid items={items} getKey={(a) => a.id} minWidth={150} extraHeight={48} onEndReached={list.loadMore} render={(a) => <ArtistCard artist={a} />} />
       )}

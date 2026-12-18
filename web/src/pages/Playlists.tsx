@@ -1,8 +1,9 @@
+import { CardGrid } from "@/components/library/Cards";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Import, ListMusic, MoreHorizontal, Pin, Plus, Radio, Sparkles } from "lucide-react";
-import { toastFor } from "@/lib/notify";
+import { jobStarted, toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { qk } from "@/api/queryClient";
@@ -51,7 +52,7 @@ export function PlaylistsPage() {
                 <Import className="size-[18px]" />
               </IconButton>
               <IconButton label="New playlist…" onClick={() => setDialog("new")}>
-                <Plus className="size-5" />
+                <Plus className="size-[18px]" />
               </IconButton>
             </>
           }
@@ -73,11 +74,11 @@ export function PlaylistsPage() {
       {!loading && !(!offline && q.isError) && shown.length === 0 && (
         <Empty icon={<ListMusic className="size-10" />} title={kind === "all" ? "No playlists yet" : `No ${KIND_LABEL[kind]}`} />
       )}
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-x-4 gap-y-6">
+      <CardGrid>
         {shown.map((p) => (
           <PlaylistCard key={p.id} p={p} />
         ))}
-      </div>
+      </CardGrid>
       {dialog === "new" && <NewPlaylistDialog onClose={() => setDialog(null)} />}
       {dialog === "import" && <ImportPlaylistDialog onClose={() => setDialog(null)} />}
     </div>
@@ -236,7 +237,7 @@ function ImportPlaylistDialog({ onClose }: { onClose: () => void }) {
               setBusy(true);
               try {
                 await api.playlists.import({ url: url.trim(), ...(name.trim() ? { name: name.trim() } : {}), download_missing: download });
-                toast.success("Importing playlist", { description: "It appears when matching finishes — see Activity." });
+                jobStarted(toast, "Importing playlist");
                 onClose();
               } catch (e) {
                 toast.error(errorMessage(e));

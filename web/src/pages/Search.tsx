@@ -1,12 +1,13 @@
+import { PlayCircle } from "@/components/library/ListControls";
 import { useShowMore } from "@/components/ui/ShowMore";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Download, Globe, Library, Link2, Play, Search as SearchIcon, X } from "lucide-react";
+import { AlertTriangle, Download, Globe, Library, Link2, Search as SearchIcon, X } from "lucide-react";
 import { api, type ParsedUrlPreview } from "@/api/endpoints";
 import { qk } from "@/api/queryClient";
 import type { RemoteProvider, SearchResponse } from "@/api/types";
-import { describeFilter, freeText, removeParsedFilter, FILTER_FIELDS } from "@/lib/query";
+import { describeFilter, freeText, removeParsedFilter } from "@/lib/query";
 import { groupAlbums, groupTracks, rankAlbums, rankArtists, rankTracks } from "@/lib/remoteGroup";
 import { playRemote } from "@/lib/playback";
 import { usePlayer } from "@/stores/player";
@@ -20,9 +21,9 @@ import { useLiveQuery } from "@/components/layout/useLiveQuery";
 import { AlbumCard, ArtistCard, CardGrid } from "@/components/library/Cards";
 import { TrackList } from "@/components/library/TrackList";
 import { PlaylistCard } from "./Playlists";
-import { RemoteAlbumCard, RemoteArtistCard, RemoteTrackRow, openArtistByName, remoteArtistPath } from "@/components/remote/RemoteItems";
+import { RemoteAlbumCard, RemoteArtistCard, RemoteTrackRow } from "@/components/remote/RemoteItems";
 import { acquire, acquireUrl } from "@/components/remote/acquire";
-import { Button, LinkButton } from "@/components/ui/Button";
+import { Button, IconButton, IconLinkButton, LinkButton } from "@/components/ui/Button";
 import { Chip, Cover, Empty, ErrorState, Loading, PageHeader, Section, Tabs } from "@/components/ui/Misc";
 
 type Tab = "library" | "remote";
@@ -104,20 +105,14 @@ export function SearchPage() {
   );
 }
 
+/** Search the library and/or online: the same chips as the provider filters below. */
 function ScopeToggle({ active, onClick, icon, label }: { active: boolean; onClick: () => void; icon: ReactNode; label: string }) {
   return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      title={active ? `Don't search ${label.toLowerCase()}` : `Also search ${label.toLowerCase()}`}
-      className={cn(
-        "inline-flex h-8 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition",
-        active ? "border-accent bg-accent-soft text-white" : "border-line bg-white/5 text-muted hover:bg-white/10 hover:text-white",
-      )}
-    >
-      {icon} {label}
-    </button>
+    <Chip active={active} onClick={onClick}>
+      <span className="inline-flex items-center gap-1.5">
+        {icon} {label}
+      </span>
+    </Chip>
   );
 }
 
@@ -165,52 +160,20 @@ function SearchHome({ onPick }: { onPick: (q: string) => void }) {
         >
           <div className="flex flex-wrap gap-2">
             {recent.map((r) => (
-              <span key={r} className="group inline-flex max-w-full items-center rounded-full border border-line bg-white/5 text-xs text-white/85 transition hover:bg-white/10">
-                <button type="button" dir="auto" className="truncate rounded-l-full py-1.5 pr-1 pl-3 hover:text-white" onClick={() => onPick(r)}>
-                  {r}
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Remove “${r}” from recent searches`}
-                  title="Remove"
-                  className="mr-1 flex size-5 items-center justify-center rounded-full text-white/40 hover:bg-white/10 hover:text-white"
-                  onClick={() => forget(r)}
-                >
-                  <X className="size-3" />
-                </button>
-              </span>
+              <Chip key={r} onClick={() => onPick(r)} onRemove={() => forget(r)}>
+                {r}
+              </Chip>
             ))}
           </div>
         </Section>
       )}
-      <Section title="Search filters" tip="Combine them with words; click one to try it." collapseKey="search-filters">
-        <ul className="space-y-1.5 text-sm">
-          {FILTER_FIELDS.map((f) => (
-            <li key={f.field} className="flex gap-3">
-              <button type="button" className="w-40 shrink-0 text-left font-mono text-xs text-accent hover:underline" onClick={() => onPick(f.example)}>
-                {f.example}
-              </button>
-              <span className="text-muted">{f.help}</span>
-            </li>
-          ))}
-          <li className="flex gap-3">
-            <button type="button" className="w-40 shrink-0 text-left font-mono text-xs text-accent hover:underline" onClick={() => onPick("-genre:metal")}>
-              -genre:metal
-            </button>
-            <span className="text-muted">Prefix with - to exclude</span>
-          </li>
-          <li className="flex gap-3">
-            <span className="w-40 shrink-0 font-mono text-xs text-white/60">"exact phrase"</span>
-            <span className="text-muted">Quoted phrase</span>
-          </li>
-        </ul>
-      </Section>
     </div>
   );
 }
 
 function LocalResults({ q, setQ, withOnline = false }: { q: string; setQ: (v: string) => void; withOnline?: boolean }) {
   const r = useQuery({ queryKey: qk.search(q), queryFn: ({ signal }) => api.search.local({ q, limit: 30 }, signal), placeholderData: (prev) => prev });
+  const moreSongs = useShowMore(r.data?.tracks.length ?? 0, 10);
   if (r.isPending) return <Loading />;
   if (r.isError) return <ErrorState error={r.error} retry={() => void r.refetch()} />;
   const d = r.data;
@@ -233,9 +196,10 @@ function LocalResults({ q, setQ, withOnline = false }: { q: string; setQ: (v: st
       ) : (
         <>
           {d.tracks.length > 0 && (
-            <Section title="Songs">
+            <Section title="Songs" action={<PlayCircle size="sm" label="Play all" onClick={() => usePlayer.getState().playTracks(d.tracks, 0, { kind: "search", id: null })} />}>
               {/* A search result plays alone; autoplay carries on from it. */}
-              <TrackList tracks={d.tracks} context={{ kind: "search", id: null }} onPlay={(i) => usePlayer.getState().playTracks([d.tracks[i]], 0, { kind: "search", id: null })} />
+              <TrackList tracks={d.tracks.slice(0, moreSongs.limit)} context={{ kind: "search", id: null }} onPlay={(i) => usePlayer.getState().playTracks([d.tracks[i]], 0, { kind: "search", id: null })} />
+              {moreSongs.control}
             </Section>
           )}
           {d.artists.length > 0 && (
@@ -280,13 +244,6 @@ function LocalResults({ q, setQ, withOnline = false }: { q: string; setQ: (v: st
                 ))}
               </div>
             </Section>
-          )}
-          {!withOnline && (
-            <p className="text-xs text-faint">
-              <Link to={`/search?tab=remote&q=${encodeURIComponent(q)}`} className="hover:underline">
-                Search online instead
-              </Link>
-            </p>
           )}
         </>
       )}
@@ -350,7 +307,7 @@ function OfflineResults({ q }: { q: string }) {
           </CardGrid>
         </Section>
       )}
-      {!res.tracks.length && !res.artists.length && !res.albums.length && <Empty title="No matches offline" />}
+      {!res.tracks.length && !res.artists.length && !res.albums.length && <Empty compact title="No matches offline" />}
     </div>
   );
 }
@@ -358,7 +315,6 @@ function OfflineResults({ q }: { q: string }) {
 const ALL_PROVIDERS: RemoteProvider[] = ["youtube", "soundcloud", "bandcamp", "spotify"];
 
 function RemoteResults({ q }: { q: string }) {
-  const navigate = useNavigate();
   const features = useAuth((s) => s.server?.features);
   const enabled = ALL_PROVIDERS.filter((p) => !features || features[p]);
   const [providers, setProviders] = useState<RemoteProvider[]>(enabled);
@@ -378,6 +334,8 @@ function RemoteResults({ q }: { q: string }) {
   const streamable = tracks.map((g) => g.all.find((t) => t.streamable)).filter((t): t is NonNullable<typeof t> => !!t);
   const hasYouTube = tracks.some((g) => g.all.some((t) => t.provider === "youtube"));
   const moreSongs = useShowMore(tracks.length, 10);
+  const moreAlbums = useShowMore(albums.length, 12);
+  const moreArtists = useShowMore(artists.length, 12);
   useEffect(() => {
     if (hasYouTube) warmUpYouTube();
   }, [hasYouTube]);
@@ -411,22 +369,21 @@ function RemoteResults({ q }: { q: string }) {
           <AlertTriangle className="size-3.5" /> {providerLabel(e.provider)}: {e.error}
         </p>
       ))}
-      {r.isPending && providers.length > 0 && <Loading label="Searching YouTube, SoundCloud, Bandcamp, Spotify…" />}
+      {r.isPending && providers.length > 0 && <Loading label="Searching…" />}
       {r.isError && <ErrorState error={r.error} retry={() => void r.refetch()} />}
-      {r.data && !tracks.length && !albums.length && !artists.length && <Empty title="Nothing found online" />}
+      {r.data && !tracks.length && !albums.length && !artists.length && <Empty compact title="Nothing found online" />}
       {(kind === "all" || kind === "track") && tracks.length > 0 && (
         <Section
           title="Songs"
           action={
             streamable.length > 0 && (
-              <Button size="sm" icon={<Play className="size-4 fill-current" />} onClick={() => playRemote(streamable, "now")}>
-                Play all
-              </Button>
+              <PlayCircle size="sm" label="Play all" onClick={() => playRemote(streamable, "now")} />
             )
           }
         >
           {tracks.slice(0, kind === "all" ? moreSongs.limit : undefined).map((g, i) => (
-            <RemoteTrackRow key={g.key} t={g.primary} index={i} list={streamable} sources={g.all} showCover />
+            // A search result plays alone (like the library's above); autoplay carries on from it.
+            <RemoteTrackRow key={g.key} t={g.primary} index={i} sources={g.all} showCover />
           ))}
           {kind === "all" && moreSongs.control}
         </Section>
@@ -434,46 +391,21 @@ function RemoteResults({ q }: { q: string }) {
       {(kind === "all" || kind === "album") && albums.length > 0 && (
         <Section title="Albums">
           <CardGrid rowOnPhones>
-            {albums.slice(0, kind === "all" ? 12 : undefined).map((g) => (
-              <RemoteAlbumCard
-                key={g.key}
-                a={g.primary}
-                subtitle={
-                  <>
-                    {g.primary.artist_id ? (
-                      <Link to={remoteArtistPath({ provider: g.primary.provider, id: g.primary.artist_id })} dir="auto" className="hover:text-white hover:underline">
-                        {g.primary.artist}
-                      </Link>
-                    ) : (
-                      <button
-                        type="button"
-                        dir="auto"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          void openArtistByName(g.primary.provider, g.primary.artist, navigate);
-                        }}
-                        className="hover:text-white hover:underline"
-                      >
-                        {g.primary.artist}
-                      </button>
-                    )}
-                    {g.primary.year ? ` · ${g.primary.year}` : ""}
-                    {g.all.length > 1 ? ` · ${g.all.length} sources` : ""}
-                  </>
-                }
-              />
+            {albums.slice(0, kind === "all" ? moreAlbums.limit : undefined).map((g) => (
+              <RemoteAlbumCard key={g.key} a={g.primary} sources={g.all} />
             ))}
           </CardGrid>
+          {kind === "all" && moreAlbums.control}
         </Section>
       )}
       {(kind === "all" || kind === "artist") && artists.length > 0 && (
         <Section title="Artists">
           <CardGrid size="sm" rowOnPhones>
-            {artists.slice(0, kind === "all" ? 12 : undefined).map((a) => (
+            {artists.slice(0, kind === "all" ? moreArtists.limit : undefined).map((a) => (
               <RemoteArtistCard key={`${a.provider}:${a.id}`} a={a} />
             ))}
           </CardGrid>
+          {kind === "all" && moreArtists.control}
         </Section>
       )}
     </div>
@@ -522,28 +454,25 @@ function UrlPreviewBody({ p, url }: { p: ParsedUrlPreview; url: string }) {
           <div dir="auto" className="truncate text-sm text-muted">
             {sub}
           </div>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {tracks.some((t) => t.streamable) && (
-              <Button variant="primary" icon={<Play className="size-4 fill-current" />} onClick={() => playRemote(tracks, "now")}>
-                Play
-              </Button>
-            )}
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {tracks.some((t) => t.streamable) && <PlayCircle onClick={() => playRemote(tracks, "now")} />}
             {p.kind !== "artist" && (
-              <Button
-                icon={<Download className="size-4" />}
+              <IconButton
+                size="lg"
+                label="Download to library"
                 onClick={() => {
                   if (p.track) void acquire(p.track.provider, "track", p.track.id, p.track.title);
                   else if (p.album) void acquire(p.album.provider, "album", p.album.id, p.album.title);
                   else void acquireUrl(url);
                 }}
               >
-                Download to library
-              </Button>
+                <Download className="size-5" />
+              </IconButton>
             )}
             {libraryPath && (
-              <LinkButton to={libraryPath} variant="ghost">
-                Show in library
-              </LinkButton>
+              <IconLinkButton size="lg" label="Show in library" to={libraryPath}>
+                <Library className="size-5" />
+              </IconLinkButton>
             )}
           </div>
         </div>

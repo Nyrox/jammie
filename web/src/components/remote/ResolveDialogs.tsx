@@ -1,3 +1,4 @@
+import { plural } from "@/lib/format";
 import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import { api } from "@/api/endpoints";
@@ -113,7 +114,7 @@ export function FindAlbumDialog({
               <div dir="auto" className="truncate text-xs text-muted">
                 {r.album.artist}
                 {r.album.year ? ` · ${r.album.year}` : ""}
-                {r.album.track_count ? ` · ${r.album.track_count} songs` : ""}
+                {r.album.track_count ? ` · ${plural(r.album.track_count, "song")}` : ""}
               </div>
             </div>
             <ProviderBadge provider={r.album.provider} />
@@ -126,7 +127,7 @@ export function FindAlbumDialog({
                 if (await acquire(r.album.provider, "album", r.album.id, r.album.title, targetAlbumId)) onClose();
               }}
             >
-              Get
+              Download
             </Button>
           </li>
         ))}

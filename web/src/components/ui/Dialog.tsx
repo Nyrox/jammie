@@ -98,10 +98,12 @@ export function Dialog({ open, onClose, title, description, children, footer, si
           <div className="flex items-start gap-3 border-b border-line px-5 py-4">
             <div className="min-w-0 flex-1">
               {title && (
-                <h2 id={titleId} className="flex items-center gap-2 text-lg font-semibold">
-                  <span className="truncate">{title}</span>
+                <div className="flex items-center gap-2">
+                  <h2 id={titleId} className="min-w-0 truncate text-lg font-semibold">
+                    {title}
+                  </h2>
                   {typeof description === "string" && <InfoTip text={description} />}
-                </h2>
+                </div>
               )}
               {description && (
                 <p id={descriptionId} className={typeof description === "string" ? "sr-only" : "mt-0.5 text-sm text-muted"}>

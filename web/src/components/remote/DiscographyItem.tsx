@@ -1,3 +1,4 @@
+import { plural } from "@/lib/format";
 import { useState } from "react";
 import { Link } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -100,7 +101,7 @@ export function DiscographyItem({
           </Link>
         )}
         <div className="truncate text-xs text-muted">
-          {[showArtist && e.album_type ? albumTypeLabel(e.album_type) : null, e.year ?? e.release_date, e.track_count ? `${e.track_count} songs` : null, ...e.secondary_types].filter(Boolean).join(" · ")}
+          {[showArtist && e.album_type ? albumTypeLabel(e.album_type) : null, e.year ?? e.release_date, e.track_count ? plural(e.track_count, "song") : null, ...e.secondary_types].filter(Boolean).join(" · ")}
           {lib && lib.track_count < (e.track_count ?? 0) ? ` · have ${lib.track_count}` : ""}
         </div>
         {!lib && (
@@ -126,7 +127,7 @@ export function DiscographyItem({
         <div className="flex shrink-0 flex-col gap-1">
           {sure ? (
             <Button size="sm" variant="primary" icon={<Download className="size-3.5" />} loading={busy} onClick={() => void get()}>
-              Get
+              Download
             </Button>
           ) : (
             <Button

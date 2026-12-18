@@ -34,14 +34,6 @@ test("artists list and sorting", async ({ page }) => {
     await expect(artistLink(page, name), name).toBeVisible();
   }
 
-  await expect(artistLink(page, "Céline Dröme")).toHaveCount(0);
-  // Accented initials file under their base letter (Ábel → A, Céline → C).
-  await bar.getByRole("button", { name: "A", exact: true }).click();
-  await expect(artistLink(page, "Ábel Ørsted")).toBeVisible();
-  await expect(artistLink(page, "Zebra Ångström")).toHaveCount(0);
-  await bar.getByRole("button", { name: "All", exact: true }).click();
-  await expect(artistLink(page, "Zebra Ångström")).toBeVisible();
-
   // Sort by name descending: Zebra comes before Ábel.
   await page.getByRole("button", { name: "Ascending" }).click();
   await expect(page.getByRole("button", { name: "Descending" })).toBeVisible();

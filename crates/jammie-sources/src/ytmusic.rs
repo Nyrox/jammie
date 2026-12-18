@@ -241,17 +241,25 @@ impl Provider for YouTubeMusic {
                 let v = self.browse(&channel, None).await?;
                 let page = parse::artist(&v, &channel)?;
                 let mut albums = page.albums;
+                // The artist page shows a handful of songs without durations; the artist's "Songs"
+                // playlist has many more, in popularity order, with durations.
                 let mut top_tracks = page.top_tracks;
-                if top_tracks.iter().any(|t| t.duration_ms.is_none())
-                    && let Some(bid) = &page.songs_browse
-                {
+                if let Some(bid) = &page.songs_browse {
                     match self.browse(bid, None).await.and_then(|v| parse::playlist(&v, bid.trim_start_matches("VL"))) {
                         Ok((pl, _)) => {
                             for t in top_tracks.iter_mut().filter(|t| t.duration_ms.is_none()) {
                                 t.duration_ms = pl.tracks.iter().find(|x| x.id == t.id).and_then(|x| x.duration_ms);
                             }
+                            for t in pl.tracks {
+                                if top_tracks.len() >= 50 {
+                                    break;
+                                }
+                                if !top_tracks.iter().any(|x| x.id == t.id) {
+                                    top_tracks.push(t);
+                                }
+                            }
                         }
-                        Err(e) => tracing::debug!(error = %e, "youtube: no durations for top songs"),
+                        Err(e) => tracing::debug!(error = %e, "youtube: no songs list for the artist"),
                     }
                 }
                 // Carousels only show a few items; follow "more" links for full discographies.

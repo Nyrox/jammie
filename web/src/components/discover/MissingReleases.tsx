@@ -1,10 +1,10 @@
+import { ShowMoreButton } from "@/components/ui/ShowMore";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/endpoints";
 import { qk } from "@/api/queryClient";
 import type { MissingReleases } from "@/api/types";
 import { useUi } from "@/stores/ui";
-import { Button } from "@/components/ui/Button";
 import { Section, Tabs } from "@/components/ui/Misc";
 import { DiscographyItem } from "@/components/remote/DiscographyItem";
 import { PlayAllButton, SongList, songTracks, useColumns, usePagedSongs } from "./DiscoverSongs";
@@ -80,13 +80,7 @@ export function MissingSection() {
               <DiscographyItem key={x.entry.id} e={x.entry} artistId={x.artist.id ?? ""} artistName={x.artist.name} showArtist />
             ))}
           </div>
-          {(r?.releases.length ?? 0) > shown && (
-            <div className="mt-3">
-              <Button size="sm" variant="ghost" onClick={() => setRows(rows + 4)}>
-                Show more
-              </Button>
-            </div>
-          )}
+          {(r?.releases.length ?? 0) > shown && <ShowMoreButton onClick={() => setRows(rows + 4)} />}
         </>
       )}
     </Section>

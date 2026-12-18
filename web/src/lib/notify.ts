@@ -2,6 +2,7 @@
 // plus one switch for all. Modules take a `toast` for their kind: `const toast = toastFor("library")`.
 import { toast as sonner } from "sonner";
 import { useUi } from "@/stores/ui";
+import { navigateTo } from "@/lib/nav";
 
 export type NotifyKind = "playback" | "downloads" | "activity" | "library";
 
@@ -36,4 +37,9 @@ export function toastFor(kind: NotifyKind): Sonner {
       return v;
     },
   });
+}
+
+/** "Started" for a background job: its title, an optional detail, and a button to Activity. */
+export function jobStarted(toast: Sonner, title: string, description?: string): void {
+  toast.success(title, { description, action: { label: "Activity", onClick: () => navigateTo("/activity") } });
 }

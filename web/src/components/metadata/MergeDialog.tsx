@@ -1,3 +1,4 @@
+import { Empty } from "@/components/ui/Misc";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { GitMerge, Search } from "lucide-react";
@@ -131,7 +132,7 @@ export function MergeDialog({
             </div>
           </div>
         ))}
-        {data && others.length === 0 && <p className="py-6 text-center text-sm text-muted">No other {kind}s match.</p>}
+        {data && others.length === 0 && <Empty compact title={`No other ${kind}s match`} />}
       </div>
     </Dialog>
   );

@@ -41,7 +41,7 @@ export async function acquireEntry(e: DiscographyEntry, src?: SourceKey): Promis
   try {
     await api.acquire.discography({ entry_id: e.id, ...(src ? { provider: src.provider, source_id: src.id } : {}) });
     toast.success(`Downloading “${e.title}”`, {
-      description: src ? `From ${providerLabel(src.provider)} — follow progress in Activity.` : "Follow progress in Activity.",
+      description: src ? `From ${providerLabel(src.provider)}` : undefined,
       action: { label: "Activity", onClick: () => navigateTo("/activity") },
     });
     return true;
@@ -135,7 +135,7 @@ export function DiscographySourcesDialog({
           </ul>
           {searched && search.isPending && <Loading label="Searching…" className="py-2" />}
           {searched && search.isError && <ErrorState error={search.error} retry={() => void search.refetch()} />}
-          {searched && search.data && candidates.length === entry.sources.length && <p className="px-2 text-xs text-faint">No other matches found.</p>}
+          {searched && search.data && candidates.length === entry.sources.length && <Empty compact title="No other matches" />}
           {!searched && (
             <Button size="sm" variant="ghost" icon={<Search className="size-4" />} onClick={() => setSearched(true)}>
               Search for more
@@ -204,7 +204,7 @@ function SourcePreview({ src, entry, onDone }: { src: DiscographySource; entry: 
       </div>
       <div className="mb-3 flex flex-wrap gap-2">
         <Button size="sm" variant="primary" icon={<Download className="size-4" />} loading={busy} onClick={() => void download()}>
-          Download this
+          Download
         </Button>
         <Button
           size="sm"
@@ -221,7 +221,7 @@ function SourcePreview({ src, entry, onDone }: { src: DiscographySource; entry: 
       </div>
       {q.isPending && <Loading label="Loading tracklist…" />}
       {q.isError && <ErrorState error={q.error} retry={() => void q.refetch()} />}
-      {a && tracks.length === 0 && <p className="text-sm text-muted">No tracklist available from {providerLabel(src.provider)}.</p>}
+      {a && tracks.length === 0 && <Empty compact title={`No tracklist from ${providerLabel(src.provider)}`} />}
       {tracks.length > 0 && (
         <div className="max-h-[45vh] overflow-y-auto">
           {tracks.map((t, i) => (

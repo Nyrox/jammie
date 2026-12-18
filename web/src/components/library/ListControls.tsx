@@ -47,7 +47,7 @@ export function SortControls<T extends string>({
           )
         }
       >
-        <ArrowUpDown className="size-5" />
+        <ArrowUpDown className="size-[18px]" />
       </IconButton>
     <div className="hidden items-center sm:flex">
       {/* A newly picked sort starts in its natural direction (dates and counts newest/biggest first). */}
@@ -68,7 +68,7 @@ export function SortControls<T extends string>({
         label={order === "asc" ? "Ascending" : "Descending"}
         onClick={() => onChange(sort, order === "asc" ? "desc" : "asc")}
       >
-        {order === "asc" ? <ArrowDownAZ className="size-4" /> : <ArrowUpAZ className="size-4" />}
+        {order === "asc" ? <ArrowDownAZ className="size-[18px]" /> : <ArrowUpAZ className="size-[18px]" />}
       </IconButton>
     </div>
     </>
@@ -186,7 +186,8 @@ export function FilterBox({
 }
 
 /** The big round Play of a list's toolbar. */
-export function PlayCircle({ onClick, disabled, label = "Play" }: { onClick: () => void; disabled?: boolean; label?: string }) {
+/** The round accent Play: big in a page's toolbar, `sm` in a section's header (play its songs). */
+export function PlayCircle({ onClick, disabled, label = "Play", size = "lg" }: { onClick: () => void; disabled?: boolean; label?: string; size?: "sm" | "lg" }) {
   return (
     <button
       type="button"
@@ -194,9 +195,12 @@ export function PlayCircle({ onClick, disabled, label = "Play" }: { onClick: () 
       title={label}
       disabled={disabled}
       onClick={onClick}
-      className="flex size-12 shrink-0 items-center justify-center rounded-full bg-accent text-accent-fg shadow-lg shadow-black/30 transition enabled:hover:scale-105 enabled:hover:brightness-110 enabled:active:scale-95 disabled:opacity-40"
+      className={cn(
+        "flex shrink-0 items-center justify-center rounded-full bg-accent text-accent-fg transition enabled:hover:scale-105 enabled:hover:brightness-110 enabled:active:scale-95 disabled:opacity-40",
+        size === "lg" ? "size-12 shadow-lg shadow-black/30" : "size-8",
+      )}
     >
-      <Play className="ml-0.5 size-5 fill-current" />
+      <Play className={cn("ml-0.5 fill-current", size === "lg" ? "size-5" : "size-3.5")} />
     </button>
   );
 }

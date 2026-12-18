@@ -60,12 +60,11 @@ test.describe("sign in / out", () => {
     await appReady(page);
   });
 
-  test("log out from the account menu", async ({ page, signIn }) => {
+  test("log out from Settings → Account", async ({ page, signIn }) => {
     await signIn();
-    await page.goto("/");
+    await page.goto("/settings");
     await appReady(page);
-    await page.getByRole("button", { name: "Account" }).click();
-    await page.getByRole("menuitem", { name: "Log out" }).click();
+    await page.locator("section#account").getByRole("button", { name: "Log out" }).click();
     await expect(page.getByRole("heading", { name: "Sign in to Jammie" })).toBeVisible();
 
     // The device token is revoked: a reload stays on the sign-in screen.

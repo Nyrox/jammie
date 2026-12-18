@@ -1,14 +1,15 @@
+import { PlayCircle } from "@/components/library/ListControls";
+import { ShowMoreButton } from "@/components/ui/ShowMore";
 import { useEffect, useState } from "react";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { useQuery } from "@tanstack/react-query";
 import { toastFor } from "@/lib/notify";
-import { Loader2, Play } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { api } from "@/api/endpoints";
 import { qk } from "@/api/queryClient";
 import { errorMessage } from "@/api/client";
 import type { DiscoverSongs, RadioTrack, RemoteTrack } from "@/api/types";
 import { playRemote } from "@/lib/playback";
-import { Button } from "@/components/ui/Button";
 import { Section } from "@/components/ui/Misc";
 import { RemoteTrackRow } from "@/components/remote/RemoteItems";
 const toast = toastFor("playback");
@@ -77,9 +78,7 @@ export const songTracks = (d: DiscoverSongs | undefined): RemoteTrack[] => (d?.s
 export function PlayAllButton({ tracks }: { tracks: RemoteTrack[] }) {
   if (tracks.length === 0) return null;
   return (
-    <Button size="sm" icon={<Play className="size-4 fill-current" />} onClick={() => playRemote(tracks, "now")}>
-      Play all
-    </Button>
+    <PlayCircle size="sm" label="Play all" onClick={() => playRemote(tracks, "now")} />
   );
 }
 
@@ -119,13 +118,7 @@ export function SongList({ songs, rows = 6 }: { songs: ReturnType<typeof usePage
           ) : null,
         )}
       </div>
-      {(data.songs.length > shown || canLoadMore) && (
-        <div className="mt-3">
-          <Button size="sm" variant="ghost" loading={loading} onClick={more}>
-            Show more
-          </Button>
-        </div>
-      )}
+      {(data.songs.length > shown || canLoadMore) && <ShowMoreButton loading={loading} onClick={more} />}
     </>
   );
 }

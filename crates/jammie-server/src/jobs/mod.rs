@@ -463,9 +463,22 @@ impl JobQueue {
         let ctx = JobCtx { id: id.clone(), kind: kind.clone(), payload, state, cancel: token.clone(), attempt };
         let started = std::time::Instant::now();
         let fut = (spec.handler)(ctx);
-        let res = match tokio::spawn(fut).await {
-            Ok(r) => r,
-            Err(e) => Err(Error::other(format!("job panicked: {e}"))),
+        // A job that hangs (a stuck upstream call) would hold its pool's slot for good and stall
+        // everything queued behind it: give each class a time limit.
+        let limit = match spec.class {
+            Class::Enrich => Duration::from_secs(10 * 60),
+            Class::Analysis | Class::General => Duration::from_secs(60 * 60),
+            Class::Download => Duration::from_secs(3 * 60 * 60),
+        };
+        let mut handle = tokio::spawn(fut);
+        let res = match tokio::time::timeout(limit, &mut handle).await {
+            Ok(Ok(r)) => r,
+            Ok(Err(e)) => Err(Error::other(format!("job panicked: {e}"))),
+            Err(_) => {
+                handle.abort();
+                tracing::warn!(job = %id, %kind, minutes = limit.as_secs() / 60, "job timed out");
+                Err(Error::other(format!("timed out after {} minutes", limit.as_secs() / 60)))
+            }
         };
         self.cancels.remove(&id);
         self.last_emit.remove(&id);

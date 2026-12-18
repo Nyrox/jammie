@@ -3,14 +3,14 @@ import { PlayCircle, ShuffleButton } from "@/components/library/ListControls";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CloudDownload, Download, GitMerge, ListEnd, ListPlus, ListStart, MoreHorizontal, Pencil, Radio, RefreshCw, Search, Tags } from "lucide-react";
+import { CloudDownload, Download, GitMerge, ListEnd, ListPlus, ListStart, MoreHorizontal, Pencil, Radio, RefreshCw, Search, Tags, WifiOff } from "lucide-react";
 import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { qk } from "@/api/queryClient";
 import type { AlbumSummary, ArtistDetail, SimilarArtist } from "@/api/types";
 import { albumTypeLabel, plural, providerLabel, relativeTime } from "@/lib/format";
-import { artistTrackList, playArtist, startRadio } from "@/lib/playback";
+import { artistTrackList, playArtist, playList, startRadio } from "@/lib/playback";
 import { cn } from "@/lib/utils";
 import { useOffline } from "@/stores/net";
 import { useDownloads } from "@/stores/downloads";
@@ -24,7 +24,7 @@ import { TrackList } from "@/components/library/TrackList";
 import { useMenus } from "@/components/menus/menus";
 import { GenreChips, LinksList, TagChips } from "@/components/library/Meta";
 import { openMenuAt } from "@/components/ui/ContextMenu";
-import { Button, IconButton } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/Button";
 import { Switch } from "@/components/ui/Inputs";
 import { ArtistImage, Empty, ErrorState, Loading, LoveButton, Rating, Section, Tabs } from "@/components/ui/Misc";
 import { MergeDialog } from "@/components/metadata/MergeDialog";
@@ -54,7 +54,7 @@ export function ArtistPage() {
   const off = useLiveQuery(() => offlineArtist(id), [id], offline);
   if (offline) {
     if (off === undefined) return <Loading />;
-    if (!off) return <Empty title="Artist not available offline" />;
+    if (!off) return <Empty icon={<WifiOff className="size-10" />} title="Artist not available offline" />;
     return <OfflineArtist artist={off.artist} albums={off.albums} />;
   }
   if (q.isPending) return <Loading />;
@@ -68,7 +68,7 @@ function OfflineArtist({ artist, albums }: { artist: ArtistDetail["artist"]; alb
       <div className="mb-6 flex flex-col items-center gap-6 sm:flex-row sm:items-end">
         <ArtistImage hash={artist.image} name={artist.name} size={512} className="size-40 shadow-2xl shadow-black/50 sm:size-52" />
         <div className="min-w-0 flex-1 text-center sm:text-left">
-          <div className="mb-1 text-xs font-semibold tracking-wide text-white/70 uppercase">Artist</div>
+          <div className="mb-1 text-xs font-semibold tracking-wide text-white/80 uppercase">Artist</div>
           <h1 dir="auto" className="text-3xl font-extrabold tracking-tight break-words sm:text-5xl">
             {artist.name}
           </h1>
@@ -125,7 +125,7 @@ function ArtistView({ d }: { d: ArtistDetail }) {
           <ArtistImage hash={a.image} name={a.name} size={512} className="size-40 shadow-2xl shadow-black/50 sm:size-52" />
         </div>
         <div className="min-w-0 flex-1 text-center sm:text-left">
-          <div className="mb-1 text-xs font-semibold tracking-wide text-white/70 uppercase">
+          <div className="mb-1 text-xs font-semibold tracking-wide text-white/80 uppercase">
             {[d.kind ?? "Artist", d.country, years].filter(Boolean).join(" · ")}
           </div>
           <h1 dir="auto" className="text-3xl font-extrabold tracking-tight break-words sm:text-5xl">
@@ -176,7 +176,7 @@ function ArtistView({ d }: { d: ArtistDetail }) {
                 },
                 { label: "Refresh metadata", icon: <RefreshCw className="size-4" />, onSelect: () => void enrich() },
                 { label: "Merge duplicates into this…", icon: <GitMerge className="size-4" />, onSelect: () => setMerge(true) },
-                { label: "Find online", icon: <Search className="size-4" />, onSelect: () => navigate(`/search?tab=remote&q=${encodeURIComponent(a.name)}`) },
+                { label: "Search online", icon: <Search className="size-4" />, onSelect: () => navigate(`/search?tab=remote&q=${encodeURIComponent(a.name)}`) },
               ],
               a.name,
             )
@@ -211,7 +211,7 @@ function ArtistView({ d }: { d: ArtistDetail }) {
 }
 
 function Overview({ d }: { d: ArtistDetail }) {
-  const more = useShowMore(d.top_tracks.length, 5);
+  const more = useShowMore(d.top_tracks.length, 10);
   const groups = useMemo(() => groupByType(d.albums, (a) => a.album_type), [d.albums]);
   // The artist's top tracks online (every provider it's on), owned ones marked.
   const offline = useOffline();
@@ -227,7 +227,7 @@ function Overview({ d }: { d: ArtistDetail }) {
     <>
       {online.data && <OnlineTopTracks m={online.data} />}
       {d.top_tracks.length > 0 && (
-        <Section title="Most played by you">
+        <Section title="Most played by you" action={<PlayCircle size="sm" label="Play all" onClick={() => playList(d.top_tracks, "now", { kind: "artist", id: d.artist.id }, 0, false)} />}>
           <TrackList tracks={d.top_tracks.slice(0, more.limit)} context={{ kind: "artist", id: d.artist.id }} showArtist={false} showPlays />
           {more.control}
         </Section>
@@ -238,7 +238,7 @@ function Overview({ d }: { d: ArtistDetail }) {
             {[...albums]
               .sort((x, y) => (y.year ?? 0) - (x.year ?? 0))
               .map((al) => (
-                <AlbumCard key={al.id} album={al} subtitle={`${al.year ?? "—"} · ${plural(al.track_count, "song")}`} />
+                <AlbumCard key={al.id} album={al} subtitle={[al.year, plural(al.track_count, "song")].filter(Boolean).join(" · ")} />
               ))}
           </CardGrid>
         </Section>
@@ -252,7 +252,7 @@ function Overview({ d }: { d: ArtistDetail }) {
           </CardGrid>
         </Section>
       )}
-      {d.albums.length === 0 && d.appears_on.length === 0 && <Empty title="No albums in your library" />}
+      {d.albums.length === 0 && d.appears_on.length === 0 && <Empty compact title="No albums in your library" />}
     </>
   );
 }
@@ -288,9 +288,9 @@ function DiscographyTab({ artistId, artistName }: { artistId: string; artistName
         </p>
         <Switch checked={missingOnly} onChange={setMissingOnly} label="Missing only" />
         <Switch checked={showDismissed} onChange={setShowDismissed} label="Show dismissed" />
-        <Button size="sm" className="ml-auto" icon={<RefreshCw className={cn("size-4", q.data.refreshing && "animate-spin")} />} disabled={q.data.refreshing} onClick={() => void refresh()}>
-          {q.data.refreshing ? "Refreshing…" : "Refresh"}
-        </Button>
+        <IconButton className="ml-auto" label={q.data.refreshing ? "Refreshing…" : "Refresh"} disabled={q.data.refreshing} onClick={() => void refresh()}>
+          <RefreshCw className={cn("size-[18px]", q.data.refreshing && "animate-spin")} />
+        </IconButton>
       </div>
       {entries.length === 0 && <Empty title={q.data.refreshing ? "Looking up releases…" : "No releases"} />}
       {groups.map(([type, list]) => (

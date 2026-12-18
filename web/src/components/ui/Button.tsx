@@ -104,6 +104,25 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
   );
 });
 
+/** An `IconButton` that navigates: `to` inside the app, `href` opens in a new tab. */
+export function IconLinkButton({ label, size = "md", to, href, children }: { label: string; size?: "sm" | "md" | "lg"; to?: string; href?: string; children: ReactNode }) {
+  const cls = cn(
+    "inline-flex shrink-0 items-center justify-center rounded-full text-white/70 transition hover:bg-white/8 hover:text-white",
+    size === "sm" ? "size-7" : size === "lg" ? "size-11" : "size-9",
+  );
+  if (href)
+    return (
+      <a href={href} target="_blank" rel="noreferrer noopener" aria-label={label} title={label} className={cls}>
+        {children}
+      </a>
+    );
+  return (
+    <Link to={to!} aria-label={label} title={label} className={cls}>
+      {children}
+    </Link>
+  );
+}
+
 export function Spinner({ className }: { className?: string }) {
   return (
     <svg className={cn("animate-spin", className ?? "size-5")} viewBox="0 0 24 24" fill="none" aria-hidden>

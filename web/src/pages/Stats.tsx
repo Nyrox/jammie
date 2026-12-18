@@ -68,14 +68,14 @@ export function StatsPage() {
           <ChartCard
             title={metric === "plays" ? `Plays per ${days?.unit}` : `Listening time per ${days?.unit}`}
             subtitle={
-              <span className="inline-flex items-center gap-2">
-                <button type="button" aria-pressed={metric === "plays"} className={cn("hover:text-white", metric === "plays" && "text-white underline")} onClick={() => setMetric("plays")}>
-                  Plays
-                </button>
-                <button type="button" aria-pressed={metric === "time"} className={cn("hover:text-white", metric === "time" && "text-white underline")} onClick={() => setMetric("time")}>
-                  Hours
-                </button>
-              </span>
+              <Tabs
+                value={metric}
+                onChange={setMetric}
+                tabs={[
+                  { value: "plays", label: "Plays" },
+                  { value: "time", label: "Hours" },
+                ]}
+              />
             }
             table={<DataTable rows={dayData} valueLabel={metric === "plays" ? "Plays" : "Hours"} format={fmt} />}
           >

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { ArrowUp, CheckCircle2, File, Folder, FolderUp, HardDrive, Import as ImportIcon, Music, Server, Upload, X } from "lucide-react";
-import { toastFor } from "@/lib/notify";
+import { jobStarted, toastFor } from "@/lib/notify";
 import { api, uploadFiles } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { qk } from "@/api/queryClient";
@@ -106,7 +106,7 @@ function UploadPanel() {
       const r = await uploadFiles(files, (loaded, t) => setProgress({ loaded, total: t }), abort.current.signal);
       setDone(r.job_id);
       setFiles([]);
-      toast.success(`Uploaded ${plural(r.files, "file")}`, { description: "Importing — follow it in Activity." });
+      jobStarted(toast, `Uploaded ${plural(r.files, "file")}`, "Importing");
     } catch (e) {
       if (!(e instanceof DOMException && e.name === "AbortError")) toast.error(errorMessage(e));
     } finally {
@@ -267,7 +267,11 @@ function FolderPanel() {
             )}
           </div>
           <ul className="max-h-[50vh] overflow-y-auto p-1">
-            {q.data.entries.length === 0 && <li className="p-4 text-center text-sm text-muted">Empty folder</li>}
+            {q.data.entries.length === 0 && (
+              <li>
+                <Empty compact title="Empty folder" />
+              </li>
+            )}
             {q.data.entries.map((e) => (
               <li key={e.path}>
                 {e.is_dir ? (
@@ -626,7 +630,7 @@ function LastfmPanel() {
               setBusy(true);
               try {
                 await api.imports.lastfm({ min_plays: p.min_plays });
-                toast.success(`Looking for ${plural(p.missing, "song")}`, { description: "Progress and the songs that couldn't be found are under Activity." });
+                jobStarted(toast, `Looking for ${plural(p.missing, "song")}`);
               } catch (e) {
                 toast.error(errorMessage(e));
               } finally {

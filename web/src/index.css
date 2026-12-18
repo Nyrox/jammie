@@ -136,6 +136,15 @@ input[type="range"].jm-range::-moz-range-thumb {
   background: #fff;
 }
 
+/* Song rows drag as a whole (reordering): their links and covers never start a drag of their own
+   (dropping a dragged link would open it). */
+[role="row"] a,
+[role="row"] img,
+[data-touch-row] a,
+[data-touch-row] img {
+  -webkit-user-drag: none;
+}
+
 @media (pointer: coarse) {
   [role="row"] a,
   [data-touch-row] a {

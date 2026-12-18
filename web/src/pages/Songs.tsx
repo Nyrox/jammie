@@ -82,9 +82,7 @@ export function SongsPage() {
       ) : !offline && list.query.isError ? (
         <ErrorState error={list.query.error} retry={() => void list.query.refetch()} />
       ) : tracks.length === 0 ? (
-        <Empty icon={<Music className="size-10" />} title="No songs">
-          {p.q ? "Nothing matches this filter." : "Import some music to get started."}
-        </Empty>
+        <Empty icon={<Music className="size-10" />} title={p.q ? "No matches" : "No songs"} />
       ) : (
         <TrackList tracks={tracks} context={context} virtual onEndReached={list.loadMore} />
       )}

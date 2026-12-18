@@ -256,7 +256,7 @@ const TrackRow = memo(function TrackRow({
       onContextMenu={(e) => onMenu(e, i)}
       style={{ height: ROW }}
       className={cn(
-        "group flex cursor-default items-center gap-3 rounded-md px-1 text-[15px] select-none active:bg-white/8 sm:px-2 sm:text-sm",
+        "group flex cursor-default items-center gap-3 rounded-md px-1 text-[15px] select-none sm:pl-0 active:bg-white/8 sm:text-sm",
         selected ? "bg-white/12" : "hover:bg-white/6",
         t.quality.tier === "none" && "opacity-50",
       )}
@@ -264,7 +264,7 @@ const TrackRow = memo(function TrackRow({
       {/* Phones: no number column (the playing song shows in the accent colour). */}
       <div
         style={{ width: `max(1rem, ${digits}ch)` }}
-        className="-mr-1 hidden shrink-0 items-center justify-end text-muted tabular-nums sm:flex"
+        className="hidden shrink-0 items-center justify-end text-muted tabular-nums sm:flex"
       >
         {current ? (
           <NowPlayingEq playing={playing} />

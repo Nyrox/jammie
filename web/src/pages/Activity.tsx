@@ -1,3 +1,4 @@
+import { ShowMoreButton } from "@/components/ui/ShowMore";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity as ActivityIcon, Ban, CheckCircle2, ChevronDown, ChevronRight, Clock, Loader2, RotateCcw, Trash2, XCircle } from "lucide-react";
@@ -96,13 +97,7 @@ export function ActivityPage() {
           <JobCard key={j.id} job={j} />
         ))}
       </ul>
-      {list.query.hasNextPage && (
-        <div className="mt-4 flex justify-center">
-          <Button loading={list.query.isFetchingNextPage} onClick={list.loadMore}>
-            Load more
-          </Button>
-        </div>
-      )}
+      {list.query.hasNextPage && <ShowMoreButton loading={list.query.isFetchingNextPage} onClick={list.loadMore} />}
     </div>
   );
 }

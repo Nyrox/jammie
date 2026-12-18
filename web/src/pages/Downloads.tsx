@@ -1,3 +1,4 @@
+import { StatTile } from "@/components/charts/Charts";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { CloudDownload, HardDrive, RefreshCw, Trash2, X } from "lucide-react";
@@ -68,19 +69,13 @@ export function DownloadsPage() {
         }
       />
       <div className="mb-8 grid gap-3 sm:grid-cols-3">
-        <div className="rounded-2xl border border-line bg-surface p-4">
-          <div className="text-xs text-muted">Songs on this device</div>
-          <div className="mt-1 text-2xl font-semibold">{downloaded.size.toLocaleString()}</div>
-        </div>
-        <div className="rounded-2xl border border-line bg-surface p-4">
-          <div className="text-xs text-muted">Space used</div>
-          <div className="mt-1 text-2xl font-semibold">{formatBytes(bytes)}</div>
-        </div>
-        <div className="rounded-2xl border border-line bg-surface p-4">
-          <div className="text-xs text-muted">Browser storage</div>
-          <div className="mt-1 text-2xl font-semibold">{estimate ? `${formatBytes(estimate.usage)} / ${formatBytes(estimate.quota)}` : "—"}</div>
-          {estimate && estimate.quota > 0 && <ProgressBar value={estimate.usage / estimate.quota} className="mt-2" />}
-        </div>
+        <StatTile label="Songs on this device" value={downloaded.size.toLocaleString()} />
+        <StatTile label="Space used" value={formatBytes(bytes)} />
+        <StatTile
+          label="Browser storage"
+          value={estimate ? `${formatBytes(estimate.usage)} / ${formatBytes(estimate.quota)}` : "—"}
+          sub={estimate && estimate.quota > 0 ? <ProgressBar value={estimate.usage / estimate.quota} className="mt-2" /> : undefined}
+        />
       </div>
 
       {(activeList.length > 0 || pending > 0) && (

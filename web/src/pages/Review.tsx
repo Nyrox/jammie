@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, EyeOff, ScanSearch, Wand2 } from "lucide-react";
-import { toastFor } from "@/lib/notify";
+import { jobStarted, toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
 import { qk } from "@/api/queryClient";
@@ -68,7 +68,7 @@ export function ReviewPage() {
               onClick={async () => {
                 try {
                   await api.metadata.identifyAll();
-                  toast.success("Identifying every album awaiting review", { description: "Follow it in Activity." });
+                  jobStarted(toast, "Identifying every album awaiting review");
                 } catch (e) {
                   toast.error(errorMessage(e));
                 }
@@ -94,7 +94,7 @@ export function ReviewPage() {
               </Link>
               <div className="truncate text-sm text-muted">
                 <ArtistLinks artists={r.album.artists} fallback={r.album.artist_credit} />
-                {r.album.year ? ` · ${r.album.year}` : ""} · {r.album.track_count} tracks
+                {r.album.year ? ` · ${r.album.year}` : ""} · {plural(r.album.track_count, "song")}
               </div>
               <div className="mt-0.5 text-xs text-amber-300">{r.reason}</div>
             </div>

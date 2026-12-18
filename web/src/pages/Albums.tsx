@@ -63,7 +63,7 @@ export function AlbumsPage() {
             <FilterBox collapsible value={p.q} onChange={p.setQ} placeholder="Filter albums…" />
             {p.sort === "random" && (
               <IconButton label="Reshuffle" onClick={p.reshuffle}>
-                <Dices className="size-4" />
+                <Dices className="size-[18px]" />
               </IconButton>
             )}
             {!offline && <SortControls options={SORTS} sort={p.sort} order={p.order} onChange={p.setSort} />}
@@ -73,10 +73,10 @@ export function AlbumsPage() {
               active={showSingles}
               onClick={() => useUi.getState().setAlbumSingles(!showSingles)}
             >
-              <Disc className="size-4" />
+              <Disc className="size-[18px]" />
             </IconButton>
             <IconButton label={view === "grid" ? "List view" : "Grid view"} onClick={() => useUi.getState().setAlbumView(view === "grid" ? "list" : "grid")}>
-              {view === "grid" ? <List className="size-4" /> : <LayoutGrid className="size-4" />}
+              {view === "grid" ? <List className="size-[18px]" /> : <LayoutGrid className="size-[18px]" />}
             </IconButton>
           </>
         }
@@ -86,15 +86,7 @@ export function AlbumsPage() {
       ) : !offline && list.query.isError ? (
         <ErrorState error={list.query.error} retry={() => void list.query.refetch()} />
       ) : items.length === 0 ? (
-        <Empty icon={<Disc3 className="size-10" />} title="No albums">
-          {p.q
-            ? "Nothing matches this filter."
-            : offline
-              ? "Nothing downloaded on this device."
-              : showSingles
-                ? "Import some music to get started."
-                : "Singles are hidden here; the disc button shows them."}
-        </Empty>
+        <Empty icon={<Disc3 className="size-10" />} title={p.q ? "No matches" : offline ? "Nothing downloaded" : "No albums"} />
       ) : view === "grid" ? (
         <VirtualGrid items={items} getKey={(a) => a.id} onEndReached={list.loadMore} render={(a) => <AlbumCard album={a} />} />
       ) : (

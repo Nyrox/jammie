@@ -281,7 +281,7 @@ export function Chip({
     );
   if (onClick)
     return (
-      <button type="button" onClick={onClick} className={cls}>
+      <button type="button" onClick={onClick} aria-pressed={active} className={cls}>
         {body}
       </button>
     );
@@ -299,6 +299,15 @@ export function Badge({ children, className, title }: { children: ReactNode; cla
     >
       {children}
     </span>
+  );
+}
+
+/** A section's "See all" link (its header action). */
+export function SeeAll({ to }: { to: string }) {
+  return (
+    <Link to={to} className="text-xs font-semibold text-muted uppercase hover:text-white">
+      See all
+    </Link>
   );
 }
 
@@ -327,7 +336,8 @@ export function Section({
     <section className={cn("mb-8", className)}>
       <div className="mb-3 flex items-end gap-3">
         <div className="min-w-0 flex-1">
-          <h2 className="flex items-center gap-2 text-xl font-bold tracking-tight">
+          <div className="flex items-center gap-2">
+          <h2 className="flex min-w-0 items-center gap-2 text-xl font-bold tracking-tight">
             {collapseKey ? (
               <button
                 type="button"
@@ -341,8 +351,9 @@ export function Section({
             ) : (
               <span className="truncate">{title}</span>
             )}
-            {tip && <InfoTip text={tip} />}
           </h2>
+            {tip && <InfoTip text={tip} />}
+          </div>
           {subtitle && <p className="text-sm text-muted">{subtitle}</p>}
         </div>
         {!collapsed && action}
@@ -391,9 +402,10 @@ export function HScroll({ children, className }: { children: ReactNode; classNam
   );
 }
 
-export function Loading({ label = "Loading…", className }: { label?: string; className?: string }) {
+/** A spinner and label: page-sized, or `compact` inside a section (like `Empty compact`). */
+export function Loading({ label = "Loading…", className, compact = false }: { label?: string; className?: string; compact?: boolean }) {
   return (
-    <div className={cn("flex items-center justify-center gap-3 py-16 text-muted", className)} role="status">
+    <div className={cn("flex items-center justify-center gap-3 text-muted", compact ? "py-6" : "py-16", className)} role="status">
       <Spinner />
       <span className="text-sm">{label}</span>
     </div>
@@ -457,10 +469,10 @@ export function PageHeader({
     <header className="mb-6">
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-0 flex-1">
-          <h1 className="flex items-center gap-2 text-3xl font-extrabold tracking-tight">
-            {title}
+          <div className="flex items-center gap-2">
+            <h1 className="flex items-center gap-2 text-3xl font-extrabold tracking-tight">{title}</h1>
             {tip && <InfoTip text={tip} />}
-          </h1>
+          </div>
           {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

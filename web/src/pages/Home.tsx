@@ -1,3 +1,4 @@
+import { SeeAll } from "@/components/ui/Misc";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { Dices, Library, Upload } from "lucide-react";
@@ -139,13 +140,6 @@ function OnlineHome() {
   );
 }
 
-function SeeAll({ to }: { to: string }) {
-  return (
-    <Link to={to} className="text-xs font-semibold text-muted uppercase hover:text-white">
-      See all
-    </Link>
-  );
-}
 
 function OfflineHome() {
   const downloaded = useDownloads((s) => s.downloaded);

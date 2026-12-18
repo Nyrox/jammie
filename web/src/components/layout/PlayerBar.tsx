@@ -1,3 +1,4 @@
+import { ProviderBadge } from "@/components/library/Badges";
 import { useRef, useState } from "react";
 import { acquire } from "@/components/remote/acquire";
 import { RemoteArtistLinks } from "@/components/remote/RemoteItems";
@@ -19,7 +20,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { formatDuration, providerLabel } from "@/lib/format";
+import { formatDuration } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { setLoved } from "@/offline/actions";
 import { entryInfo, usePlayer } from "@/stores/player";
@@ -99,7 +100,7 @@ export function TransportControls({ big }: { big?: boolean }) {
         <SkipForward className={cn(big ? "size-6" : "size-5", "fill-current")} />
       </IconButton>
       <IconButton
-        label={repeat === "off" ? "Repeat off" : repeat === "all" ? "Repeat all" : "Endless: keeps adding similar tracks"}
+        label={repeat === "off" ? "Repeat off" : repeat === "all" ? "Repeat all" : "Endless: keeps adding similar songs"}
         active={repeat !== "off"}
         onClick={() => p().cycleRepeat()}
       >
@@ -190,8 +191,9 @@ export function PlayerBar() {
                 </span>
               </button>
               <div className="min-w-0">
-                {info.albumId ? (
-                  <Link to={`/albums/${info.albumId}`} dir="auto" className="block truncate text-sm font-semibold hover:underline">
+                {/* The title opens the song, as everywhere else. */}
+                {track ? (
+                  <Link to={`/tracks/${track.id}`} dir="auto" className="block truncate text-sm font-semibold hover:underline">
                     {info.title}
                   </Link>
                 ) : (
@@ -201,7 +203,7 @@ export function PlayerBar() {
                 )}
                 <div className="truncate text-xs text-muted">
                   {entry?.remote && !track ? <RemoteArtistLinks t={entry.remote} /> : <ArtistLinks artists={track?.artists} fallback={info.artist} />}
-                  {entry?.remote && <span className="ml-1.5 text-fuchsia-300">· {providerLabel(entry.remote.provider)}</span>}
+                  {entry?.remote && <ProviderBadge provider={entry.remote.provider} className="ml-1.5 align-middle" />}
                 </div>
               </div>
               {track && (

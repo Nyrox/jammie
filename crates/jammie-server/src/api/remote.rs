@@ -239,7 +239,15 @@ async fn resolve_album(State(s): State<AppState>, _d: AuthDevice, Json(req): Jso
     let integ = s.integrations.get(&s.settings);
     let providers = req.providers.clone().unwrap_or_else(|| integ.sources.priority());
     let q = AlbumQuery { title: req.title, artist: req.artist, year: req.year, track_count: req.track_count };
-    Ok(Json(jammie_sources::matcher::resolve_album(&integ.sources, &q, &providers, 6).await?))
+    // Providers unreachable: nothing found (album pages ask on their own, and can do without).
+    match jammie_sources::matcher::resolve_album(&integ.sources, &q, &providers, 6).await {
+        Ok(v) => Ok(Json(v)),
+        Err(e) if matches!(e, Error::Upstream { .. }) || e.is_transient() => {
+            tracing::debug!(error = %e, "album lookup failed");
+            Ok(Json(vec![]))
+        }
+        Err(e) => Err(e.into()),
+    }
 }
 
 #[utoipa::path(post, path = "/remote/parse-url", tag = "remote", request_body = AcquireUrlRequest, responses((status = 200, body = UrlPreview)))]

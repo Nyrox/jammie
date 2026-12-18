@@ -53,7 +53,7 @@ test("edit an album with special characters, survives reload, revert the overrid
   await expect(title).toHaveValue(ALBUM);
   await title.fill(NEW_ALBUM_TITLE);
   await dialog.getByLabel("Label", { exact: true }).fill(NEW_LABEL);
-  await expect(dialog.getByText("2 change(s)")).toBeVisible();
+  await expect(dialog.getByText("2 changes")).toBeVisible();
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();

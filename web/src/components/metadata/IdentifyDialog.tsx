@@ -1,3 +1,4 @@
+import { plural } from "@/lib/format";
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, ChevronRight, ExternalLink, Search } from "lucide-react";
@@ -106,7 +107,7 @@ function CandidateRow({ c, current, applying, onApply }: { c: MatchCandidate; cu
             {c.label && <span dir="auto">{c.label}</span>}
             {c.catalog_number && <span>{c.catalog_number}</span>}
             {c.format && <span>{c.format}</span>}
-            <span>{c.track_count} tracks</span>
+            <span>{plural(c.track_count, "song")}</span>
           </div>
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
             {c.distance.map((d) => (

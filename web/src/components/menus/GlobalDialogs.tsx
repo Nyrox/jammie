@@ -1,3 +1,4 @@
+import { Empty } from "@/components/ui/Misc";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ListMusic, Plus, Search } from "lucide-react";
@@ -126,7 +127,11 @@ function AddToPlaylistDialog() {
             </button>
           </li>
         ))}
-        {shown.length === 0 && <li className="px-2 py-4 text-center text-sm text-muted">No playlists yet</li>}
+        {shown.length === 0 && (
+          <li>
+            <Empty compact title="No playlists yet" />
+          </li>
+        )}
       </ul>
     </Dialog>
   );
@@ -195,7 +200,7 @@ function TagEditorDialog() {
             {t}
           </Chip>
         ))}
-        {tags.length === 0 && <span className="text-sm text-muted">No tags yet</span>}
+        {tags.length === 0 && <Empty compact title="No tags yet" />}
       </div>
       <form
         onSubmit={(e) => {

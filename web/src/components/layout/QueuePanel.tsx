@@ -1,3 +1,4 @@
+import { ProviderBadge } from "@/components/library/Badges";
 import { useMemo, useState } from "react";
 import {
   DndContext,
@@ -14,7 +15,6 @@ import { History, ListMusic, Play, Sparkles, Trash2, X } from "lucide-react";
 import { toastFor } from "@/lib/notify";
 import type { QueueEntry, TrackSummary } from "@/api/types";
 import { formatDuration, formatLongDuration } from "@/lib/format";
-import { providerLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { entryInfo, usePlayer } from "@/stores/player";
 import { useRadio } from "@/stores/radio";
@@ -103,7 +103,7 @@ function QueueRow({
           </span>
           <span className="block truncate text-xs text-muted">
             {entry.remote && !track ? <RemoteArtistLinks t={entry.remote} /> : <ArtistLinks artists={track?.artists} fallback={info.artist} />}
-            {entry.remote && <span className="text-fuchsia-300"> · {providerLabel(entry.remote.provider)}</span>}
+            {entry.remote && <ProviderBadge provider={entry.remote.provider} className="ml-1.5 align-middle" />}
           </span>
         </span>
         {current ? (

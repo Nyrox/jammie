@@ -69,10 +69,13 @@ function copyItem(name: string): MenuItem {
 }
 const icon = "size-4";
 
+/** What deleting from the library does (one wording wherever deleting starts). */
+export const deleteMessage = (what: string) => `${what} will be removed from the library. Stored files that no other song uses are deleted too.`;
+
 function confirmDelete(title: string, what: string): Promise<boolean> {
   return confirmAction({
     title,
-    message: `${what} will be removed from the library. Stored files that no other song uses are deleted too.`,
+    message: deleteMessage(what),
     confirmLabel: "Delete",
     danger: true,
   });
@@ -218,11 +221,11 @@ export function useMenus() {
     },
     sep,
     { label: "Go to album", icon: <Album className={icon} />, onSelect: () => navigate(`/albums/${a.id}`) },
-    copyItem(a.title),
     ...a.artists
       .filter((x) => x.id)
       .slice(0, 3)
       .map((x) => ({ label: `Go to ${x.name}`, icon: <User className={icon} />, onSelect: () => navigate(`/artists/${x.id}`) })),
+    copyItem(a.title),
     sep,
     a.loved
       ? { label: "Unlove", icon: <HeartOff className={icon} />, onSelect: () => void setLoved("album", a.id, false) }
@@ -295,7 +298,7 @@ export function useMenus() {
       : { label: "Download for offline", icon: <Download className={icon} />, onSelect: () => void pin("artist", a.id) },
     { label: "Edit metadata…", icon: <Pencil className={icon} />, onSelect: () => ui().openEdit({ kind: "artist", id: a.id }) },
     {
-      label: "Find online",
+      label: "Search online",
       icon: <Search className={icon} />,
       onSelect: () => navigate(`/search?tab=remote&q=${encodeURIComponent(a.name)}`),
     },
@@ -313,6 +316,11 @@ export function useMenus() {
             { label: "Add to queue", icon: <ListEnd className={icon} />, onSelect: () => playRemote(tracks, "end") },
           ]
         : []),
+      {
+        label: "Add to playlist…",
+        icon: <ListPlus className={icon} />,
+        onSelect: () => ui().openAddToPlaylist({ tracks: [], remote: tracks }),
+      },
       // Radio replaces the queue, so it belongs in queue and player menus too (unlike Play / Add to queue).
       {
         label: single ? "Start radio" : "Start radio from these",
@@ -321,11 +329,6 @@ export function useMenus() {
           void startRadio([], { similar_to: tracks.slice(0, 5).map((t) => ({ title: t.title, artist: t.artist })) }, single?.title, tracks.filter((t) => t.streamable).slice(0, 1)),
       },
       ...extra,
-      {
-        label: "Add to playlist…",
-        icon: <ListPlus className={icon} />,
-        onSelect: () => ui().openAddToPlaylist({ tracks: [], remote: tracks }),
-      },
       sep,
       ...(onDownload
         ? [{ label: "Download to library", icon: <Download className={icon} />, onSelect: onDownload }]
@@ -355,11 +358,6 @@ export function useMenus() {
       ...(single ? [copyItem(single.title)] : []),
       ...(single
         ? [
-            {
-              label: "Find online",
-              icon: <Search className={icon} />,
-              onSelect: () => navigate(`/search?tab=remote&q=${encodeURIComponent(`${single.artist} ${single.title}`)}`),
-            },
             { label: "Open source page", icon: <ExternalLink className={icon} />, onSelect: () => window.open(single.url, "_blank", "noopener") },
           ]
         : []),
@@ -372,11 +370,6 @@ export function useMenus() {
     { label: "Play next", icon: <ListStart className={icon} />, onSelect: () => void playPlaylist(p.id, "next") },
     { label: "Add to queue", icon: <ListEnd className={icon} />, onSelect: () => void playPlaylist(p.id, "end") },
     {
-      label: "Start radio",
-      icon: <Radio className={icon} />,
-      onSelect: () => void startRadio([{ kind: "playlist", id: p.id }], {}, p.name),
-    },
-    {
       label: "Add to playlist…",
       icon: <ListPlus className={icon} />,
       onSelect: async () => {
@@ -386,6 +379,11 @@ export function useMenus() {
           remote: items.flatMap((it) => (!it.track && it.remote ? [it.remote] : [])),
         });
       },
+    },
+    {
+      label: "Start radio",
+      icon: <Radio className={icon} />,
+      onSelect: () => void startRadio([{ kind: "playlist", id: p.id }], {}, p.name),
     },
     sep,
     { label: "Go to playlist", icon: <ListMusic className={icon} />, onSelect: () => navigate(`/playlists/${p.id}`) },
@@ -434,9 +432,8 @@ export function useMenus() {
     {
       label: "Go to album",
       icon: <Album className={icon} />,
-      onSelect: () => navigate(a.library_album_id ? `/albums/${a.library_album_id}` : `/remote/${a.provider}/albums/${encodeURIComponent(a.id)}`),
+      onSelect: () => navigate(`/remote/${a.provider}/albums/${encodeURIComponent(a.id)}`),
     },
-    copyItem(a.title),
     ...(a.library_album_id
       ? [{ label: "Show in library", icon: <Library className={icon} />, onSelect: () => navigate(`/albums/${a.library_album_id}`) }]
       : []),
@@ -449,6 +446,7 @@ export function useMenus() {
           },
         ]
       : []),
+    copyItem(a.title),
     sep,
     { label: "Download to library", icon: <Download className={icon} />, onSelect: () => void acquire(a.provider, "album", a.id, a.title) },
     { label: "Open source page", icon: <ExternalLink className={icon} />, onSelect: () => window.open(a.url, "_blank", "noopener") },
@@ -467,24 +465,41 @@ export function useMenus() {
       else if (a.provider && a.id) navigate(`/remote/${a.provider}/artists/${encodeURIComponent(a.id)}`);
       else void openArtistByName(a.provider, a.name, navigate);
     };
-    const play = a.library_artist_id
-      ? () => void playArtist(a.library_artist_id!, "now")
-      : a.provider && a.id
-        ? async () => playRemote((await api.remote.artist(a.provider!, a.id!)).top_tracks, "now")
-        : null;
+    // In the library: its songs; online: its top songs there.
+    const libId = a.library_artist_id;
+    const top = a.provider && a.id ? async () => (await api.remote.artist(a.provider!, a.id!)).top_tracks.filter((t) => t.streamable) : null;
+    const playback: MenuItem[] = libId
+      ? [
+          { label: "Play", icon: <Play className={icon} />, onSelect: () => void playArtist(libId, "now") },
+          { label: "Shuffle", icon: <Shuffle className={icon} />, onSelect: () => void playArtist(libId, "now", true) },
+          { label: "Play next", icon: <ListStart className={icon} />, onSelect: () => void playArtist(libId, "next") },
+          { label: "Add to queue", icon: <ListEnd className={icon} />, onSelect: () => void playArtist(libId, "end") },
+          { label: "Add to playlist…", icon: <ListPlus className={icon} />, onSelect: async () => ui().openAddToPlaylist({ tracks: await artistTrackList(libId), remote: [] }) },
+          { label: "Start radio", icon: <Radio className={icon} />, onSelect: () => void startRadio([{ kind: "artist", id: libId }], {}, a.name) },
+        ]
+      : top
+        ? [
+            { label: "Play", icon: <Play className={icon} />, onSelect: async () => playRemote(await top(), "now") },
+            { label: "Shuffle", icon: <Shuffle className={icon} />, onSelect: async () => playRemote([...(await top())].sort(() => Math.random() - 0.5), "now") },
+            { label: "Play next", icon: <ListStart className={icon} />, onSelect: async () => playRemote(await top(), "next") },
+            { label: "Add to queue", icon: <ListEnd className={icon} />, onSelect: async () => playRemote(await top(), "end") },
+            { label: "Add to playlist…", icon: <ListPlus className={icon} />, onSelect: async () => ui().openAddToPlaylist({ tracks: [], remote: await top() }) },
+            {
+              label: "Start radio",
+              icon: <Radio className={icon} />,
+              onSelect: async () => void startRadio([], { similar_to: (await top()).slice(0, 5).map((t) => ({ title: t.title, artist: t.artist })) }, a.name),
+            },
+          ]
+        : [];
     return [
-      ...(play ? [{ label: "Play", icon: <Play className={icon} />, onSelect: play }] : []),
-      ...(a.library_artist_id
-        ? [{ label: "Start radio", icon: <Radio className={icon} />, onSelect: () => void startRadio([{ kind: "artist", id: a.library_artist_id! }], {}, a.name) }]
-        : []),
-      ...(play ? [sep] : []),
+      ...playback,
+      ...(playback.length ? [sep] : []),
       { label: "Go to artist", icon: <User className={icon} />, onSelect: open },
       copyItem(a.name),
-      {
-        label: "Find online",
-        icon: <Search className={icon} />,
-        onSelect: () => navigate(`/search?tab=remote&q=${encodeURIComponent(a.name)}`),
-      },
+      // Known only by name: look it up.
+      ...(!libId && !top
+        ? [{ label: "Search online", icon: <Search className={icon} />, onSelect: () => navigate(`/search?tab=remote&q=${encodeURIComponent(a.name)}`) }]
+        : []),
       ...(a.url ? [{ label: "Open source page", icon: <ExternalLink className={icon} />, onSelect: () => window.open(a.url!, "_blank", "noopener") }] : []),
       ...(recommended ? [sep, ...notInterestedArtistItems(a.name)] : []),
     ];

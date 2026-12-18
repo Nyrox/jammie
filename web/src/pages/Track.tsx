@@ -1,3 +1,5 @@
+import { deleteMessage } from "@/components/menus/menus";
+import { ProviderBadge } from "@/components/library/Badges";
 import { PlayCircle } from "@/components/library/ListControls";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
@@ -88,11 +90,11 @@ function TrackView({ d }: { d: TrackDetail }) {
   return (
     <div>
       <div className="mb-6 flex flex-col gap-6 sm:flex-row sm:items-end">
-        <Link to={`/albums/${t.album_id}`} title={`Go to ${t.album_title}`} className="w-40 shrink-0 self-center rounded-lg transition hover:brightness-90 sm:w-48 sm:self-auto">
+        <Link to={`/albums/${t.album_id}`} title={`Go to ${t.album_title}`} className="w-48 shrink-0 self-center rounded-lg transition hover:brightness-90 sm:w-56 sm:self-auto">
           <Cover hash={t.cover} alt={t.album_title} seed={t.album_id} size={512} className="w-full shadow-2xl shadow-black/50" />
         </Link>
         <div className="min-w-0 flex-1">
-          <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-white/80 uppercase">
+          <div className="mb-1 flex items-center gap-2 text-xs font-semibold tracking-wide text-white/80 uppercase">
             Song <QualityBadge q={t.quality} />
             {d.metadata_state !== "matched" && d.metadata_state !== "manual" && <Badge>{d.metadata_state}</Badge>}
           </div>
@@ -123,9 +125,6 @@ function TrackView({ d }: { d: TrackDetail }) {
 
       <div className="mb-6 flex flex-wrap gap-2">
         <PlayCircle onClick={() => playList([t], "now", null)} />
-        <Button size="lg" icon={<ListEnd className="size-4" />} onClick={() => playList([t], "end", null)}>
-          Add to queue
-        </Button>
         <IconButton size="lg" label="Start radio" onClick={() => void startRadio([{ kind: "track", id: t.id }], {}, t.title)}>
           <Radio className="size-5" />
         </IconButton>
@@ -201,7 +200,7 @@ function TrackView({ d }: { d: TrackDetail }) {
                   </td>
                   <td className="p-2">
                     <div className="flex items-center gap-1.5">
-                      {providerLabel(s.origin)}
+                      <ProviderBadge provider={s.origin} />
                       {s.preferred && <Badge className="bg-accent text-accent-fg">preferred</Badge>}
                       {s.has_fingerprint && <Fingerprint className="size-3.5 text-muted" aria-label="Fingerprinted" />}
                     </div>
@@ -318,7 +317,7 @@ function TrackView({ d }: { d: TrackDetail }) {
         open={dialog === "delete"}
         onClose={() => setDialog(null)}
         title="Delete song?"
-        message="The song and its sources are removed. Files not used elsewhere are deleted."
+        message={deleteMessage(`“${t.title}”`)}
         confirmLabel="Delete"
         danger
         onConfirm={() =>
@@ -326,6 +325,7 @@ function TrackView({ d }: { d: TrackDetail }) {
             try {
               await api.tracks.remove(t.id, true);
               invalidateEntities(["track", "album"]);
+              toast.success("Song deleted");
               navigate(`/albums/${t.album_id}`);
             } catch (e) {
               toast.error(errorMessage(e));

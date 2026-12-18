@@ -1,3 +1,4 @@
+import { Empty } from "@/components/ui/Misc";
 // Small, dependency-free SVG charts. Single-series forms only (one validated hue on the app
 // surface), thin marks, hairline grid, per-mark hover/focus tooltips and a table view.
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -248,7 +249,7 @@ export interface BarItem {
 /** Ranked horizontal bars (one hue), value at the tip in text ink. */
 export function BarList({ items, format, empty = "No data" }: { items: BarItem[]; format: (v: number) => string; empty?: string }) {
   const max = Math.max(0, ...items.map((i) => i.value));
-  if (!items.length) return <p className="py-6 text-center text-sm text-muted">{empty}</p>;
+  if (!items.length) return <Empty compact title={empty} />;
   return (
     <ol className="space-y-1.5">
       {items.map((it, idx) => {

@@ -1,8 +1,10 @@
+import { openMenuAt } from "@/components/ui/ContextMenu";
+import { useShowMore } from "@/components/ui/ShowMore";
 import { PlayCircle, ShuffleButton } from "@/components/library/ListControls";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Plus, Radio, Tags as TagsIcon, Trash2 } from "lucide-react";
+import { MoreHorizontal, Pencil, Plus, Radio, Tags as TagsIcon, Trash2 } from "lucide-react";
 import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
@@ -32,7 +34,7 @@ export function TagsPage() {
         tip="Use them in filters (tag:name) and radios."
         actions={
           <IconButton label="New tag…" onClick={() => setCreating(true)}>
-            <Plus className="size-5" />
+            <Plus className="size-[18px]" />
           </IconButton>
         }
       />
@@ -138,6 +140,7 @@ export function TagPage() {
   const q = useQuery({ queryKey: qk.tag(id), queryFn: () => api.tags.get(id) });
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const moreSongs = useShowMore(q.data?.tracks.length ?? 0, 10);
   if (q.isPending) return <Loading />;
   if (q.isError) return <ErrorState error={q.error} retry={() => void q.refetch()} />;
   const d = q.data;
@@ -146,7 +149,7 @@ export function TagPage() {
   return (
     <div>
       <div className="-mx-4 -mt-4 mb-6 px-4 pt-10 pb-8 md:-mx-8 md:px-8" style={{ background: `linear-gradient(180deg, ${color}55, transparent)` }}>
-        <div className="text-xs font-semibold text-white/70 uppercase">Tag</div>
+        <div className="text-xs font-semibold tracking-wide text-white/80 uppercase">Tag</div>
         <h1 dir="auto" className="text-3xl font-extrabold tracking-tight break-words sm:text-5xl">
           {d.tag.name}
         </h1>
@@ -156,12 +159,23 @@ export function TagPage() {
           <IconButton size="lg" label="Start radio" onClick={() => void startRadio([{ kind: "tag", id: d.tag.id }], {}, d.tag.name)}>
             <Radio className="size-5" />
           </IconButton>
-          <Button variant="ghost" icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>
-            Edit…
-          </Button>
-          <Button variant="danger" icon={<Trash2 className="size-4" />} onClick={() => setDeleting(true)}>
-            Delete…
-          </Button>
+          <IconButton
+            size="lg"
+            label="More"
+            onClick={(e) =>
+              openMenuAt(
+                e,
+                [
+                  { label: "Edit tag…", icon: <Pencil className="size-4" />, onSelect: () => setEditing(true) },
+                  { separator: true },
+                  { label: "Delete tag…", danger: true, icon: <Trash2 className="size-4" />, onSelect: () => setDeleting(true) },
+                ],
+                d.tag.name,
+              )
+            }
+          >
+            <MoreHorizontal className="size-5" />
+          </IconButton>
         </div>
       </div>
       {d.artists.length > 0 && (
@@ -183,11 +197,12 @@ export function TagPage() {
         </Section>
       )}
       {d.tracks.length > 0 && (
-        <Section title="Songs">
-          <TrackList tracks={d.tracks} context={{ kind: "tag", id: d.tag.id }} />
+        <Section title="Songs" action={<PlayCircle size="sm" label="Play all" onClick={() => playList(d.tracks, "now", ctx, 0, false)} />}>
+          <TrackList tracks={d.tracks.slice(0, moreSongs.limit)} context={{ kind: "tag", id: d.tag.id }} />
+          {moreSongs.control}
         </Section>
       )}
-      {d.artists.length + d.albums.length + d.tracks.length === 0 && <Empty title="Nothing tagged yet" />}
+      {d.artists.length + d.albums.length + d.tracks.length === 0 && <Empty compact title="Nothing tagged yet" />}
       {editing && <TagDialog tag={d.tag} onClose={() => setEditing(false)} />}
       <ConfirmDialog
         open={deleting}

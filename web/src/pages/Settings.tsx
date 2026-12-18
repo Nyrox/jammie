@@ -118,7 +118,7 @@ function AccountSection() {
   const [next, setNext] = useState("");
   const [busy, setBusy] = useState(false);
   return (
-    <Card id="account" title="Account" description={me ? `Signed in as ${me.username} on ${me.device.name}.` : undefined}>
+    <Card id="account" title="Account" description={me ? <>Signed in as {me.username} on {me.device.name}.</> : undefined}>
       <form
         className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
         onSubmit={async (e) => {
@@ -416,7 +416,7 @@ function PlaybackSection({ settings }: { settings?: Settings }) {
               </Field>
             ))}
           </div>
-          <Button className="mt-3" size="sm" disabled={JSON.stringify(pb) === JSON.stringify(settings?.playback)} onClick={() => void save({ playback: pb })}>
+          <Button className="mt-3" variant="primary" disabled={JSON.stringify(pb) === JSON.stringify(settings?.playback)} onClick={() => void save({ playback: pb })}>
             Save transcoding
           </Button>
         </div>

@@ -1,8 +1,11 @@
+import { SourceBadges } from "@/components/remote/RemoteItems";
+import { deleteMessage } from "@/components/menus/menus";
+import { normalizeTitle } from "@/lib/remoteGroup";
 import { PlayCircle, ShuffleButton } from "@/components/library/ListControls";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, CloudDownload, Download, FileArchive, GitMerge, ImageIcon, ListEnd, ListPlus, ListStart, MoreHorizontal, Pencil, Play, Radio, RefreshCw, ScanSearch, Search, Tags, Trash2 } from "lucide-react";
+import { AlertTriangle, CloudDownload, Download, FileArchive, GitMerge, ImageIcon, ListEnd, ListPlus, ListStart, MoreHorizontal, Pencil, Play, Radio, RefreshCw, ScanSearch, Search, Tags, Trash2, WifiOff } from "lucide-react";
 import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
@@ -26,7 +29,7 @@ import { AlbumCard } from "@/components/library/Cards";
 import { TrackList } from "@/components/library/TrackList";
 import { ArtistLinks } from "@/components/library/ArtistLinks";
 import { useMenus } from "@/components/menus/menus";
-import { ProviderBadge, ProviderBadges, QualityBadge } from "@/components/library/Badges";
+import { ProviderBadges, QualityBadge } from "@/components/library/Badges";
 import { GenreChips, LinksList, TagChips } from "@/components/library/Meta";
 import { openMenuAt } from "@/components/ui/ContextMenu";
 import { Button, IconButton } from "@/components/ui/Button";
@@ -49,7 +52,7 @@ export function AlbumPage() {
   if (!offline && q.isPending) return <Loading />;
   if (!offline && q.isError) return <ErrorState error={q.error} retry={() => void q.refetch()} />;
   if (offline && off === undefined) return <Loading />;
-  if (!data) return <Empty title="Album not available offline" />;
+  if (!data) return <Empty icon={<WifiOff className="size-10" />} title="Album not available offline" />;
   return <AlbumView d={data} offline={offline} />;
 }
 
@@ -78,18 +81,42 @@ function AlbumView({ d, offline }: { d: AlbumDetail; offline: boolean }) {
   }, [params, setParams]);
 
   // Missing tracks play straight from a streaming source that has this album (no download).
-  const findStreams = !offline && d.missing_tracks.length > 0;
-  const albumSources = useAlbumSources({ title: a.title, artist: a.artist_credit, year: a.year, trackCount: a.track_count + d.missing_tracks.length }, findStreams);
+  // Not identified (no MusicBrainz release): the tracklist comes from the best online copy.
+  const identified = !!d.mb_release_id;
+  const findStreams = !offline && (d.missing_tracks.length > 0 || !identified);
+  const albumSources = useAlbumSources(
+    { title: a.title, artist: a.artist_credit, year: a.year, trackCount: identified ? a.track_count + d.missing_tracks.length : null },
+    findStreams,
+  );
+  const online = !identified ? (albumSources.sources[0]?.album.tracks ?? []) : [];
+  const { missingTracks, orderedTracks } = useMemo(() => {
+    if (identified || d.missing_tracks.length > 0 || online.length === 0) return { missingTracks: d.missing_tracks, orderedTracks: tracks };
+    // Loosely: "Swimming Pools (Drank) (Extended Version)" is the album's "Swimming Pools (Drank)".
+    const same = (x: string, y: string) => x === y || x.startsWith(`${y} `) || y.startsWith(`${x} `);
+    const pos = online.map((t, i) => ({ title: normalizeTitle(t.title), disc: t.disc_number ?? 1, track: t.track_number ?? i + 1, t }));
+    const used = new Set<number>();
+    const placed = tracks.map((t) => {
+      const n = normalizeTitle(t.title);
+      const i = pos.findIndex((p, j) => !used.has(j) && same(n, p.title));
+      if (i < 0) return t;
+      used.add(i);
+      return t.track_number == null ? { ...t, disc_number: pos[i].disc, track_number: pos[i].track } : t;
+    });
+    const missingTracks: MissingTrack[] = pos
+      .filter((_, j) => !used.has(j))
+      .map((p) => ({ disc_number: p.disc, track_number: p.track, title: p.t.title, duration_ms: p.t.duration_ms, mb_recording_id: null }));
+    return { missingTracks, orderedTracks: placed };
+  }, [identified, d.missing_tracks, online, tracks]);
   const missingStreams = useMemo(() => {
-    const slots = d.missing_tracks.map((m) => ({ title: m.title, disc: m.disc_number, track: m.track_number, durationMs: m.duration_ms }));
+    const slots = missingTracks.map((m) => ({ title: m.title, disc: m.disc_number, track: m.track_number, durationMs: m.duration_ms }));
     const perSource = albumSources.sources.map((src) => alignTracks(slots, src.album.tracks));
-    return d.missing_tracks.map((_, i) => firstStreamable(perSource.map((aligned) => aligned[i])));
-  }, [d.missing_tracks, albumSources.sources]);
+    return missingTracks.map((_, i) => firstStreamable(perSource.map((aligned) => aligned[i])));
+  }, [missingTracks, albumSources.sources]);
   // The whole album in disc/track order: library tracks, plus missing ones we can stream.
-  const ordered = useMemo(() => albumOrder(tracks, d.missing_tracks, missingStreams), [tracks, d.missing_tracks, missingStreams]);
+  const ordered = useMemo(() => albumOrder(orderedTracks, missingTracks, missingStreams), [orderedTracks, missingTracks, missingStreams]);
   const playFrom = (index: number, shuffle = false) => {
     const p = usePlayer.getState();
-    if (ordered.length === tracks.length) return p.playTracks(tracks, index, ctx, shuffle ? { shuffle: true } : undefined);
+    if (ordered.length === tracks.length) return p.playTracks(ordered.map((o) => o.lib!), index, ctx, shuffle ? { shuffle: true } : undefined);
     p.rememberTracks(tracks);
     if (shuffle !== p.queue.shuffle) usePlayer.setState({ queue: { ...p.queue, shuffle } });
     const entries: QueueEntry[] = ordered.map((o) => (o.lib ? entryFromTrack(o.lib) : entryFromRemote(o.remote!)));
@@ -97,7 +124,7 @@ function AlbumView({ d, offline }: { d: AlbumDetail; offline: boolean }) {
   };
 
   const menus = useMenus();
-  const playAt = (t: TrackSummary) => playFrom(ordered.findIndex((o) => o.lib === t));
+  const playAt = (t: TrackSummary) => playFrom(ordered.findIndex((o) => o.lib?.id === t.id));
   const enrich = async () => {
     try {
       await api.albums.enrich(a.id);
@@ -196,7 +223,7 @@ function AlbumView({ d, offline }: { d: AlbumDetail; offline: boolean }) {
             <div className="mt-3 flex flex-wrap items-center gap-x-1 text-sm text-white/85">
               <ArtistLinks artists={a.artists} fallback={a.artist_credit} linkClassName="font-semibold hover:underline" />
               <span className="text-muted">
-                {a.release_date ? ` · ${a.release_date}` : a.year ? ` · ${a.year}` : ""} · {plural(a.track_count, "song")} · {formatLongDuration(a.duration_ms)}
+                {a.year ? ` · ${a.year}` : ""} · {plural(a.track_count, "song")} · {formatLongDuration(a.duration_ms)}
               </span>
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-4">
@@ -260,7 +287,7 @@ function AlbumView({ d, offline }: { d: AlbumDetail; offline: boolean }) {
       ))}
       {tracks.length === 0 && <Empty title="No songs" />}
 
-      {d.missing_tracks.length > 0 && !offline && (
+      {missingTracks.length > 0 && !offline && (
         <Section
           title="Missing songs"
           subtitle={albumSources.pending ? "Searching…" : undefined}
@@ -276,19 +303,23 @@ function AlbumView({ d, offline }: { d: AlbumDetail; offline: boolean }) {
           }
         >
           <ul>
-            {d.missing_tracks.map((m, i) => {
+            {missingTracks.map((m, i) => {
               const stream = missingStreams[i];
               const play = stream ? () => playFrom(ordered.findIndex((o) => o.remote === stream)) : undefined;
               const menu = stream ? (e: React.MouseEvent) => menus.remote(e, [stream], () => void acquire(stream.provider, "track", stream.id, stream.title, a.id)) : undefined;
               return (
               <li
                 key={`${m.disc_number}-${m.track_number}`}
-                className={cn("group flex h-11 items-center gap-3 rounded-md px-2 text-sm select-none hover:bg-white/5", stream ? "text-white/80" : "text-white/50")}
+                // Laid out like the album's library rows (TrackList), dimmed when nothing can play it.
+                className={cn(
+                  "group flex h-[60px] items-center gap-3 rounded-md px-1 text-[15px] select-none hover:bg-white/6 active:bg-white/8 sm:h-[52px] sm:pl-0 sm:text-sm",
+                  !stream && "opacity-50",
+                )}
                 onDoubleClick={(e) => play && !fromInteractive(e) && play()}
                 onClick={(e) => play && isCoarsePointer() && !fromInteractive(e) && play()}
                 onContextMenu={menu}
               >
-                <span className="flex w-8 justify-center tabular-nums">
+                <span style={{ width: `max(1rem, ${String(a.track_count + missingTracks.length).length + (d.discs.length > 1 ? 2 : 0)}ch)` }} className="hidden shrink-0 items-center justify-end text-muted tabular-nums sm:flex">
                   {stream ? (
                     <>
                       <span className="group-hover:hidden">
@@ -306,18 +337,16 @@ function AlbumView({ d, offline }: { d: AlbumDetail; offline: boolean }) {
                     </>
                   )}
                 </span>
-                <span dir="auto" className="min-w-0 flex-1 truncate">
-                  {m.title}
-                </span>
-                {stream && (
-                  <a href={stream.url} target="_blank" rel="noreferrer noopener" title={`Plays from ${stream.provider}`} className="opacity-70 hover:opacity-100">
-                    <ProviderBadge provider={stream.provider} />
-                  </a>
-                )}
-                <span className="text-xs tabular-nums">{formatDuration(m.duration_ms)}</span>
-                <Button size="sm" variant="ghost" icon={<Search className="size-3.5" />} onClick={() => setMissing(m)}>
-                  Find…
-                </Button>
+                <div className="flex min-w-0 flex-1 items-center gap-2">
+                  <span dir="auto" className="truncate font-medium">
+                    {m.title}
+                  </span>
+                  {stream && <SourceBadges active={stream} />}
+                </div>
+                <IconButton size="sm" label="Find this song…" onClick={() => setMissing(m)} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-sm:hidden [@media(pointer:coarse)]:opacity-100">
+                  <Search className="size-4" />
+                </IconButton>
+                <span className="hidden w-12 shrink-0 text-right text-xs text-muted tabular-nums sm:block">{formatDuration(m.duration_ms)}</span>
                 {menu ? (
                   <IconButton size="sm" label="More actions" onClick={menu} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100">
                     <MoreHorizontal className="size-4" />
@@ -370,7 +399,7 @@ function AlbumView({ d, offline }: { d: AlbumDetail; offline: boolean }) {
             title={a.title}
             artist={a.artist_credit}
             year={a.year}
-            trackCount={a.track_count + d.missing_tracks.length}
+            trackCount={a.track_count + missingTracks.length}
             targetAlbumId={a.id}
           />
           {missing && (
@@ -388,7 +417,7 @@ function AlbumView({ d, offline }: { d: AlbumDetail; offline: boolean }) {
             open={dialog === "delete"}
             onClose={() => setDialog(null)}
             title="Delete album?"
-            message={`“${a.title}” and its ${plural(a.track_count, "song")} are removed from the library. Stored files not used elsewhere are deleted.`}
+            message={deleteMessage(`“${a.title}” and its ${plural(a.track_count, "song")}`)}
             confirmLabel="Delete"
             danger
             onConfirm={() => void remove()}
@@ -404,7 +433,13 @@ function AlbumInfo({ d, offline }: { d: AlbumDetail; offline: boolean }) {
   if (d.label) rows.push(["Label", <span dir="auto">{d.label}</span>]);
   if (d.catalog_number) rows.push(["Catalog #", d.catalog_number]);
   if (d.country) rows.push(["Country", d.country]);
-  if (d.album.release_date) rows.push(["Released", d.album.release_date]);
+  if (d.album.release_date)
+    rows.push([
+      "Released",
+      /^\d{4}-\d{2}-\d{2}$/.test(d.album.release_date)
+        ? new Date(`${d.album.release_date}T00:00:00`).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })
+        : d.album.release_date,
+    ]);
   rows.push(["Added", formatDate(d.album.added_at)]);
   if (d.mb_release_id)
     rows.push([

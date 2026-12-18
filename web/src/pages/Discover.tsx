@@ -1,3 +1,4 @@
+import { ShowMoreButton } from "@/components/ui/ShowMore";
 import { useState } from "react";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { OnlineArtistCard } from "@/components/remote/RemoteItems";
@@ -8,11 +9,10 @@ import { qk } from "@/api/queryClient";
 import type { SimilarArtist } from "@/api/types";
 import { useOffline } from "@/stores/net";
 import { AlbumCard, CardGrid } from "@/components/library/Cards";
-import { Button } from "@/components/ui/Button";
 import { MixCard } from "@/components/library/Mixes";
 import { MissingSection } from "@/components/discover/MissingReleases";
 import { NewSongsSection } from "@/components/discover/DiscoverSongs";
-import { Empty, ErrorState, HScroll, Loading, PageHeader, Section } from "@/components/ui/Misc";
+import { Empty, ErrorState, Loading, PageHeader, Section } from "@/components/ui/Misc";
 
 const ARTIST_PAGE = 24;
 
@@ -46,20 +46,12 @@ export function DiscoverPage() {
       <MissingSection />
       {notInLib.length > 0 && (
         <Section title="Artists new to you" collapseKey="discover-new-artists">
-          <HScroll>
+          <CardGrid size="sm">
             {notInLib.map((a) => (
-              <div key={a.name} className="w-40 shrink-0">
-                <RecommendedArtist a={a} />
-              </div>
+              <RecommendedArtist key={a.name} a={a} />
             ))}
-            {artists.hasNextPage && (
-              <div className="flex w-40 shrink-0 items-start">
-                <Button variant="ghost" className="aspect-square w-full rounded-full" loading={artists.isFetchingNextPage} onClick={() => void artists.fetchNextPage()}>
-                  Show more
-                </Button>
-              </div>
-            )}
-          </HScroll>
+          </CardGrid>
+          {artists.hasNextPage && <ShowMoreButton loading={artists.isFetchingNextPage} onClick={() => void artists.fetchNextPage()} />}
         </Section>
       )}
       <NewSongsSection />
@@ -73,7 +65,7 @@ export function DiscoverPage() {
         </Section>
       )}
       {(forgotten.data?.items.length ?? 0) > 0 && (
-        <Section title="Loved, then forgotten" tip="Rated 7 or more, not played for over a year" collapseKey="discover-forgotten">
+        <Section title="Rediscover" tip="Rated 7 or more, not played for over a year" collapseKey="discover-forgotten">
           <CardGrid rowOnPhones>
             {forgotten.data!.items.map((a) => (
               <AlbumCard key={a.id} album={a} />
