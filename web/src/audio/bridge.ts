@@ -5,7 +5,6 @@ import { api } from "@/api/endpoints";
 import { artUrl, remoteArtUrl, remoteStreamUrl, streamUrl } from "@/api/urls";
 import type { QueueEntry, TrackSummary } from "@/api/types";
 import { supportedCodecs } from "@/lib/codecs";
-import { applyAccent } from "@/lib/color";
 import { localTrackUrl } from "@/offline/downloads";
 import { useAuth } from "@/stores/auth";
 import { entryInfo, usePlayer } from "@/stores/player";
@@ -152,7 +151,6 @@ async function loadCurrent(autoplay: boolean, startMs: number) {
     yt.load(entry.uid, video, autoplay, startMs);
     engine.pause();
     updateMediaSession();
-    applyAccent(null);
     void preloadNext();
     return;
   }
@@ -167,7 +165,6 @@ async function loadCurrent(autoplay: boolean, startMs: number) {
   }
   engine.load(spec, autoplay, startMs);
   updateMediaSession();
-  applyAccent(track?.cover_color ?? null);
   void preloadNext();
 }
 
@@ -286,7 +283,6 @@ export function initAudio(): void {
     if (!switched && (s.queue.items !== prev.queue.items || s.queue.repeat !== prev.queue.repeat)) void preloadNext();
     if (cur?.track_id && s.tracks[cur.track_id] !== prev.tracks[cur.track_id]) {
       updateMediaSession();
-      applyAccent(s.tracks[cur.track_id]?.cover_color ?? null);
     }
   });
 

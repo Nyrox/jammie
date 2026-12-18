@@ -8,7 +8,6 @@ import { ChevronDown, ListMusic, MonitorSpeaker, MoreHorizontal, Radio as RadioI
 import { api } from "@/api/endpoints";
 import { qk } from "@/api/queryClient";
 import { artUrl, remoteArtUrl } from "@/api/urls";
-import { accentFrom } from "@/lib/color";
 import { providerLabel } from "@/lib/format";
 import { startRadio } from "@/lib/playback";
 import { setLoved, setRating } from "@/offline/actions";
@@ -64,7 +63,7 @@ export function NowPlaying() {
       menus.remote(e, [r], r.library_track_id ? undefined : () => void acquire(r.provider, "track", r.id, r.title), { playback: false });
     }
   };
-  const accent = accentFrom(info?.color);
+  const accent = "#a78bfa";
   const bg = info?.cover ? artUrl(info.cover, 512) : info?.coverUrl ? remoteArtUrl(info.coverUrl) : null;
 
   return (
