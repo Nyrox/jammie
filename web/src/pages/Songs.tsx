@@ -10,7 +10,7 @@ import { usePlayer } from "@/stores/player";
 import { offlineTracks } from "@/offline/library";
 import { plural } from "@/lib/format";
 import { useLiveQuery } from "@/components/layout/useLiveQuery";
-import { FilterBox, LetterBar, SortControls } from "@/components/library/ListControls";
+import { FilterBox, SortControls } from "@/components/library/ListControls";
 import { TrackList } from "@/components/library/TrackList";
 import { useInfiniteList, useListParams } from "@/components/library/useInfiniteList";
 import { Button, IconButton } from "@/components/ui/Button";
@@ -33,7 +33,7 @@ const SORTS: { value: TrackSort; label: string }[] = [
 export function SongsPage() {
   const offline = useOffline();
   const p = useListParams<TrackSort>("songs", "artist");
-  const params = { sort: p.sort, order: p.order, q: p.q || undefined, letter: p.letter ?? undefined, seed: p.sort === "random" ? p.seed : undefined, limit: 200 };
+  const params = { sort: p.sort, order: p.order, q: p.q || undefined, seed: p.sort === "random" ? p.seed : undefined, limit: 200 };
   const list = useInfiniteList(qk.tracks(params), (cursor) => api.tracks.list({ ...params, cursor }), !offline);
   const downloaded = useDownloads((s) => s.downloaded);
   const offlineItems = useLiveQuery(() => offlineTracks({ q: p.q, downloadedOnly: downloaded }), [p.q, downloaded], offline);
@@ -76,10 +76,7 @@ export function SongsPage() {
           </>
         }
       >
-        <div className="flex flex-col gap-3">
-          <FilterBox value={p.q} onChange={p.setQ} placeholder="Filter songs…" />
-          {!offline && (p.sort === "title" || p.sort === "artist" || p.sort === "album") && <LetterBar value={p.letter} onChange={p.setLetter} />}
-        </div>
+        <FilterBox value={p.q} onChange={p.setQ} placeholder="Filter songs…" />
       </PageHeader>
       {!offline && list.query.isPending ? (
         <Loading />
@@ -87,7 +84,7 @@ export function SongsPage() {
         <ErrorState error={list.query.error} retry={() => void list.query.refetch()} />
       ) : tracks.length === 0 ? (
         <Empty icon={<Music className="size-10" />} title="No songs">
-          {p.q || p.letter ? "Nothing matches this filter." : "Import some music to get started."}
+          {p.q ? "Nothing matches this filter." : "Import some music to get started."}
         </Empty>
       ) : (
         <TrackList tracks={tracks} context={context} virtual onEndReached={list.loadMore} />

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
 import type { Page, SortOrder } from "@/api/types";
 import { naturalOrder } from "@/lib/sortOrder";
@@ -16,6 +16,8 @@ export function useInfiniteList<T>(
     queryFn: ({ pageParam, signal }) => fetchPage(pageParam, signal),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
+    // A new filter or sort keeps the current list (and its count) up until the new one arrives.
+    placeholderData: keepPreviousData,
     enabled,
   });
   const items = useMemo(() => q.data?.pages.flatMap((p) => p.items) ?? [], [q.data]);

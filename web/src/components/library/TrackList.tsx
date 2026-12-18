@@ -146,6 +146,8 @@ export function TrackList({
 
   if (tracks.length === 0) return <Empty compact title={emptyText} />;
 
+  const digits = String(showNumber ? Math.max(1, ...tracks.map((t) => t.track_number ?? 1)) : tracks.length).length;
+
   const row = (t: TrackSummary, i: number) => (
     <TrackRow
       key={t.id + ":" + i}
@@ -158,6 +160,7 @@ export function TrackList({
       showCover={showCover}
       showAlbum={showAlbum}
       showNumber={showNumber}
+      digits={digits}
       showPlays={showPlays}
       showArtist={showArtist}
       onClick={onRowClick}
@@ -213,6 +216,8 @@ interface RowProps {
   showCover: boolean;
   showAlbum: boolean;
   showNumber: boolean;
+  /** Widest number in the list, in digits: the column is just that wide. */
+  digits: number;
   showPlays: boolean;
   showArtist: boolean;
   onClick: (e: React.MouseEvent, i: number) => void;
@@ -230,6 +235,7 @@ const TrackRow = memo(function TrackRow({
   showCover,
   showAlbum,
   showNumber,
+  digits,
   showPlays,
   showArtist,
   onClick,
@@ -256,7 +262,10 @@ const TrackRow = memo(function TrackRow({
       )}
     >
       {/* Phones: no number column (the playing song shows in the accent colour). */}
-      <div className="hidden w-8 shrink-0 items-center justify-center text-muted tabular-nums sm:flex">
+      <div
+        style={{ width: `max(1rem, ${digits}ch)` }}
+        className="-mr-1 hidden shrink-0 items-center justify-end text-muted tabular-nums sm:flex"
+      >
         {current ? (
           <NowPlayingEq playing={playing} />
         ) : (
