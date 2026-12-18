@@ -152,6 +152,19 @@ input[type="range"].jm-range::-moz-range-thumb {
   }
 }
 
+@keyframes grow-in {
+  from {
+    opacity: 0;
+    transform: scaleX(0.6);
+    transform-origin: right;
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(1);
+    transform-origin: right;
+  }
+}
+
 @keyframes jm-eq {
   0%,
   100% {

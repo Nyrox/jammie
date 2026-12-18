@@ -1,27 +1,8 @@
+import { PlayCircle, ShuffleButton } from "@/components/library/ListControls";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import {
-  AlertTriangle,
-  CloudDownload,
-  Download,
-  FileArchive,
-  GitMerge,
-  ImageIcon,
-  ListEnd,
-  ListPlus,
-  ListStart,
-  MoreHorizontal,
-  Pencil,
-  Play,
-  Radio,
-  RefreshCw,
-  ScanSearch,
-  Search,
-  Shuffle,
-  Tags,
-  Trash2,
-} from "lucide-react";
+import { AlertTriangle, CloudDownload, Download, FileArchive, GitMerge, ImageIcon, ListEnd, ListPlus, ListStart, MoreHorizontal, Pencil, Play, Radio, RefreshCw, ScanSearch, Search, Tags, Trash2 } from "lucide-react";
 import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
@@ -232,12 +213,8 @@ function AlbumView({ d, offline }: { d: AlbumDetail; offline: boolean }) {
       </div>
 
       <div className="mb-6 flex flex-wrap items-center gap-2">
-        <Button variant="primary" size="lg" icon={<Play className="size-5 fill-current" />} onClick={() => playFrom(0)} disabled={!ordered.length}>
-          Play
-        </Button>
-        <Button size="lg" className="max-sm:px-3.5" icon={<Shuffle className="size-4" />} onClick={() => playFrom(0, true)} disabled={!ordered.length}>
-          <span className="max-sm:sr-only">Shuffle</span>
-        </Button>
+        <PlayCircle onClick={() => playFrom(0)} disabled={!ordered.length} />
+        <ShuffleButton onClick={() => playFrom(0, true)} disabled={!ordered.length} />
         <IconButton label="Start radio" size="lg" disabled={offline} onClick={() => void startRadio([{ kind: "album", id: a.id }], {}, a.title)}>
           <Radio className="size-5" />
         </IconButton>

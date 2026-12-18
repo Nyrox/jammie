@@ -1,7 +1,8 @@
+import { PlayCircle, ShuffleButton } from "@/components/library/ListControls";
 import { useMemo, useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Download, ExternalLink, Library, Play, Radio, Shuffle } from "lucide-react";
+import { Download, ExternalLink, Library, Radio } from "lucide-react";
 import { api } from "@/api/endpoints";
 import { qk } from "@/api/queryClient";
 import type { RemoteProvider, RemoteTrack } from "@/api/types";
@@ -238,12 +239,8 @@ function PlayButtons({ tracks, label }: { tracks: RemoteTrack[]; label: string }
   if (tracks.length === 0) return null;
   return (
     <>
-      <Button variant="primary" size="lg" icon={<Play className="size-5 fill-current" />} onClick={() => playRemote(tracks, "now")}>
-        Play
-      </Button>
-      <Button size="lg" className="max-sm:px-3.5" icon={<Shuffle className="size-4" />} onClick={() => playRemote([...tracks].sort(() => Math.random() - 0.5), "now")}>
-        <span className="max-sm:sr-only">Shuffle</span>
-      </Button>
+      <PlayCircle onClick={() => playRemote(tracks, "now")} />
+      <ShuffleButton onClick={() => playRemote([...tracks].sort(() => Math.random() - 0.5), "now")} />
       <IconButton
         size="lg"
         label="Start radio"

@@ -12,25 +12,7 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import {
-  CloudDownload,
-  Download,
-  ListEnd,
-  ListPlus,
-  ListStart,
-  MoreHorizontal,
-  Pencil,
-  Pin,
-  PinOff,
-  Plus,
-  Play,
-  Radio,
-  RefreshCw,
-  Shuffle,
-  Sparkles,
-  Trash2,
-  X,
-} from "lucide-react";
+import { CloudDownload, Download, ListEnd, ListPlus, ListStart, MoreHorizontal, Pencil, Pin, PinOff, Plus, Play, Radio, RefreshCw, Sparkles, Trash2, X } from "lucide-react";
 import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
@@ -48,7 +30,7 @@ import { offlinePlaylist } from "@/offline/library";
 import { useLiveQuery } from "@/components/layout/useLiveQuery";
 import { Mosaic } from "@/components/library/Mixes";
 import { NowPlayingEq, useIsCurrent } from "@/components/library/TrackList";
-import { FilterBox } from "@/components/library/ListControls";
+import { FilterBox, PlayCircle, ShuffleButton } from "@/components/library/ListControls";
 import { ProviderBadge, QualityBadge } from "@/components/library/Badges";
 import { useMenus } from "@/components/menus/menus";
 import { ArtistLinks } from "@/components/library/ArtistLinks";
@@ -274,12 +256,8 @@ function PlaylistView({ d }: { d: PlaylistDetail }) {
       </div>
 
       <div className="mb-6 flex flex-wrap items-center gap-2">
-        <Button variant="primary" size="lg" icon={<Play className="size-5 fill-current" />} disabled={!items.length} onClick={() => playFrom(0, false)}>
-          Play
-        </Button>
-        <Button size="lg" className="max-sm:px-3.5" icon={<Shuffle className="size-4" />} disabled={!items.length} onClick={() => playFrom(0, true)}>
-          <span className="max-sm:sr-only">Shuffle</span>
-        </Button>
+        <PlayCircle disabled={!items.length} onClick={() => playFrom(0, false)} />
+        <ShuffleButton disabled={!items.length} onClick={() => playFrom(0, true)} />
         {p.kind === "radio" && (
           <Button size="lg" icon={<RefreshCw className={cn("size-4", regenerating && "animate-spin")} />} disabled={offline || regenerating} onClick={() => void regenerate()}>
             Regenerate

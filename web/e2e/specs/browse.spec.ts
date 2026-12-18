@@ -74,6 +74,7 @@ test("albums list: sort by year, filter, list view", async ({ page }) => {
   await expect(titles.first()).toHaveText("Second Souffle");
 
   // Query-language filter.
+  await page.getByRole("button", { name: "Filter" }).click();
   await page.getByRole("textbox", { name: "Filter" }).fill("year:2020..2023");
   await expect(titles).toHaveCount(3);
   await expect(titles.filter({ hasText: "Группа крови" })).toHaveCount(0);
@@ -147,7 +148,7 @@ test("artist page: albums, appears on, similar artists, about", async ({ page, a
   await expect(appears.getByRole("link", { name: "Ünïcode Hits Vol. 1" }).first()).toBeVisible();
 
   await page.getByRole("tab", { name: "Similar artists" }).click();
-  await expect(page.getByRole("heading", { name: "In your library" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "In your library", exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "About" }).click();
   await expect(page.getByRole("tab", { name: "About" })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("tab", { name: "Overview" }).click();

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { ArrowDownAZ, ArrowUpAZ, ArrowUpDown, Filter, HelpCircle, X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowDownAZ, ArrowUpAZ, ArrowUpDown, HelpCircle, Play, Search, Shuffle, X } from "lucide-react";
 import { openMenuAt } from "@/components/ui/ContextMenu";
 import type { LetterIndex, SortOrder } from "@/api/types";
 import { FILTER_FIELDS } from "@/lib/query";
@@ -49,9 +49,15 @@ export function SortControls<T extends string>({
       >
         <ArrowUpDown className="size-5" />
       </IconButton>
-    <div className="hidden items-center gap-1 sm:flex">
+    <div className="hidden items-center sm:flex">
       {/* A newly picked sort starts in its natural direction (dates and counts newest/biggest first). */}
-      <Select aria-label="Sort by" value={sort} onChange={(e) => onChange(e.target.value as T, naturalOrder(e.target.value))} className="w-auto">
+      <Select
+        aria-label="Sort by"
+        title="Sort by"
+        value={sort}
+        onChange={(e) => onChange(e.target.value as T, naturalOrder(e.target.value))}
+        className="field-sizing-content w-auto rounded-full! border-transparent! bg-transparent! pl-3 text-white/80 hover:bg-white/8! hover:text-white focus:ring-0! [&>option]:bg-surface-2"
+      >
         {options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
@@ -70,17 +76,42 @@ export function SortControls<T extends string>({
 }
 
 /** Filter box accepting the query language (`genre:shoegaze year:1990..1995`). */
-export function FilterBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
+export function FilterBox({
+  value,
+  onChange,
+  placeholder,
+  collapsible = false,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  /** A search icon until clicked (and again once emptied and left), for toolbars. */
+  collapsible?: boolean;
+}) {
   const [text, setText] = useState(value);
   const [help, setHelp] = useState(false);
+  const [open, setOpen] = useState(!!value);
   useEffect(() => setText(value), [value]);
   const [push] = useState(() => debounce((v: string) => onChange(v), 350));
   const box = useRef<HTMLDivElement>(null);
   useDismiss(box, help, () => setHelp(false));
+  if (collapsible && !open && !text)
+    return (
+      <IconButton label="Filter" onClick={() => setOpen(true)}>
+        <Search className="size-[18px]" />
+      </IconButton>
+    );
   return (
-    <div className="relative w-full max-w-md" ref={box}>
+    <div
+      className={cn("relative", collapsible ? "w-44 animate-[grow-in_150ms_ease-out] sm:w-64" : "w-full max-w-md")}
+      ref={box}
+      onBlur={(e) => {
+        if (collapsible && !text && !help && !e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false);
+      }}
+    >
       <TextInput
-        icon={<Filter className="size-4" />}
+        autoFocus={collapsible}
+        icon={<Search className="size-4" />}
         placeholder={placeholder ?? "Filter… e.g. genre:jazz year:1960..1969"}
         value={text}
         onChange={(e) => {
@@ -98,10 +129,13 @@ export function FilterBox({ value, onChange, placeholder }: { value: string; onC
             push.cancel();
             setText("");
             onChange("");
+          } else if (e.key === "Escape" && collapsible) {
+            e.stopPropagation();
+            setOpen(false);
           }
         }}
         aria-label="Filter"
-        className="[&_input]:pr-16"
+        className={cn("[&_input]:pr-16", collapsible && "[&_input]:rounded-full! [&_input]:border-transparent! [&_input]:bg-white/8! [&_input]:focus:bg-white/12!")}
       />
       <div className="absolute top-1/2 right-1 flex -translate-y-1/2 items-center">
         {text && (
@@ -188,5 +222,42 @@ export function LetterBar({
         );
       })}
     </nav>
+  );
+}
+
+/** The big round Play of a list's toolbar. */
+export function PlayCircle({ onClick, disabled, label = "Play" }: { onClick: () => void; disabled?: boolean; label?: string }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={onClick}
+      className="flex size-12 shrink-0 items-center justify-center rounded-full bg-accent text-accent-fg shadow-lg shadow-black/30 transition enabled:hover:scale-105 enabled:hover:brightness-110 enabled:active:scale-95 disabled:opacity-40"
+    >
+      <Play className="ml-0.5 size-5 fill-current" />
+    </button>
+  );
+}
+
+export function ShuffleButton({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
+  return (
+    <IconButton label="Shuffle" size="lg" disabled={disabled} onClick={onClick}>
+      <Shuffle className="size-5" />
+    </IconButton>
+  );
+}
+
+/**
+ * A list's controls in one row: what plays on the left (`children`), finding and arranging
+ * (filter, sort, view) on the right.
+ */
+export function ListToolbar({ children, tools }: { children?: ReactNode; tools?: ReactNode }) {
+  return (
+    <div className="flex min-h-12 items-center gap-2">
+      {children}
+      <div className="ml-auto flex items-center gap-1">{tools}</div>
+    </div>
   );
 }

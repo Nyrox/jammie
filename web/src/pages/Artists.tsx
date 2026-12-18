@@ -50,6 +50,7 @@ export function ArtistsPage() {
         subtitle={total != null ? plural(total, "artist") : undefined}
         actions={
           <>
+            <FilterBox collapsible value={p.q} onChange={p.setQ} placeholder="Filter artists…" />
             {p.sort === "random" && (
               <IconButton label="Reshuffle" onClick={p.reshuffle}>
                 <Dices className="size-4" />
@@ -59,10 +60,7 @@ export function ArtistsPage() {
           </>
         }
       >
-        <div className="flex flex-col gap-3">
-          <FilterBox value={p.q} onChange={p.setQ} placeholder="Filter artists…" />
-          {!offline && p.sort === "name" && <LetterBar index={letters.data} value={p.letter} onChange={p.setLetter} />}
-        </div>
+        {!offline && p.sort === "name" && <LetterBar index={letters.data} value={p.letter} onChange={p.setLetter} />}
       </PageHeader>
       {!offline && list.query.isPending ? (
         <Loading />

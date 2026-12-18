@@ -1,7 +1,8 @@
+import { PlayCircle, ShuffleButton } from "@/components/library/ListControls";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Play, Plus, Radio, Shuffle, Tags as TagsIcon, Trash2 } from "lucide-react";
+import { Pencil, Plus, Radio, Tags as TagsIcon, Trash2 } from "lucide-react";
 import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
@@ -150,12 +151,8 @@ export function TagPage() {
           {d.tag.name}
         </h1>
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <Button variant="primary" size="lg" icon={<Play className="size-5 fill-current" />} disabled={!d.tracks.length} onClick={() => playList(d.tracks, "now", ctx, 0, false)}>
-            Play
-          </Button>
-          <Button size="lg" className="max-sm:px-3.5" icon={<Shuffle className="size-4" />} disabled={!d.tracks.length} onClick={() => playList(d.tracks, "now", ctx, 0, true)}>
-            <span className="max-sm:sr-only">Shuffle</span>
-          </Button>
+          <PlayCircle disabled={!d.tracks.length} onClick={() => playList(d.tracks, "now", ctx, 0, false)} />
+          <ShuffleButton disabled={!d.tracks.length} onClick={() => playList(d.tracks, "now", ctx, 0, true)} />
           <IconButton size="lg" label="Start radio" onClick={() => void startRadio([{ kind: "tag", id: d.tag.id }], {}, d.tag.name)}>
             <Radio className="size-5" />
           </IconButton>

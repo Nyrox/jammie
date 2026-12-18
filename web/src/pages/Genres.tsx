@@ -1,7 +1,8 @@
+import { PlayCircle, ShuffleButton } from "@/components/library/ListControls";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Disc3, Pencil, Play, Plus, Radio, Shapes, Shuffle } from "lucide-react";
+import { ChevronDown, ChevronRight, Disc3, Pencil, Plus, Radio, Shapes } from "lucide-react";
 import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
@@ -256,12 +257,8 @@ export function GenrePage() {
           </p>
         )}
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <Button variant="primary" size="lg" icon={<Play className="size-5 fill-current" />} disabled={!d.top_tracks.length} onClick={() => playList(d.top_tracks, "now", ctx, 0, false)}>
-            Play
-          </Button>
-          <Button size="lg" className="max-sm:px-3.5" icon={<Shuffle className="size-4" />} disabled={!d.top_tracks.length} onClick={() => playList(d.top_tracks, "now", ctx, 0, true)}>
-            <span className="max-sm:sr-only">Shuffle</span>
-          </Button>
+          <PlayCircle disabled={!d.top_tracks.length} onClick={() => playList(d.top_tracks, "now", ctx, 0, false)} />
+          <ShuffleButton disabled={!d.top_tracks.length} onClick={() => playList(d.top_tracks, "now", ctx, 0, true)} />
           <IconButton size="lg" label="Start radio" onClick={() => void startRadio([{ kind: "genre", id: d.genre.id }], {}, d.genre.name)}>
             <Radio className="size-5" />
           </IconButton>

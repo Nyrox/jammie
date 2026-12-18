@@ -1,27 +1,8 @@
+import { PlayCircle } from "@/components/library/ListControls";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import {
-  ArrowRightLeft,
-  CloudDownload,
-  Download,
-  ExternalLink,
-  Fingerprint,
-  GitMerge,
-  ListEnd,
-  ListPlus,
-  ListStart,
-  MoreHorizontal,
-  Music,
-  Pencil,
-  Pin,
-  Play,
-  Radio,
-  Scissors,
-  Search,
-  Tags,
-  Trash2,
-} from "lucide-react";
+import { ArrowRightLeft, CloudDownload, Download, ExternalLink, Fingerprint, GitMerge, ListEnd, ListPlus, ListStart, MoreHorizontal, Music, Pencil, Pin, Radio, Scissors, Search, Tags, Trash2 } from "lucide-react";
 import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
@@ -141,9 +122,7 @@ function TrackView({ d }: { d: TrackDetail }) {
       </div>
 
       <div className="mb-6 flex flex-wrap gap-2">
-        <Button variant="primary" size="lg" icon={<Play className="size-5 fill-current" />} onClick={() => playList([t], "now", null)}>
-          Play
-        </Button>
+        <PlayCircle onClick={() => playList([t], "now", null)} />
         <Button size="lg" icon={<ListEnd className="size-4" />} onClick={() => playList([t], "end", null)}>
           Add to queue
         </Button>

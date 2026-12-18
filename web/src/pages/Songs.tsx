@@ -1,4 +1,4 @@
-import { Dices, Music, Play, Shuffle } from "lucide-react";
+import { Dices, Music } from "lucide-react";
 import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
@@ -10,10 +10,10 @@ import { usePlayer } from "@/stores/player";
 import { offlineTracks } from "@/offline/library";
 import { plural } from "@/lib/format";
 import { useLiveQuery } from "@/components/layout/useLiveQuery";
-import { FilterBox, SortControls } from "@/components/library/ListControls";
+import { FilterBox, ListToolbar, PlayCircle, ShuffleButton, SortControls } from "@/components/library/ListControls";
 import { TrackList } from "@/components/library/TrackList";
 import { useInfiniteList, useListParams } from "@/components/library/useInfiniteList";
-import { Button, IconButton } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/Button";
 import { Empty, ErrorState, Loading, PageHeader } from "@/components/ui/Misc";
 const toast = toastFor("library");
 
@@ -59,24 +59,23 @@ export function SongsPage() {
       <PageHeader
         title="Songs"
         subtitle={total != null ? plural(total, "song") : undefined}
-        actions={
-          <>
-            <Button variant="primary" icon={<Play className="size-4 fill-current" />} disabled={!tracks.length} onClick={() => usePlayer.getState().playTracks(tracks, 0, context)}>
-              Play
-            </Button>
-            <Button icon={<Shuffle className="size-4" />} disabled={!tracks.length} onClick={() => void shuffleAll()}>
-              Shuffle
-            </Button>
-            {p.sort === "random" && (
-              <IconButton label="Reshuffle" onClick={p.reshuffle}>
-                <Dices className="size-4" />
-              </IconButton>
-            )}
-            {!offline && <SortControls options={SORTS} sort={p.sort} order={p.order} onChange={p.setSort} />}
-          </>
-        }
       >
-        <FilterBox value={p.q} onChange={p.setQ} placeholder="Filter songs…" />
+        <ListToolbar
+          tools={
+            <>
+              <FilterBox collapsible value={p.q} onChange={p.setQ} placeholder="Filter songs…" />
+              {p.sort === "random" && (
+                <IconButton label="Reshuffle" onClick={p.reshuffle}>
+                  <Dices className="size-[18px]" />
+                </IconButton>
+              )}
+              {!offline && <SortControls options={SORTS} sort={p.sort} order={p.order} onChange={p.setSort} />}
+            </>
+          }
+        >
+          <PlayCircle disabled={!tracks.length} onClick={() => usePlayer.getState().playTracks(tracks, 0, context)} />
+          <ShuffleButton disabled={!tracks.length} onClick={() => void shuffleAll()} />
+        </ListToolbar>
       </PageHeader>
       {!offline && list.query.isPending ? (
         <Loading />

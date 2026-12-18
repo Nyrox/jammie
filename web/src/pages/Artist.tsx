@@ -1,22 +1,8 @@
+import { PlayCircle, ShuffleButton } from "@/components/library/ListControls";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  CloudDownload,
-  Download,
-  GitMerge,
-  ListEnd,
-  ListPlus,
-  ListStart,
-  MoreHorizontal,
-  Pencil,
-  Play,
-  Radio,
-  RefreshCw,
-  Search,
-  Shuffle,
-  Tags,
-} from "lucide-react";
+import { CloudDownload, Download, GitMerge, ListEnd, ListPlus, ListStart, MoreHorizontal, Pencil, Radio, RefreshCw, Search, Tags } from "lucide-react";
 import { toastFor } from "@/lib/notify";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
@@ -89,12 +75,8 @@ function OfflineArtist({ artist, albums }: { artist: ArtistDetail["artist"]; alb
         </div>
       </div>
       <div className="mb-6 flex flex-wrap items-center gap-2">
-        <Button variant="primary" size="lg" icon={<Play className="size-5 fill-current" />} disabled={!albums.length} onClick={() => void playArtist(artist.id, "now", false)}>
-          Play
-        </Button>
-        <Button size="lg" className="max-sm:px-3.5" icon={<Shuffle className="size-4" />} disabled={!albums.length} onClick={() => void playArtist(artist.id, "now", true)}>
-          <span className="max-sm:sr-only">Shuffle</span>
-        </Button>
+        <PlayCircle disabled={!albums.length} onClick={() => void playArtist(artist.id, "now", false)} />
+        <ShuffleButton disabled={!albums.length} onClick={() => void playArtist(artist.id, "now", true)} />
       </div>
       <CardGrid>
         {albums.map((a) => (
@@ -162,12 +144,8 @@ function ArtistView({ d }: { d: ArtistDetail }) {
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Button variant="primary" size="lg" icon={<Play className="size-5 fill-current" />} onClick={() => void playArtist(a.id, "now", false)}>
-          Play
-        </Button>
-        <Button size="lg" className="max-sm:px-3.5" icon={<Shuffle className="size-4" />} onClick={() => void playArtist(a.id, "now", true)}>
-          <span className="max-sm:sr-only">Shuffle</span>
-        </Button>
+        <PlayCircle onClick={() => void playArtist(a.id, "now", false)} />
+        <ShuffleButton onClick={() => void playArtist(a.id, "now", true)} />
         <IconButton size="lg" label="Start radio" onClick={() => void startRadio([{ kind: "artist", id: a.id }], {}, a.name)}>
           <Radio className="size-5" />
         </IconButton>
