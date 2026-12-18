@@ -113,7 +113,7 @@ async function topUp(): Promise<void> {
     useRadio.getState().addReasons(fresh);
     s.rememberTracks(lib);
     for (const e of entries) added.add(e.uid);
-    s.enqueueEntries(entries, "end");
+    s.enqueueEntries(entries, "auto");
     resumeIfWaiting();
     return;
   }

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { QueueEntry } from "@/api/types";
 import { seededRng } from "@/lib/utils";
 import {
+  addBeforeAuto,
   addToEnd,
   advance,
   back,
@@ -183,5 +184,26 @@ describe("editing", () => {
     expect(peekNext(q)?.track_id).toBe("a");
     q = { ...q, repeat: "endless" };
     expect(peekNext(q)).toBeNull();
+  });
+});
+
+describe("add to queue with endless entries coming up", () => {
+  it("goes after what was queued by hand, before endless", () => {
+    let q = setQueue(emptyQueue, list("a", "b"), 0);
+    q = addToEnd(q, list("x", "y")); // endless top-up
+    const auto = new Set(["u-x", "u-y"]);
+    q = addBeforeAuto(q, list("c"), (u) => auto.has(u));
+    expect(ids(q)).toEqual(["a", "b", "c", "x", "y"]);
+  });
+
+  it("appends when nothing upcoming came from endless", () => {
+    const q = addBeforeAuto(setQueue(emptyQueue, list("a", "b"), 0), list("c"), () => false);
+    expect(ids(q)).toEqual(["a", "b", "c"]);
+  });
+
+  it("ignores endless entries already played", () => {
+    let q = setQueue(emptyQueue, list("a", "x", "b"), 2);
+    q = addBeforeAuto(q, list("c"), (u) => u === "u-x");
+    expect(ids(q)).toEqual(["a", "x", "b", "c"]);
   });
 });

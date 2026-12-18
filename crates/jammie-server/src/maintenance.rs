@@ -43,6 +43,25 @@ pub fn spawn_scheduler(s: crate::state::AppState) {
                 .unwrap_or(0);
             if seq != library_seq {
                 library_seq = seq;
+                // Artists credited only on songs (not on an identified album) are never queued by
+                // album identification: look them up too (this is what finds and merges
+                // duplicates like "Kanye West" / "Ye").
+                let never: Vec<String> = s
+                    .db
+                    .read(|c| {
+                        let mut st = c.prepare(
+                            "SELECT a.id FROM artists a WHERE a.enriched_at IS NULL AND a.metadata_state = 'pending'
+                               AND EXISTS(SELECT 1 FROM track_artists ta WHERE ta.artist_id = a.id)
+                               AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.dedupe_key = 'enrich.artist:' || a.id AND j.status IN ('queued', 'running'))
+                             ORDER BY a.created_at LIMIT 20",
+                        )?;
+                        Ok(st.query_map([], |r| r.get(0))?.collect::<Result<Vec<String>, _>>()?)
+                    })
+                    .await
+                    .unwrap_or_default();
+                for id in never {
+                    crate::enrich::schedule_artist(&s, &id, false).await;
+                }
                 match s.db.write(|tx| crate::playlists::refresh_all_smart(tx)).await {
                     Ok(n) if n > 0 => tracing::debug!(updated = n, "smart playlists refreshed"),
                     Ok(_) => {}

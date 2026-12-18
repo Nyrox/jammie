@@ -80,6 +80,30 @@ export function addToEnd(q: QueueState, entries: QueueEntry[]): QueueState {
   };
 }
 
+/**
+ * "Add to queue" with endless entries coming up: after what was queued by hand, before the first
+ * upcoming endless entry (endless fills the queue once it runs out, so it goes last).
+ */
+export function addBeforeAuto(q: QueueState, entries: QueueEntry[], isAuto: (uid: string) => boolean): QueueState {
+  if (entries.length === 0) return q;
+  let pos = -1;
+  for (let i = Math.max(q.index + 1, 0); i < q.items.length; i++) {
+    if (isAuto(q.items[i].uid)) {
+      pos = i;
+      break;
+    }
+  }
+  if (pos < 0) return addToEnd(q, entries);
+  const clean = entries.map((e) => ({ ...e, priority: false }));
+  const items = [...q.items.slice(0, pos), ...clean, ...q.items.slice(pos)];
+  let original = q.original;
+  if (original) {
+    const at = original.indexOf(q.items[pos].uid);
+    original = at < 0 ? [...original, ...clean.map((e) => e.uid)] : [...original.slice(0, at), ...clean.map((e) => e.uid), ...original.slice(at)];
+  }
+  return { ...q, items, original };
+}
+
 export function removeAt(q: QueueState, idx: number): QueueState {
   if (idx < 0 || idx >= q.items.length) return q;
   const removed = q.items[idx];

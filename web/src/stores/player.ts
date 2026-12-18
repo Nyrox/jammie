@@ -53,6 +53,8 @@ interface PlayerStore {
   /** Endless mode ran off the end of the queue on this entry before it was topped up:
    *  once more arrives, playback carries on from here. */
   endlessWait: string | null;
+  /** Queue entries endless mode added (by uid). */
+  autoUids: string[];
   error: string | null;
 
   playTracks(tracks: TrackSummary[], start?: number, context?: PlayContext | null, opts?: { shuffle?: boolean }): void;
@@ -61,7 +63,8 @@ interface PlayerStore {
   /** Replace everything around the current entry with `entries`, which play after it; the current song keeps playing where it is. */
   replaceAroundCurrent(entries: QueueEntry[], context?: PlayContext | null): void;
   enqueue(items: Playable[], mode: "next" | "end"): void;
-  enqueueEntries(entries: QueueEntry[], mode: "next" | "end"): void;
+  /** `auto`: endless mode's top-up (appended, and kept after anything queued by hand later). */
+  enqueueEntries(entries: QueueEntry[], mode: "next" | "end" | "auto"): void;
   rememberTracks(tracks: TrackSummary[]): void;
   removeAt(index: number): void;
   removeUids(uids: string[]): void;
@@ -123,6 +126,7 @@ export const usePlayer = create<PlayerStore>()(
       youtubeEmbed: true,
       seek: null,
       restartNonce: 0,
+      autoUids: [],
       endlessWait: null,
       error: null,
 
@@ -183,9 +187,19 @@ export const usePlayer = create<PlayerStore>()(
       },
 
       enqueueEntries(entries, mode) {
-        const wasEmpty = get().queue.items.length === 0;
-        const queue = mode === "next" ? Q.playNext(get().queue, entries) : Q.addToEnd(get().queue, entries);
-        set({ queue, ...(wasEmpty ? { positionMs: 0 } : {}) });
+        const s = get();
+        const wasEmpty = s.queue.items.length === 0;
+        const auto = new Set(s.autoUids);
+        const queue =
+          mode === "next"
+            ? Q.playNext(s.queue, entries)
+            : mode === "auto"
+              ? Q.addToEnd(s.queue, entries)
+              : Q.addBeforeAuto(s.queue, entries, (uid) => auto.has(uid));
+        // Keep only endless entries still in the queue, plus the new ones.
+        const inQueue = new Set(queue.items.map((e) => e.uid));
+        const autoUids = [...s.autoUids.filter((u) => inQueue.has(u)), ...(mode === "auto" ? entries.map((e) => e.uid) : [])];
+        set({ queue, autoUids, ...(wasEmpty ? { positionMs: 0 } : {}) });
       },
 
       rememberTracks(tracks) {
@@ -419,6 +433,7 @@ export const usePlayer = create<PlayerStore>()(
           endlessOnline: s.endlessOnline,
           crossfadeSec: s.crossfadeSec,
           youtubeEmbed: s.youtubeEmbed,
+          autoUids: s.autoUids,
         };
       },
       onRehydrateStorage: () => (state) => {
