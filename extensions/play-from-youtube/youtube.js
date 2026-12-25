@@ -234,9 +234,9 @@
     place("jammie-watch", meta?.querySelector("#top-level-buttons-computed") ?? meta?.querySelector("#actions-inner"), "auto");
     const n = ytList().length;
     label("jammie-watch", n > 1 ? "Play mix in Jammie" : "Play in Jammie");
-    // On a mix, the list's own header gets one too.
+    // On a mix, the list's own header gets one too: in its actions row, left of the ⋮ menu.
     const panel = n > 1 ? [...document.querySelectorAll("ytd-playlist-panel-renderer")].find((p) => p.offsetParent && p.querySelector("ytd-playlist-panel-video-renderer")) : null;
-    const header = panel?.querySelector("#header-contents, .header");
+    const header = panel?.querySelector("#playlist-actions #start-actions") ?? panel?.querySelector("#header-contents");
     if (header) {
       place("jammie-panel", header, "mix", { prepend: false, extraClass: "jammie-small" });
       label("jammie-panel", `Play ${n} in Jammie`);
