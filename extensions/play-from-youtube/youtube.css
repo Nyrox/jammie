@@ -1,0 +1,42 @@
+.jammie-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px 0 10px;
+  margin-right: 8px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--yt-spec-10-percent-layer, rgba(128, 128, 128, 0.18));
+  color: var(--yt-spec-text-primary, #0f0f0f);
+  opacity: 1;
+  font: 500 14px/36px "Roboto", "Arial", sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.jammie-btn:hover {
+  background: var(--yt-spec-20-percent-layer, rgba(128, 128, 128, 0.3));
+}
+.jammie-btn svg {
+  color: #a78bfa;
+  flex-shrink: 0;
+}
+.jammie-btn.jammie-small {
+  height: 30px;
+  line-height: 30px;
+  font-size: 13px;
+  margin: 8px 0 0;
+}
+.jammie-btn.jammie-ytm {
+  height: 32px;
+  line-height: 32px;
+  margin: 0 8px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+/* Last: wins over the variants above. */
+.jammie-btn.jammie-error {
+  color: #f87171;
+}

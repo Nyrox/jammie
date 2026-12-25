@@ -173,6 +173,8 @@ export const api = {
       http.get<T.RemoteAlbum>(`/remote/${provider}/albums/${enc(id)}`),
     artist: (provider: T.RemoteProvider, id: string) =>
       http.get<T.RemoteArtistDetail>(`/remote/${provider}/artists/${enc(id)}`),
+    track: (provider: T.RemoteProvider, id: string) =>
+      http.get<T.RemoteTrack>(`/remote/${provider}/tracks/${enc(id)}`),
     resolveTrack: (b: T.ResolveTrackRequest) => http.post<T.ResolvedTrack[]>("/remote/resolve/track", b),
     resolveAlbum: (b: T.ResolveAlbumRequest) => http.post<T.ResolvedAlbum[]>("/remote/resolve/album", b),
     parseUrl: (b: T.AcquireUrlRequest) => http.post<ParsedUrlPreview>("/remote/parse-url", b),

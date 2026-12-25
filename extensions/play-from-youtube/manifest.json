@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "Jammie: play from YouTube",
+  "version": "1.0.0",
+  "description": "Adds a \"Play in Jammie\" button to YouTube and YouTube Music: plays the song, or the whole mix, in your Jammie tab.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "play-from-youtube@jammie.local",
+      "strict_min_version": "128.0",
+      "data_collection_permissions": { "required": ["none"] }
+    }
+  },
+  "icons": { "48": "icon.svg", "96": "icon.svg" },
+  "permissions": ["storage", "tabs", "scripting", "contextMenus"],
+  "host_permissions": ["https://www.youtube.com/*", "https://music.youtube.com/*"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "background": { "scripts": ["background.js"] },
+  "content_scripts": [
+    {
+      "matches": ["https://www.youtube.com/*", "https://music.youtube.com/*"],
+      "js": ["youtube.js"],
+      "css": ["youtube.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "action": { "default_title": "Play in Jammie", "default_icon": "icon.svg" }
+}

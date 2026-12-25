@@ -1,0 +1,32 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Jammie: play from YouTube</title>
+    <style>
+      body { font: 14px system-ui, sans-serif; background: #0b0b10; color: #eee; max-width: 520px; margin: 48px auto; padding: 0 16px; }
+      h1 { font-size: 20px; }
+      input[type="text"] { width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; border: 1px solid #333; background: #17161f; color: #eee; font: inherit; }
+      button { margin-top: 10px; padding: 8px 16px; border: 0; border-radius: 8px; background: #a78bfa; color: #111; font: inherit; font-weight: 600; cursor: pointer; }
+      label.check { display: flex; gap: 8px; align-items: center; margin-top: 14px; }
+      .muted { color: #999; }
+      .err { color: #f87171; }
+      .ok { color: #86efac; }
+    </style>
+  </head>
+  <body>
+    <h1>Jammie: play from YouTube</h1>
+    <p class="muted">
+      Adds a “Play in Jammie” button to YouTube and YouTube Music. On a mix or playlist it sends the whole list, starting
+      at the song that's playing, and Jammie plays it in place of its queue. It uses the Jammie tab you already have open,
+      or opens one.
+    </p>
+    <label for="server">Jammie address</label>
+    <input id="server" type="text" placeholder="https://jammie.example.com" />
+    <button id="save">Save</button>
+    <p id="status" class="muted"></p>
+    <label class="check"><input id="focus" type="checkbox" /> Switch to the Jammie tab</label>
+    <label class="check"><input id="pause" type="checkbox" /> Pause YouTube once Jammie plays</label>
+    <script src="options.js"></script>
+  </body>
+</html>
