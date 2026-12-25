@@ -1,4 +1,4 @@
-// The Jammie browser extension (repo: extension/) keeps the server's YouTube cookies current. Its
+// The Jammie browser extension (repo: extensions/youtube-sign-in/) keeps the server's YouTube cookies current. Its
 // content script, on this server's pages only, answers these window messages.
 
 import { useEffect, useState } from "react";

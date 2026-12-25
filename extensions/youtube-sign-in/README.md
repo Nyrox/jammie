@@ -10,7 +10,7 @@ spare Google account, not your main one.
 ## Install (Chrome, Edge, Brave)
 
 1. Open `chrome://extensions` and turn on Developer mode.
-2. Load unpacked → pick this `extension` folder.
+2. Load unpacked → pick this `extensions/youtube-sign-in` folder.
 3. In the options page that opens from the extension's icon, enter the server address and press
    Connect, then press Link in the Jammie tab that opens (Settings → Library).
 
