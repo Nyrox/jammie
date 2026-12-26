@@ -63,12 +63,12 @@ fn pct(x: f64) -> String {
 }
 
 /// Strip the channel decoration YouTube adds to auto-generated artist channels.
-fn clean_artist(s: &str) -> String {
+pub fn clean_artist(s: &str) -> String {
     s.trim().trim_end_matches(" - Topic").trim().to_string()
 }
 
 /// Split a credit like "A & B, C feat. D" into individual names for comparison.
-fn credit_names(s: &str) -> Vec<String> {
+pub fn credit_names(s: &str) -> Vec<String> {
     let (main, feats) = text::split_featured(s);
     let mut out = vec![main.clone()];
     for part in main.split([',', '&', '/', '×']).flat_map(|p| p.split(" x ")).flat_map(|p| p.split(" and ")) {

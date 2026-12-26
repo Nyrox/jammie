@@ -20,6 +20,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(artist))
         .routes(routes!(track))
         .routes(routes!(resolve_track))
+        .routes(routes!(match_tracks))
         .routes(routes!(resolve_album))
         .routes(routes!(parse_url))
         .routes(routes!(artist_elsewhere))
@@ -52,26 +53,11 @@ fn parse_providers(s: Option<&str>, all: Vec<RemoteProvider>) -> Vec<RemoteProvi
     }
 }
 
-/// Link remote items to what the library already has (by stored source id, else by names).
+/// Link remote items to what the library already has: by stored source id, ISRC, else by
+/// artist and title compared loosely (a copy from any source counts).
 pub fn annotate_tracks(c: &Connection, tracks: &mut [RemoteTrack]) -> Result<()> {
     for t in tracks.iter_mut() {
-        let p = provider_str(t.provider);
-        // Bandcamp search ids are `t:<album id>:<track id>`; downloads store the track id.
-        let short = match t.provider {
-            RemoteProvider::Bandcamp => t.id.strip_prefix("t:").and_then(|rest| rest.rsplit(':').next()).unwrap_or(&t.id),
-            _ => &t.id,
-        };
-        let by_source: Option<String> = c
-            .query_row(
-                "SELECT track_id FROM sources WHERE provider = ?1 AND external_id IN (?2, ?3) LIMIT 1",
-                params![p, t.id, short],
-                |r| r.get(0),
-            )
-            .optional()?;
-        t.library_track_id = match by_source {
-            Some(id) => Some(id),
-            None => library_track_by_name(c, &t.artist, &t.title)?,
-        };
+        t.library_track_id = crate::songmatch::library_match(c, t)?;
     }
     Ok(())
 }
@@ -224,6 +210,17 @@ async fn track(State(s): State<AppState>, _d: AuthDevice, Path((provider, id)): 
         })
         .await?,
     ))
+}
+
+/// Songs as well as they can be made out (best effort, never an error for a song that can't):
+/// names, album and artwork from a catalogue for bare uploads, the library's copy from any
+/// source, and the same song on a source the settings rank higher. At most 25 at a time.
+#[utoipa::path(post, path = "/remote/match", tag = "remote", request_body = MatchTracksRequest, responses((status = 200, body = Vec<TrackMatch>)))]
+async fn match_tracks(State(s): State<AppState>, _d: AuthDevice, Json(req): Json<MatchTracksRequest>) -> ApiResult<Vec<TrackMatch>> {
+    if req.tracks.len() > 25 {
+        return Err(Error::invalid("at most 25 songs at a time").into());
+    }
+    Ok(Json(crate::songmatch::match_tracks(&s, req.tracks).await))
 }
 
 #[utoipa::path(post, path = "/remote/resolve/track", tag = "remote", request_body = ResolveTrackRequest, responses((status = 200, body = Vec<ResolvedTrack>)))]

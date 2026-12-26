@@ -1,5 +1,5 @@
 use crate::common::*;
-use crate::library::AlbumSummary;
+use crate::library::{AlbumSummary, TrackSummary};
 
 dto_enum! {
     /// External music sources. Spotify is discovery/metadata only — its tracks are always
@@ -142,6 +142,24 @@ dto! {
         pub score: f32,
         /// Human-readable reasons, e.g. "duration within 1s", "title exact".
         pub reasons: Vec<String>,
+    }
+
+    /// Songs to match on a best-effort basis (`POST /remote/match`): at most 25.
+    pub struct MatchTracksRequest {
+        pub tracks: Vec<RemoteTrack>,
+    }
+
+    /// What's known about an online song after matching (one per requested track, same order).
+    pub struct TrackMatch {
+        /// The song as asked for (same provider, id and url), with its names, album and artwork
+        /// filled in where a catalogue knows it better, and `library_track_id` set when the
+        /// library has the song (from any source).
+        pub track: RemoteTrack,
+        /// The library's copy, when it has the song.
+        pub library: Option<TrackSummary>,
+        /// The same song on a source the settings rank above `track`'s, to download from
+        /// instead. Only looked for when the library doesn't have the song.
+        pub preferred: Option<RemoteTrack>,
     }
 
     #[cfg_attr(test, ts(optional_fields))]

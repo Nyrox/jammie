@@ -26,6 +26,7 @@ mod relay;
 mod remote;
 mod search;
 mod settings;
+mod songmatch;
 mod state;
 mod storage;
 mod sync;
