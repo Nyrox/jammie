@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import type { PlayContext, PlaybackState, QueueEntry, RemoteTrack, TrackSummary } from "@/api/types";
+import type { PlayContext, PlaybackState, QueueEntry, RemoteTrack, TrackMatch, TrackSummary } from "@/api/types";
+import { withMatches } from "./matches";
 import { uid } from "@/lib/ids";
 import * as Q from "./queue";
 
@@ -66,6 +67,8 @@ interface PlayerStore {
   /** `auto`: endless mode's top-up (appended, and kept after anything queued by hand later). */
   enqueueEntries(entries: QueueEntry[], mode: "next" | "end" | "auto"): void;
   rememberTracks(tracks: TrackSummary[]): void;
+  /** Matched online songs: their queue entries take the better descriptions (same uids, same thing playing). */
+  applyMatches(matches: TrackMatch[]): void;
   removeAt(index: number): void;
   removeUids(uids: string[]): void;
   move(from: number, to: number): void;
@@ -206,6 +209,12 @@ export const usePlayer = create<PlayerStore>()(
         const map = { ...get().tracks };
         for (const t of tracks) map[t.id] = t;
         set({ tracks: map });
+      },
+
+      applyMatches(matches) {
+        const q = get().queue;
+        const items = withMatches(q.items, matches);
+        if (items !== q.items) set({ queue: { ...q, items } });
       },
 
       removeAt(index) {

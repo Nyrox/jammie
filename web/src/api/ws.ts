@@ -8,6 +8,7 @@ import { syncNow } from "@/offline/sync";
 import { refreshPins } from "@/offline/downloads";
 import { useAuth } from "@/stores/auth";
 import { useJobs } from "@/stores/jobs";
+import { useMatches } from "@/stores/matches";
 import { useNet } from "@/stores/net";
 import { entryFromTrack, usePlayer } from "@/stores/player";
 import * as Q from "@/stores/queue";
@@ -127,6 +128,8 @@ function handle(msg: ServerMessage) {
     case "changed":
       for (const e of msg.entities) pendingEntities.add(e);
       flushInvalidations();
+      // A song downloaded (or added another way) may be one the queue streams.
+      if (msg.entities.length === 0 || msg.entities.includes("track")) useMatches.getState().markStale();
       break;
     case "job": {
       const prev = useJobs.getState().jobs[msg.job.id];

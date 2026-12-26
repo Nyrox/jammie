@@ -284,6 +284,8 @@ export function initAudio(): void {
     if (cur?.track_id && s.tracks[cur.track_id] !== prev.tracks[cur.track_id]) {
       updateMediaSession();
     }
+    // An online song got its proper names and artwork (matching).
+    if (!switched && cur?.remote && cur.remote !== prevCur?.remote) updateMediaSession();
   });
 
   window.addEventListener("pagehide", () => reporter.persist());

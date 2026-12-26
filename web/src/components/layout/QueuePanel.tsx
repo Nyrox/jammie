@@ -11,13 +11,16 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { History, ListMusic, Play, Sparkles, Trash2, X } from "lucide-react";
+import { CircleCheck, Cloud, History, ListMusic, Play, Sparkles, Trash2, X } from "lucide-react";
 import { toastFor } from "@/lib/notify";
 import type { QueueEntry, TrackSummary } from "@/api/types";
 import { formatDuration, formatLongDuration } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { entryInfo, usePlayer } from "@/stores/player";
 import { useRadio } from "@/stores/radio";
+import { remoteKey, useMatches } from "@/stores/matches";
+import { api } from "@/api/endpoints";
+import { providerLabel } from "@/lib/format";
 import { useUi, type MenuItem } from "@/stores/ui";
 import { Cover, Empty } from "@/components/ui/Misc";
 import { IconButton } from "@/components/ui/Button";
@@ -29,6 +32,49 @@ import { RemoteArtistLinks } from "@/components/remote/RemoteItems";
 import { useMenus } from "@/components/menus/menus";
 import { fromInteractive, isCoarsePointer } from "@/components/ui/hooks";
 const toast = toastFor("playback");
+
+const sourceUrls = new Map<string, Promise<string | null>>();
+
+/** Where a library song comes from online (its preferred source's page, else its best one's). */
+function librarySourceUrl(trackId: string): Promise<string | null> {
+  let p = sourceUrls.get(trackId);
+  if (!p) {
+    p = api.tracks
+      .get(trackId)
+      .then((d) => {
+        const linked = d.sources.filter((s) => s.external_url);
+        linked.sort((a, b) => Number(b.preferred) - Number(a.preferred) || b.quality_score - a.quality_score);
+        return linked[0]?.external_url ?? null;
+      })
+      .catch(() => {
+        sourceUrls.delete(trackId);
+        return null;
+      });
+    sourceUrls.set(trackId, p);
+  }
+  return p;
+}
+
+const within = <T,>(p: Promise<T>, ms: number, fallback: T) => Promise.race([p, new Promise<T>((r) => setTimeout(() => r(fallback), ms))]);
+
+/** In the library (from any source) or only online; nothing while an online song is still being matched. */
+function LibraryMark({ owned, provider }: { owned: boolean | null; provider?: string }) {
+  if (owned === null) return null;
+  return owned ? (
+    <span title="In your library" aria-label="In your library" role="img" className="inline-flex shrink-0 text-emerald-400">
+      <CircleCheck className="size-3.5" />
+    </span>
+  ) : (
+    <span
+      title={`Not in your library${provider ? ` (streams from ${providerLabel(provider)})` : ""}`}
+      aria-label="Not in your library"
+      role="img"
+      className="inline-flex shrink-0 text-faint"
+    >
+      <Cloud className="size-3.5" />
+    </span>
+  );
+}
 
 function QueueRow({
   entry,
@@ -50,18 +96,26 @@ function QueueRow({
   const key = entry.track_id ?? (entry.remote ? `${entry.remote.provider}:${entry.remote.id}` : "");
   const reason = useRadio((s) => s.reasons[key]);
   const [why, setWhy] = useState(false);
+  const match = useMatches((s) => (entry.remote ? s.matches[remoteKey(entry.remote)] : undefined));
   const menus = useMenus();
   if (!info) return null;
   const track = entry.track_id ? tracks[entry.track_id] : undefined;
+  // An online song the library has (from any source) links to the library's copy.
+  const lib = track ?? match?.library ?? undefined;
+  const owned = entry.track_id ? true : entry.remote?.library_track_id || match?.library ? true : match ? false : null;
   const jump = () => usePlayer.getState().jump(index);
-  const onMenu = (e: React.MouseEvent) => {
+  const onMenu = async (e: React.MouseEvent) => {
+    e.preventDefault();
     const own: MenuItem[] = [
       ...(current ? [] : [{ label: "Play from here", icon: <Play className="size-4" />, onSelect: jump }]),
       ...(onRemove ? [{ label: "Remove from queue", icon: <X className="size-4" />, onSelect: onRemove }] : []),
       { separator: true },
     ];
-    if (track) menus.open(e, [...own, ...menus.trackItems([track], [], { playback: false })], track.title);
-    else if (entry.remote) menus.open(e, [...own, ...menus.remoteItems([entry.remote], undefined, { playback: false })], entry.remote.title);
+    if (track) {
+      // The source's address is on the song's details: wait briefly for it, else go without.
+      const sourceUrl = await within(librarySourceUrl(track.id), 600, null);
+      menus.open(e, [...own, ...menus.trackItems([track], [], { playback: false, sourceUrl })], track.title);
+    } else if (entry.remote) menus.open(e, [...own, ...menus.remoteItems([entry.remote], undefined, { playback: false })], entry.remote.title);
   };
   return (
     <li
@@ -92,17 +146,18 @@ function QueueRow({
           )}
         </div>
         <span className="min-w-0 flex-1">
-          <span className="flex">
-            {track ? (
-              <SongTitleLink button id={track.id} title={info.title} className={cn("text-sm", current && "text-accent")} />
+          <span className="flex items-center gap-1.5">
+            {lib ? (
+              <SongTitleLink button id={lib.id} title={info.title} className={cn("text-sm", current && "text-accent")} />
             ) : (
               <span dir="auto" className={cn("truncate text-sm", current && "text-accent")}>
                 {info.title}
               </span>
             )}
+            <LibraryMark owned={owned} provider={entry.remote?.provider} />
           </span>
           <span className="block truncate text-xs text-muted">
-            {entry.remote && !track ? <RemoteArtistLinks t={entry.remote} /> : <ArtistLinks artists={track?.artists} fallback={info.artist} />}
+            {entry.remote && !lib ? <RemoteArtistLinks t={entry.remote} /> : <ArtistLinks artists={lib?.artists} fallback={info.artist} />}
             {entry.remote && <ProviderBadge provider={entry.remote.provider} className="ml-1.5 align-middle" />}
           </span>
         </span>

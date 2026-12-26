@@ -26,6 +26,8 @@ import {
   Pin,
   PinOff,
   Library,
+  Link2,
+  Sparkles,
 } from "lucide-react";
 import { api } from "@/api/endpoints";
 import { errorMessage } from "@/api/client";
@@ -41,7 +43,8 @@ import { openMenuAt } from "@/components/ui/ContextMenu";
 import { acquire } from "@/components/remote/acquire";
 import { openAlbumByName, openArtistByName, playNamedArtist } from "@/components/remote/RemoteItems";
 import { notInterestedArtistItems } from "@/lib/notInterested";
-import { plural } from "@/lib/format";
+import { plural, providerLabel } from "@/lib/format";
+import { matchFor } from "@/stores/matches";
 import { openBulkTags } from "./BulkTagDialog";
 const toast = toastFor("library");
 
@@ -56,16 +59,19 @@ export interface NamedArtist {
 
 const sep: MenuItem = { separator: true };
 
+function copyText(text: string) {
+  void navigator.clipboard.writeText(text).then(
+    () => toast.success("Copied", { description: text }),
+    () => toast.error("Couldn't copy"),
+  );
+}
+
 function copyItem(name: string): MenuItem {
-  return {
-    label: "Copy name",
-    icon: <Copy className="size-4" />,
-    onSelect: () =>
-      void navigator.clipboard.writeText(name).then(
-        () => toast.success("Copied", { description: name }),
-        () => toast.error("Couldn't copy"),
-      ),
-  };
+  return { label: "Copy name", icon: <Copy className="size-4" />, onSelect: () => copyText(name) };
+}
+
+function copyUrlItem(url: string): MenuItem {
+  return { label: "Copy source URL", icon: <Link2 className="size-4" />, onSelect: () => copyText(url) };
 }
 const icon = "size-4";
 
@@ -84,6 +90,8 @@ function confirmDelete(title: string, what: string): Promise<boolean> {
 export interface MenuOptions {
   /** Include Play / Play next / Add to queue (off where the item already is in the queue). */
   playback?: boolean;
+  /** Where a library song comes from online (offers "Copy source URL"). */
+  sourceUrl?: string | null;
 }
 
 export function useMenus() {
@@ -92,7 +100,7 @@ export function useMenus() {
   // Subscribe so pinned state is fresh when menus are built.
   useDownloads((s) => s.pins);
 
-  const trackItems = (tracks: TrackSummary[], extra: MenuItem[] = [], { playback = true }: MenuOptions = {}): MenuItem[] => {
+  const trackItems = (tracks: TrackSummary[], extra: MenuItem[] = [], { playback = true, sourceUrl }: MenuOptions = {}): MenuItem[] => {
     const single = tracks.length === 1 ? tracks[0] : null;
     const items: MenuItem[] = [
       ...(playback
@@ -134,6 +142,7 @@ export function useMenus() {
           })),
         { label: "Song details", icon: <Info className={icon} />, onSelect: () => navigate(`/tracks/${single.id}`) },
         copyItem(single.title),
+        ...(sourceUrl ? [copyUrlItem(sourceUrl)] : []),
         sep,
         single.loved
           ? { label: "Unlove", icon: <HeartOff className={icon} />, onSelect: () => void setLoved("track", single.id, false) }
@@ -307,8 +316,14 @@ export function useMenus() {
 
   const remoteItems = (tracks: RemoteTrack[], download?: () => void, { playback = true }: MenuOptions = {}, extra: MenuItem[] = []): MenuItem[] => {
     const single = tracks.length === 1 ? tracks[0] : null;
+    // What matching found out (queue songs are matched as they're queued): the library's copy
+    // from any source, or a source ranked higher in the settings to download from.
+    const match = matchFor(single);
+    const lib = match?.library ?? null;
+    const libId = single?.library_track_id ?? lib?.id ?? null;
+    const preferred = !libId && match?.preferred ? match.preferred : null;
     // Every online song not in the library can be downloaded, wherever its menu opens.
-    const onDownload = download ?? (single && !single.library_track_id ? () => void acquire(single.provider, "track", single.id, single.title) : undefined);
+    const onDownload = single && libId ? undefined : (download ?? (single ? () => void acquire(single.provider, "track", single.id, single.title) : undefined));
     return [
       ...(playback
         ? [
@@ -332,31 +347,46 @@ export function useMenus() {
       ...extra,
       sep,
       ...(onDownload
-        ? [{ label: "Download to library", icon: <Download className={icon} />, onSelect: onDownload }]
+        ? [{ label: "Download to library", icon: <Download className={icon} />, hint: single ? providerLabel(single.provider) : undefined, onSelect: onDownload }]
         : []),
-      ...(single?.library_track_id
-        ? [{ label: "Show in library", icon: <Library className={icon} />, onSelect: () => navigate(`/tracks/${single.library_track_id}`) }]
-        : []),
-      ...(single && (single.album_id || single.album)
+      ...(preferred
         ? [
             {
-              label: "Go to album",
-              icon: <Album className={icon} />,
-              onSelect: () =>
-                single.album
-                  ? void openAlbumByName(single.artist, single.album, navigate)
-                  : navigate(`/remote/${single.provider}/albums/${encodeURIComponent(single.album_id!)}`),
+              label: "Download from preferred source",
+              icon: <Sparkles className={icon} />,
+              hint: providerLabel(preferred.provider),
+              onSelect: () => void acquire(preferred.provider, "track", preferred.id, preferred.title),
             },
           ]
         : []),
-      ...(single
-        ? (single.artists.length ? single.artists : [single.artist]).slice(0, 3).map((name) => ({
-            label: `Go to ${name}`,
-            icon: <User className={icon} />,
-            onSelect: () => void openArtistByName(single.provider, name, navigate),
-          }))
-        : []),
-      ...(single ? [copyItem(single.title)] : []),
+      ...(single && lib
+        ? [{ label: "Go to album", icon: <Album className={icon} />, onSelect: () => navigate(`/albums/${lib.album_id}`) }]
+        : single && (single.album_id || single.album)
+          ? [
+              {
+                label: "Go to album",
+                icon: <Album className={icon} />,
+                onSelect: () =>
+                  single.album
+                    ? void openAlbumByName(single.artist, single.album, navigate)
+                    : navigate(`/remote/${single.provider}/albums/${encodeURIComponent(single.album_id!)}`),
+              },
+            ]
+          : []),
+      ...(single && lib && lib.artists.some((a) => a.id)
+        ? lib.artists
+            .filter((a) => a.id)
+            .slice(0, 3)
+            .map((a) => ({ label: `Go to ${a.name}`, icon: <User className={icon} />, onSelect: () => navigate(`/artists/${a.id}`) }))
+        : single
+          ? (single.artists.length ? single.artists : [single.artist]).slice(0, 3).map((name) => ({
+              label: `Go to ${name}`,
+              icon: <User className={icon} />,
+              onSelect: () => void openArtistByName(single.provider, name, navigate),
+            }))
+          : []),
+      ...(libId ? [{ label: "Song details", icon: <Info className={icon} />, onSelect: () => navigate(`/tracks/${libId}`) }] : []),
+      ...(single ? [copyItem(single.title), copyUrlItem(single.url)] : []),
       ...(single
         ? [
             { label: "Open source page", icon: <ExternalLink className={icon} />, onSelect: () => window.open(single.url, "_blank", "noopener") },

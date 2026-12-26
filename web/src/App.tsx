@@ -9,6 +9,7 @@ import { loadDownloadState, refreshPins } from "@/offline/downloads";
 import { AppShell } from "@/components/layout/AppShell";
 import { useShortcuts } from "@/components/layout/useShortcuts";
 import { useYoutubeHandoff } from "@/lib/youtubeHandoff";
+import { useQueueMatching } from "@/lib/songMatch";
 import { Button, Spinner } from "@/components/ui/Button";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { LoginPage, SetupPage } from "@/pages/Auth";
@@ -86,6 +87,7 @@ function AppForStatus({ status }: { status: ReturnType<typeof useAuth.getState>[
 function AuthedApp() {
   useShortcuts();
   useYoutubeHandoff();
+  useQueueMatching();
   return (
     <Routes>
       <Route element={<AppShell />}>

@@ -176,6 +176,8 @@ export const api = {
     track: (provider: T.RemoteProvider, id: string) =>
       http.get<T.RemoteTrack>(`/remote/${provider}/tracks/${enc(id)}`),
     resolveTrack: (b: T.ResolveTrackRequest) => http.post<T.ResolvedTrack[]>("/remote/resolve/track", b),
+    /** Best-effort: catalogue names for uploads, the library's copy, a higher-ranked source (≤ 25). */
+    match: (b: T.MatchTracksRequest) => http.post<T.TrackMatch[]>("/remote/match", b),
     resolveAlbum: (b: T.ResolveAlbumRequest) => http.post<T.ResolvedAlbum[]>("/remote/resolve/album", b),
     parseUrl: (b: T.AcquireUrlRequest) => http.post<ParsedUrlPreview>("/remote/parse-url", b),
   },
