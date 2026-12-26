@@ -543,7 +543,7 @@ export function useMenus() {
     album: (e: React.MouseEvent, a: AlbumSummary) => openMenuAt(e, albumItems(a), a.title),
     artist: (e: React.MouseEvent, a: ArtistSummary) => openMenuAt(e, artistItems(a), a.name),
     remote: (e: React.MouseEvent, tracks: RemoteTrack[], onDownload?: () => void, opts?: MenuOptions, extra?: MenuItem[]) =>
-      openMenuAt(e, remoteItems(tracks, onDownload, opts, extra), tracks.length === 1 ? tracks[0].title : `${tracks.length} songs`),
+      openMenuAt(e, remoteItems(tracks, onDownload, opts, extra), tracks.length === 1 ? (matchFor(tracks[0])?.library?.title ?? tracks[0].title) : `${tracks.length} songs`),
     playlist: (e: React.MouseEvent, p: PlaylistSummary) => openMenuAt(e, playlistItems(p), p.name),
     remoteAlbum: (e: React.MouseEvent, a: RemoteAlbum) => openMenuAt(e, remoteAlbumItems(a), a.title),
     /** An artist that may not be in the library (online, or known only by name). */

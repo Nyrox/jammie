@@ -26,6 +26,8 @@ const META_TTL: Duration = Duration::from_secs(14 * 24 * 3600);
 const PREFERRED_TTL: Duration = Duration::from_secs(24 * 3600);
 /// Songs matched at once (each may search a provider or two).
 const AT_ONCE: usize = 4;
+/// The longest a provider lookup may take (unreachable providers retry for a while).
+const LOOKUP_TIMEOUT: Duration = Duration::from_secs(12);
 /// Durations further apart than this aren't the same recording.
 const MAX_DURATION_GAP_MS: i64 = 15_000;
 
@@ -236,16 +238,24 @@ async fn lookup_catalogue(sources: &Sources, t: &RemoteTrack) -> Result<Option<R
 
 /// `t` described as well as a catalogue can: songs that already have an album are catalogue
 /// entries; uploads are looked up (and kept a while).
-async fn describe(s: &AppState, sources: &Sources, t: &RemoteTrack) -> RemoteTrack {
+/// At least the uploader's decorations go: "- Topic", "VEVO".
+fn tidy(t: &RemoteTrack) -> RemoteTrack {
     let mut out = t.clone();
-    // At least the uploader's decorations go: "- Topic", "VEVO".
     out.artist = clean_uploader(&t.artist);
     out.artists = t.artists.iter().map(|a| clean_uploader(a)).collect();
+    out
+}
+
+async fn describe(s: &AppState, sources: &Sources, t: &RemoteTrack) -> RemoteTrack {
+    let out = tidy(t);
     if t.album.is_some() {
         return out;
     }
     let key = format!("match:meta:v1:{}:{}", provider_str(t.provider), t.id);
-    match s.provider_cache.get_or_fetch(&key, Some(META_TTL), || lookup_catalogue(sources, t)).await {
+    let lookup = || async {
+        tokio::time::timeout(LOOKUP_TIMEOUT, lookup_catalogue(sources, t)).await.map_err(|_| Error::upstream("songs", "lookup timed out"))?
+    };
+    match s.provider_cache.get_or_fetch(&key, Some(META_TTL), lookup).await {
         Ok(Some(c)) => merge(&out, &c),
         Ok(None) => out,
         Err(e) => {
@@ -271,7 +281,7 @@ async fn preferred_source(s: &AppState, sources: &Sources, t: &RemoteTrack) -> O
     let found = s
         .provider_cache
         .get_or_fetch(&key, Some(PREFERRED_TTL), || async {
-            match resolve_track(sources, &q, &higher, 3).await {
+            match tokio::time::timeout(LOOKUP_TIMEOUT, resolve_track(sources, &q, &higher, 3)).await.map_err(|_| Error::upstream("songs", "lookup timed out"))? {
                 Ok(v) => Ok(v.into_iter().find(|r| r.score >= CONFIDENT && r.track.streamable && higher.contains(&r.track.provider)).map(|r| r.track)),
                 Err(Error::NotConfigured(_)) => Ok(None),
                 Err(e) => Err(e),
@@ -287,8 +297,8 @@ async fn preferred_source(s: &AppState, sources: &Sources, t: &RemoteTrack) -> O
     }
 }
 
-async fn match_one(s: &AppState, sources: &Sources, t: RemoteTrack) -> TrackMatch {
-    let described = describe(s, sources, &t).await;
+async fn match_one(s: &AppState, sources: &Sources, t: RemoteTrack, local: bool) -> TrackMatch {
+    let described = if local { tidy(&t) } else { describe(s, sources, &t).await };
     let lookup = |tracks: Vec<RemoteTrack>| {
         s.db.read(move |c| {
             for t in &tracks {
@@ -304,7 +314,7 @@ async fn match_one(s: &AppState, sources: &Sources, t: RemoteTrack) -> TrackMatc
         None
     });
     let mut preferred = None;
-    if library.is_none() {
+    if library.is_none() && !local {
         preferred = preferred_source(s, sources, &described).await;
         // The library may have it from that source, under names that didn't match.
         if let Some(p) = &preferred {
@@ -320,9 +330,11 @@ async fn match_one(s: &AppState, sources: &Sources, t: RemoteTrack) -> TrackMatc
 }
 
 /// Match `tracks` (in order); never fails as a whole: what can't be found stays as it was.
-pub async fn match_tracks(s: &AppState, tracks: Vec<RemoteTrack>) -> Vec<TrackMatch> {
+/// `local`: only against the library, asking no provider.
+pub async fn match_tracks(s: &AppState, tracks: Vec<RemoteTrack>, local: bool) -> Vec<TrackMatch> {
     let sources = s.integrations.get(&s.settings).sources.clone();
-    stream::iter(tracks).map(|t| match_one(s, &sources, t)).buffered(AT_ONCE).collect().await
+    let at_once = if local { 16 } else { AT_ONCE };
+    stream::iter(tracks).map(|t| match_one(s, &sources, t, local)).buffered(at_once).collect().await
 }
 
 #[cfg(test)]

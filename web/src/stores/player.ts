@@ -214,7 +214,10 @@ export const usePlayer = create<PlayerStore>()(
       applyMatches(matches) {
         const q = get().queue;
         const items = withMatches(q.items, matches);
-        if (items !== q.items) set({ queue: { ...q, items } });
+        // Songs the library has show as it has them (names, cover).
+        const owned = matches.flatMap((m) => (m.library && get().tracks[m.library.id] !== m.library ? [m.library] : []));
+        const tracks = owned.length ? { ...get().tracks, ...Object.fromEntries(owned.map((t) => [t.id, t])) } : get().tracks;
+        if (items !== q.items || tracks !== get().tracks) set({ queue: items !== q.items ? { ...q, items } : q, tracks });
       },
 
       removeAt(index) {
@@ -428,7 +431,7 @@ export const usePlayer = create<PlayerStore>()(
         return s as PlayerStore;
       },
       partialize: (s) => {
-        const ids = new Set(s.queue.items.map((e) => e.track_id).filter(Boolean) as string[]);
+        const ids = new Set(s.queue.items.map((e) => e.track_id ?? e.remote?.library_track_id).filter(Boolean) as string[]);
         const tracks: Record<string, TrackSummary> = {};
         for (const id of ids) if (s.tracks[id]) tracks[id] = s.tracks[id];
         return {
@@ -502,6 +505,22 @@ export function entryInfo(e: QueueEntry | null, tracks: Record<string, TrackSumm
   }
   if (e.remote) {
     const r = e.remote;
+    // An online song the library has (matched): shown as the library has it.
+    const lib = r.library_track_id ? tracks[r.library_track_id] : undefined;
+    if (lib) {
+      return {
+        title: lib.title,
+        artist: lib.artist_credit,
+        album: lib.album_title,
+        cover: lib.cover,
+        coverUrl: r.artwork_url,
+        color: lib.cover_color,
+        durationMs: r.duration_ms ?? lib.duration_ms,
+        trackId: lib.id,
+        albumId: lib.album_id,
+        artistIds: lib.artists.map((a) => a.id),
+      };
+    }
     return {
       title: r.title,
       artist: r.artist,

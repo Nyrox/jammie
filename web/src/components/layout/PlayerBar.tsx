@@ -155,6 +155,8 @@ export function PlayerBar() {
   const tracks = usePlayer((s) => s.tracks);
   const info = entryInfo(entry, tracks);
   const track = entry?.track_id ? tracks[entry.track_id] : undefined;
+  // An online song the library has (matched) links to the library's copy.
+  const lib = track ?? (entry?.remote?.library_track_id ? tracks[entry.remote.library_track_id] : undefined);
   const ui = useUi();
   const myId = useAuth((s) => s.me?.device.id);
   const otherPlaying = useSessions((s) =>
@@ -192,8 +194,8 @@ export function PlayerBar() {
               </button>
               <div className="min-w-0">
                 {/* The title opens the song, as everywhere else. */}
-                {track ? (
-                  <Link to={`/tracks/${track.id}`} dir="auto" className="block truncate text-sm font-semibold hover:underline">
+                {lib ? (
+                  <Link to={`/tracks/${lib.id}`} dir="auto" className="block truncate text-sm font-semibold hover:underline">
                     {info.title}
                   </Link>
                 ) : (
@@ -202,7 +204,7 @@ export function PlayerBar() {
                   </span>
                 )}
                 <div className="truncate text-xs text-muted">
-                  {entry?.remote && !track ? <RemoteArtistLinks t={entry.remote} /> : <ArtistLinks artists={track?.artists} fallback={info.artist} />}
+                  {entry?.remote && !lib ? <RemoteArtistLinks t={entry.remote} /> : <ArtistLinks artists={lib?.artists} fallback={info.artist} />}
                   {entry?.remote && <ProviderBadge provider={entry.remote.provider} className="ml-1.5 align-middle" />}
                 </div>
               </div>

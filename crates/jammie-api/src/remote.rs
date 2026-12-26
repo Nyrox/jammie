@@ -145,8 +145,11 @@ dto! {
     }
 
     /// Songs to match on a best-effort basis (`POST /remote/match`): at most 25.
+    #[cfg_attr(test, ts(optional_fields))]
     pub struct MatchTracksRequest {
         pub tracks: Vec<RemoteTrack>,
+        /// Only what the library knows, without asking any provider (answers at once).
+        pub local: Option<bool>,
     }
 
     /// What's known about an online song after matching (one per requested track, same order).

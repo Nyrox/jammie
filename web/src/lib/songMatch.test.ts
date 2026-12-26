@@ -61,10 +61,32 @@ describe("withMatches", () => {
 
 describe("match store", () => {
   it("marks only songs the library didn't have for another look", () => {
-    useMatches.getState().put([match(remote("own"), { id: "t1" }), match(remote("not"))]);
+    useMatches.getState().put([match(remote("own"), { id: "t1" }), match(remote("not"))], true);
     useMatches.getState().markStale();
     expect(Object.keys(useMatches.getState().stale)).toEqual([remoteKey(remote("not"))]);
-    useMatches.getState().put([match(remote("not"))]);
+    useMatches.getState().put([match(remote("not"))], true);
     expect(useMatches.getState().stale).toEqual({});
+  });
+
+  it("doesn't let a quick answer replace a full one", () => {
+    const full = { ...match(remote("q", { title: "Proper" })), preferred: remote("q2") };
+    useMatches.getState().put([full], true);
+    useMatches.getState().put([match(remote("q"))], false);
+    expect(useMatches.getState().matches[remoteKey(remote("q"))]).toBe(full);
+    // A quick answer for a new song counts as matched, not complete.
+    useMatches.getState().put([match(remote("new"))], false);
+    expect(useMatches.getState().matches[remoteKey(remote("new"))]).toBeTruthy();
+    expect(useMatches.getState().complete[remoteKey(remote("new"))]).toBeUndefined();
+  });
+});
+
+describe("entryInfo", () => {
+  it("shows an online song the library has as the library has it", async () => {
+    const { entryInfo } = await import("@/stores/player");
+    const lib = { id: "t1", title: "Song", artist_credit: "Band", album_title: "Record", cover: "abc", cover_color: null, duration_ms: 199_000, album_id: "al1", artists: [{ id: "ar1", name: "Band" }] } as unknown as TrackSummary;
+    const r = remote("a", { title: "Band - Song (Official Video)", library_track_id: "t1" });
+    expect(entryInfo(entry(r), { t1: lib })).toMatchObject({ title: "Song", artist: "Band", album: "Record", cover: "abc", trackId: "t1", albumId: "al1" });
+    // Not loaded yet: the song's own description.
+    expect(entryInfo(entry(r), {})).toMatchObject({ title: "Band - Song (Official Video)", trackId: "t1" });
   });
 });

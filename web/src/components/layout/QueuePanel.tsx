@@ -115,7 +115,7 @@ function QueueRow({
       // The source's address is on the song's details: wait briefly for it, else go without.
       const sourceUrl = await within(librarySourceUrl(track.id), 600, null);
       menus.open(e, [...own, ...menus.trackItems([track], [], { playback: false, sourceUrl })], track.title);
-    } else if (entry.remote) menus.open(e, [...own, ...menus.remoteItems([entry.remote], undefined, { playback: false })], entry.remote.title);
+    } else if (entry.remote) menus.open(e, [...own, ...menus.remoteItems([entry.remote], undefined, { playback: false })], info.title);
   };
   return (
     <li

@@ -4,4 +4,8 @@ import type { RemoteTrack } from "./RemoteTrack";
 /**
  * Songs to match on a best-effort basis (`POST /remote/match`): at most 25.
  */
-export type MatchTracksRequest = { tracks: Array<RemoteTrack>, };
+export type MatchTracksRequest = { tracks: Array<RemoteTrack>, 
+/**
+ * Only what the library knows, without asking any provider (answers at once).
+ */
+local?: boolean, };

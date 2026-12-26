@@ -35,6 +35,8 @@ export function NowPlaying() {
   const tracks = usePlayer((s) => s.tracks);
   const info = entryInfo(entry, tracks);
   const track = entry?.track_id ? tracks[entry.track_id] : undefined;
+  // An online song the library has (matched) links to the library's copy.
+  const lib = track ?? (entry?.remote?.library_track_id ? tracks[entry.remote.library_track_id] : undefined);
   const offline = useOffline();
   const tab = useUi((s) => s.nowPlayingTab);
   const setTab = useUi.getState().setNowPlayingTab;
@@ -114,15 +116,15 @@ export function NowPlaying() {
                   {info?.title ?? "Nothing playing"}
                 </h2>
                 <div className="truncate text-white/70">
-                  {entry?.remote && !track ? (
+                  {entry?.remote && !lib ? (
                     <RemoteArtistLinks t={entry.remote} />
                   ) : (
-                    <ArtistLinks artists={track?.artists} fallback={info?.artist} linkClassName="hover:text-white hover:underline" onNavigate={close} />
+                    <ArtistLinks artists={lib?.artists} fallback={info?.artist} linkClassName="hover:text-white hover:underline" onNavigate={close} />
                   )}
                 </div>
                 {info?.album && (
                   <div className="truncate text-sm text-white/50">
-                    {entry?.remote ? (
+                    {entry?.remote && !lib ? (
                       <RemoteAlbumLink t={entry.remote} onNavigate={close} />
                     ) : info.albumId ? (
                       <Link to={`/albums/${info.albumId}`} onClick={close} dir="auto" className="hover:underline">

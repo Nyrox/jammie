@@ -215,12 +215,13 @@ async fn track(State(s): State<AppState>, _d: AuthDevice, Path((provider, id)): 
 /// Songs as well as they can be made out (best effort, never an error for a song that can't):
 /// names, album and artwork from a catalogue for bare uploads, the library's copy from any
 /// source, and the same song on a source the settings rank higher. At most 25 at a time.
+/// `local` answers at once with only what the library knows.
 #[utoipa::path(post, path = "/remote/match", tag = "remote", request_body = MatchTracksRequest, responses((status = 200, body = Vec<TrackMatch>)))]
 async fn match_tracks(State(s): State<AppState>, _d: AuthDevice, Json(req): Json<MatchTracksRequest>) -> ApiResult<Vec<TrackMatch>> {
     if req.tracks.len() > 25 {
         return Err(Error::invalid("at most 25 songs at a time").into());
     }
-    Ok(Json(crate::songmatch::match_tracks(&s, req.tracks).await))
+    Ok(Json(crate::songmatch::match_tracks(&s, req.tracks, req.local.unwrap_or(false)).await))
 }
 
 #[utoipa::path(post, path = "/remote/resolve/track", tag = "remote", request_body = ResolveTrackRequest, responses((status = 200, body = Vec<ResolvedTrack>)))]

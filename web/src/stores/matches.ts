@@ -8,26 +8,36 @@ export const remoteKey = (t: Pick<RemoteTrack, "provider" | "id">) => `${t.provi
 
 interface MatchStore {
   matches: Record<string, TrackMatch>;
+  /** Keys matched fully (not only against the library). */
+  complete: Record<string, true>;
   /** Keys to look at again (the library changed since they were matched); old answers stay meanwhile. */
   stale: Record<string, true>;
-  put(matches: TrackMatch[]): void;
+  /** `complete`: a full match (else only the library's quick answer). */
+  put(matches: TrackMatch[], complete: boolean): void;
   /** Songs changed in the library: those that weren't in it may be now (downloaded). */
   markStale(): void;
 }
 
 export const useMatches = create<MatchStore>()((set, get) => ({
   matches: {},
+  complete: {},
   stale: {},
-  put(list) {
+  put(list, full) {
     if (list.length === 0) return;
     const matches = { ...get().matches };
     const stale = { ...get().stale };
+    const complete = { ...get().complete };
     for (const m of list) {
       const k = remoteKey(m.track);
+      // A quick answer never replaces a full one.
+      if (!full && complete[k]) continue;
       matches[k] = m;
-      delete stale[k];
+      if (full) {
+        complete[k] = true;
+        delete stale[k];
+      }
     }
-    set({ matches, stale });
+    set({ matches, stale, complete });
   },
   markStale() {
     const keys = Object.entries(get().matches)

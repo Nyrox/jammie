@@ -281,11 +281,11 @@ export function initAudio(): void {
     if (s.normalize !== prev.normalize) engine.setNormalize(s.normalize);
     if (s.crossfadeSec !== prev.crossfadeSec) engine.setCrossfade(s.crossfadeSec);
     if (!switched && (s.queue.items !== prev.queue.items || s.queue.repeat !== prev.queue.repeat)) void preloadNext();
-    if (cur?.track_id && s.tracks[cur.track_id] !== prev.tracks[cur.track_id]) {
+    // Library metadata arrived, or an online song got its proper names and artwork (matching).
+    const libId = cur?.track_id ?? cur?.remote?.library_track_id;
+    if ((libId && s.tracks[libId] !== prev.tracks[libId]) || (!switched && cur?.remote && cur.remote !== prevCur?.remote)) {
       updateMediaSession();
     }
-    // An online song got its proper names and artwork (matching).
-    if (!switched && cur?.remote && cur.remote !== prevCur?.remote) updateMediaSession();
   });
 
   window.addEventListener("pagehide", () => reporter.persist());

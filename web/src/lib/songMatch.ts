@@ -12,8 +12,10 @@ import { isOffline } from "@/stores/net";
 import { usePlayer } from "@/stores/player";
 import { debounce } from "@/lib/utils";
 
-/** Songs per request (the server takes up to 25; smaller batches show results sooner). */
+/** Songs per full request (the server takes up to 25; smaller batches show results sooner). */
 const BATCH = 8;
+/** Songs per quick (library only) request. */
+const QUICK_BATCH = 25;
 /** A song whose matching failed (server unreachable…) is tried again after this long. */
 const RETRY_MS = 60_000;
 
@@ -49,13 +51,20 @@ async function pump(): Promise<void> {
     for (;;) {
       if (isOffline()) return;
       const { queue } = usePlayer.getState();
-      const { matches, stale } = useMatches.getState();
+      const { matches, complete, stale } = useMatches.getState();
       const now = Date.now();
-      const batch = toMatch(queue.items, queue.index, (k) => (!!matches[k] && !stale[k]) || now - (failedAt.get(k) ?? 0) < RETRY_MS);
+      const failed = (k: string) => now - (failedAt.get(k) ?? 0) < RETRY_MS;
+      // First what the library knows about new songs (at once), then the full lookups (slower).
+      let local = true;
+      let batch = toMatch(queue.items, queue.index, (k) => !!matches[k] || failed(k), QUICK_BATCH);
+      if (batch.length === 0) {
+        local = false;
+        batch = toMatch(queue.items, queue.index, (k) => (!!complete[k] && !stale[k]) || failed(k), BATCH);
+      }
       if (batch.length === 0) return;
       try {
-        const res = await api.remote.match({ tracks: batch });
-        useMatches.getState().put(res);
+        const res = await api.remote.match({ tracks: batch, ...(local ? { local } : {}) });
+        useMatches.getState().put(res, !local);
         usePlayer.getState().applyMatches(res);
       } catch {
         for (const t of batch) failedAt.set(remoteKey(t), Date.now());
