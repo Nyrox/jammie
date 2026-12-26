@@ -19,7 +19,6 @@ import {
   Tags,
   Trash2,
   User,
-  Info,
   Search,
   ExternalLink,
   ListMusic,
@@ -27,6 +26,7 @@ import {
   PinOff,
   Library,
   Link2,
+  Music,
   Sparkles,
 } from "lucide-react";
 import { api } from "@/api/endpoints";
@@ -43,9 +43,10 @@ import { openMenuAt } from "@/components/ui/ContextMenu";
 import { acquire } from "@/components/remote/acquire";
 import { openAlbumByName, openArtistByName, playNamedArtist } from "@/components/remote/RemoteItems";
 import { notInterestedArtistItems } from "@/lib/notInterested";
-import { plural, providerLabel } from "@/lib/format";
+import { plural } from "@/lib/format";
 import { matchFor } from "@/stores/matches";
 import { openBulkTags } from "./BulkTagDialog";
+import { ProviderBadge } from "@/components/library/Badges";
 const toast = toastFor("library");
 
 /** An artist known by name, and where it is if known: in the library, or on a provider. */
@@ -74,6 +75,12 @@ function copyUrlItem(url: string): MenuItem {
   return { label: "Copy source URL", icon: <Link2 className="size-4" />, onSelect: () => copyText(url) };
 }
 const icon = "size-4";
+
+/** "Go to artist", one per credited artist (named when there are several). */
+function goToArtists(artists: { name: string; go: () => void }[]): MenuItem[] {
+  const list = artists.slice(0, 3);
+  return list.map((a) => ({ label: "Go to artist", icon: <User className={icon} />, hint: list.length > 1 ? a.name : undefined, onSelect: a.go }));
+}
 
 /** What deleting from the library does (one wording wherever deleting starts). */
 export const deleteMessage = (what: string) => `${what} will be removed from the library. Stored files that no other song uses are deleted too.`;
@@ -131,16 +138,9 @@ export function useMenus() {
     ];
     if (single) {
       items.push(
+        { label: "Go to song", icon: <Music className={icon} />, onSelect: () => navigate(`/tracks/${single.id}`) },
         { label: "Go to album", icon: <Album className={icon} />, onSelect: () => navigate(`/albums/${single.album_id}`) },
-        ...single.artists
-          .filter((a) => a.id)
-          .slice(0, 3)
-          .map((a) => ({
-            label: `Go to ${a.name}`,
-            icon: <User className={icon} />,
-            onSelect: () => navigate(`/artists/${a.id}`),
-          })),
-        { label: "Song details", icon: <Info className={icon} />, onSelect: () => navigate(`/tracks/${single.id}`) },
+        ...goToArtists(single.artists.filter((a) => a.id).map((a) => ({ name: a.name, go: () => navigate(`/artists/${a.id}`) }))),
         copyItem(single.title),
         ...(sourceUrl ? [copyUrlItem(sourceUrl)] : []),
         sep,
@@ -347,18 +347,19 @@ export function useMenus() {
       ...extra,
       sep,
       ...(onDownload
-        ? [{ label: "Download to library", icon: <Download className={icon} />, hint: single ? providerLabel(single.provider) : undefined, onSelect: onDownload }]
+        ? [{ label: "Download to library", icon: <Download className={icon} />, hint: single ? <ProviderBadge provider={single.provider} /> : undefined, onSelect: onDownload }]
         : []),
       ...(preferred
         ? [
             {
               label: "Download from preferred source",
               icon: <Sparkles className={icon} />,
-              hint: providerLabel(preferred.provider),
+              hint: <ProviderBadge provider={preferred.provider} />,
               onSelect: () => void acquire(preferred.provider, "track", preferred.id, preferred.title),
             },
           ]
         : []),
+      ...(libId ? [{ label: "Go to song", icon: <Music className={icon} />, onSelect: () => navigate(`/tracks/${libId}`) }] : []),
       ...(single && lib
         ? [{ label: "Go to album", icon: <Album className={icon} />, onSelect: () => navigate(`/albums/${lib.album_id}`) }]
         : single && (single.album_id || single.album)
@@ -374,18 +375,10 @@ export function useMenus() {
             ]
           : []),
       ...(single && lib && lib.artists.some((a) => a.id)
-        ? lib.artists
-            .filter((a) => a.id)
-            .slice(0, 3)
-            .map((a) => ({ label: `Go to ${a.name}`, icon: <User className={icon} />, onSelect: () => navigate(`/artists/${a.id}`) }))
+        ? goToArtists(lib.artists.filter((a) => a.id).map((a) => ({ name: a.name, go: () => navigate(`/artists/${a.id}`) })))
         : single
-          ? (single.artists.length ? single.artists : [single.artist]).slice(0, 3).map((name) => ({
-              label: `Go to ${name}`,
-              icon: <User className={icon} />,
-              onSelect: () => void openArtistByName(single.provider, name, navigate),
-            }))
+          ? goToArtists((single.artists.length ? single.artists : [single.artist]).map((name) => ({ name, go: () => void openArtistByName(single.provider, name, navigate) })))
           : []),
-      ...(libId ? [{ label: "Song details", icon: <Info className={icon} />, onSelect: () => navigate(`/tracks/${libId}`) }] : []),
       ...(single ? [copyItem(single.title), copyUrlItem(single.url)] : []),
       ...(single
         ? [

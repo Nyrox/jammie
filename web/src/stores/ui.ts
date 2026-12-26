@@ -7,7 +7,8 @@ export interface MenuItem {
   key?: string;
   label?: string;
   icon?: ReactNode;
-  hint?: string;
+  /** Shown at the end of the item (a shortcut, a source's badge…). */
+  hint?: ReactNode;
   danger?: boolean;
   disabled?: boolean;
   separator?: boolean;

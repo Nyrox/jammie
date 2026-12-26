@@ -23,6 +23,8 @@ const DELIVER = (() => {
 
 const queue = (page: Page) => page.getByRole("complementary", { name: "Queue" });
 const row = (page: Page, text: string) => queue(page).locator("li").filter({ hasText: text });
+const navItems = async (page: Page) =>
+  (await page.getByRole("menu").getByRole("menuitem").allInnerTexts()).map((t) => t.trim()).filter((t) => t.startsWith("Go to "));
 const shot = async (page: Page, name: string, clip?: { x: number; y: number; width: number; height: number }) => {
   const dir = process.env.SCREENSHOT_DIR;
   if (dir) await page.screenshot({ path: path.join(dir, `${name}.png`), ...(clip ? { clip } : {}) });
@@ -91,24 +93,23 @@ test("queued online songs are matched with the library and can be downloaded fro
   // A song the library has: its album, details and artist are the library's; the source URL is the video's.
   await row(page, "Renaissance").click({ button: "right" });
   const menu = page.getByRole("menu");
-  await expect(menu.getByRole("menuitem", { name: "Go to album" })).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "Song details" })).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "Go to Céline Dröme" })).toBeVisible();
+  // Song, album, artist, in that order.
+  await expect.poll(() => navItems(page)).toEqual(["Go to song", "Go to album", "Go to artist"]);
   await expect(menu.getByRole("menuitem", { name: "Copy source URL" })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: /Download/ })).toHaveCount(0);
   await shot(page, "menu-in-library");
-  await menu.getByRole("menuitem", { name: "Song details" }).click();
+  await menu.getByRole("menuitem", { name: "Go to song" }).click();
   await expect(page).toHaveURL(/\/tracks\//);
   await expect(page.getByRole("heading", { name: "Renaissance" })).toBeVisible();
 
   // A song only online, that Bandcamp (ranked higher) has too.
   await row(page, "Glass Houses").click({ button: "right" });
-  await expect(menu.getByRole("menuitem", { name: /Download to library/ })).toContainText("YouTube");
-  await expect(menu.getByRole("menuitem", { name: /Download from preferred source/ })).toContainText("Bandcamp");
+  // Each download shows its source's badge.
+  await expect(menu.getByRole("menuitem", { name: /Download to library/ }).getByTitle("YouTube")).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: /Download from preferred source/ }).getByTitle("Bandcamp")).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "Copy source URL" })).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "Go to album" })).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "Go to Nova Lights" })).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "Song details" })).toHaveCount(0);
+  // Not in the library: no song page, the album and artist are looked up online.
+  await expect.poll(() => navItems(page)).toEqual(["Go to album", "Go to artist"]);
   await shot(page, "menu-online");
   await page.keyboard.press("Escape");
 
